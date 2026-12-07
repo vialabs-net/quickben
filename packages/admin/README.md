@@ -295,6 +295,76 @@ The component kit is exported from `@quickben/admin/ui`: `Button`, `ButtonLink`,
 
 `@quickben/admin/forms` exports the generic field inputs for your own forms: `FieldInput`, `loadFieldContext`, `parseFormData`, `editableFields`, `formScope`. Custom pages get the admin `serverFunction` in `PageProps`; pass it to `loadFieldContext` for relation searches.
 
+## Viewer
+
+`@quickben/admin/viewer` shows files in the page: PDFs, images and text files. It needs [`unpdf`](https://github.com/unjs/unpdf) installed. `unpdf` is an optional peer dependency because only this entry uses it; the browser downloads it when the first PDF opens.
+
+```sh
+pnpm add unpdf
+```
+
+```tsx
+"use client";
+
+import { Badge } from "@quickben/admin/ui";
+import { MediaViewer } from "@quickben/admin/viewer";
+
+export function Documents({ photo }: Readonly<{ photo: Blob }>) {
+  return (
+    <div className="qb-root">
+      <MediaViewer
+        items={[
+          {
+            id: "registration",
+            title: "Registration certificate",
+            meta: <Badge tone="green">Valid</Badge>,
+            file: { src: "/api/files/registration", name: "registration.pdf" },
+            properties: [{ label: "Valid until", value: "31 March 2027" }],
+          },
+          { id: "photo", title: "Odometer", file: { src: photo, name: "odometer.jpg" } },
+        ]}
+      />
+    </div>
+  );
+}
+```
+
+The header has the title, the download and the move between entries. The document is under it. The properties are in a side panel, which goes under the document when the viewer is narrower than 48rem.
+
+| Component      | Use                                                                |
+| -------------- | ------------------------------------------------------------------ |
+| `MediaViewer`  | A set of files read one at a time, with a header and a side panel. |
+| `DocumentView` | One file with its toolbar. `MediaViewer` uses it for the document. |
+
+| File                                 | Shown as                                                                                                                              |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| PDF                                  | Pages drawn by pdf.js as they come near the view. The text of a drawn page can be selected, copied and found by the browser's search. |
+| PNG, JPEG, GIF, WebP, AVIF, BMP, SVG | An image, fitted to the space and never enlarged.                                                                                     |
+| Text, JSON, XML up to 200 kB         | Text.                                                                                                                                 |
+| Anything else                        | A notice. The download still works.                                                                                                   |
+
+| Prop                           | Purpose                                                                                    |
+| ------------------------------ | ------------------------------------------------------------------------------------------ |
+| `file.src`                     | A URL or a `Blob`. A URL is loaded with `fetch` and same-origin credentials.               |
+| `load`                         | Loads a URL yourself: `(src, signal) => Promise<Blob>`. Use it for another origin or auth. |
+| `current`, `onCurrentChange`   | The entry shown, by id. Omit `current` and the viewer keeps it.                            |
+| `marks`                        | Highlighted areas of a page. Corners are fractions of the page from its top left.          |
+| `selectedMark`, `onSelectMark` | The selected mark; the document scrolls to it. With `onSelectMark` the marks are buttons.  |
+| `item.panel`, `item.actions`   | Your content in the side panel and your controls in the header.                            |
+| `maxPages`                     | Most PDF pages drawn. Default 50; the viewer says how many are left out.                   |
+| `onClose`                      | Adds a close button.                                                                       |
+| `defaultDetailsOpen`           | `false` starts with the side panel hidden.                                                 |
+| `label`                        | The accessible name of the viewer.                                                         |
+
+| Variable                  | Default             | Purpose                                                  |
+| ------------------------- | ------------------- | -------------------------------------------------------- |
+| `--qb-viewer-height`      | `min(80dvh, 56rem)` | Height of the document area and of the panel next to it. |
+| `--qb-viewer-panel-width` | `17rem`             | Width of the side panel.                                 |
+
+Set them, the border or the radius from one class of yours on the viewer: `<MediaViewer className="docs" />`.
+
+Keys in the document area: `+` and `-` zoom, `0` fits. The labels follow the admin locale; outside the admin, wrap the viewer in `AdminI18nProvider` (`@quickben/admin/i18n`).
+
 ## Limits
 
 - A document with the id `new` cannot be opened (the path is the create form).

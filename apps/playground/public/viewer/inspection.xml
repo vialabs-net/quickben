@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<inspection plate="QB-2048" date="2026-01-15" result="approved">
+  <check name="brakes" result="approved"/>
+  <check name="lights" result="approved"/>
+  <check name="tyres" result="approved" note="Front left at 3.1 mm"/>
+  <check name="emissions" result="approved" co="0.12" hc="38"/>
+  <check name="steering" result="approved"/>
+  <check name="chassis" result="approved"/>
+</inspection>

@@ -405,3 +405,391 @@
 .qb-rows .qb-rows-actions > button {
   padding-inline: 0.5rem;
 }
+
+/*
+ * Viewer (`@quickben/admin/viewer`): `DocumentView` and `MediaViewer`.
+ * `--qb-viewer-height` is the height of the document area, and of the side panel next to it.
+ * `--qb-viewer-panel-width` is the width of that panel. It goes under the document when the
+ * viewer is narrower than 48rem. The frame (border, radius, sizes) is in `:where()`, so one
+ * class of the app overrides it.
+ */
+:where(.qb-viewer) {
+  --qb-viewer-height: min(80dvh, 56rem);
+  --qb-viewer-panel-width: 17rem;
+  border: 1px solid var(--qb-border);
+  border-radius: var(--qb-card-radius);
+  background: var(--qb-surface);
+}
+
+.qb-viewer {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.qb-viewer-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  min-height: 3rem;
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
+  border-bottom: 1px solid var(--qb-border);
+}
+
+.qb-viewer-heading {
+  display: flex;
+  flex: 1 1 8rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+}
+
+.qb-viewer-heading > .qb-heading {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qb-viewer-actions,
+.qb-viewer-nav,
+.qb-viewer-bar,
+.qb-viewer-bar-pages {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.qb-viewer-actions {
+  flex: none;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.qb-viewer-nav,
+.qb-viewer-bar-pages {
+  color: var(--qb-text-muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.qb-viewer-nav > span {
+  min-width: 2.5rem;
+  text-align: center;
+}
+
+/* A rule between the groups of the header. */
+.qb-viewer-nav,
+.qb-viewer-nav ~ button {
+  margin-inline-start: 0.25rem;
+}
+
+.qb-viewer-nav::before {
+  content: "";
+  align-self: stretch;
+  margin-block: 0.375rem;
+  margin-inline-end: 0.25rem;
+  border-inline-start: 1px solid var(--qb-border);
+}
+
+.qb-viewer-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.qb-viewer-surface {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: var(--qb-viewer-height);
+  background: color-mix(in oklab, var(--qb-text) 6%, var(--qb-surface));
+}
+
+.qb-viewer-bar {
+  flex: none;
+  flex-wrap: wrap;
+  padding: 0.25rem 0.5rem;
+  border-bottom: 1px solid var(--qb-border);
+  background: var(--qb-surface);
+}
+
+.qb-viewer-bar-pages {
+  margin-inline-start: 0.5rem;
+}
+
+.qb-viewer-bar-space {
+  flex: 1;
+}
+
+.qb-viewer-zoom {
+  min-width: 4.5rem;
+  padding-inline: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The gutter is reserved, so a scrollbar that appears does not change the fitted width. */
+.qb-viewer-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.qb-viewer-scroll:focus-visible {
+  outline: 2px solid var(--qb-focus-ring);
+  outline-offset: -2px;
+}
+
+/* As wide as its widest page, so a zoomed page scrolls to both of its edges. */
+.qb-viewer-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  width: max-content;
+  min-width: 100%;
+  min-height: 100%;
+  padding: 1rem;
+}
+
+.qb-viewer-pages[data-kind="image"] {
+  justify-content: center;
+}
+
+.qb-viewer-page {
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  position: relative;
+  flex: none;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--qb-text) 10%, transparent),
+    0 1px 3px color-mix(in oklab, var(--qb-text) 14%, transparent);
+}
+
+.qb-viewer-page > :is(canvas, img) {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.qb-viewer-notice {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 2rem 1.5rem;
+  color: var(--qb-text-muted);
+  font-size: 0.875rem;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.qb-viewer-pages > .qb-viewer-notice {
+  align-self: stretch;
+}
+
+.qb-viewer-note {
+  max-width: 32rem;
+  color: var(--qb-text-muted);
+  font-size: 0.8125rem;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.qb-viewer-text {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 1rem;
+  background: var(--qb-surface);
+  font-family: var(--qb-font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.qb-viewer-text:focus-visible {
+  outline: 2px solid var(--qb-focus-ring);
+  outline-offset: -2px;
+}
+
+/*
+ * The text of a PDF page over its canvas: transparent, so it can be selected, copied and
+ * found by the browser. Rules of pdf.js (`text_layer_builder.css`); it sets the size and
+ * position of each run through `--total-scale-factor`, `--font-height`, `--scale-x` and
+ * `--rotate`.
+ */
+.qb-viewer-text-layer {
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: clip;
+  color-scheme: only light;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-align: initial;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  caret-color: CanvasText;
+}
+
+.qb-viewer-text-layer :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  user-select: text;
+}
+
+.qb-viewer-text-layer > :not(.markedContent),
+.qb-viewer-text-layer .markedContent span:not(.markedContent) {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  z-index: 1;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.qb-viewer-text-layer .markedContent {
+  display: contents;
+}
+
+.qb-viewer-text-layer span[role="img"] {
+  cursor: default;
+  user-select: none;
+}
+
+.qb-viewer-text-layer ::selection {
+  background: rgb(0 0 255 / 0.25);
+  background: color-mix(in srgb, AccentColor, transparent 50%);
+  color: transparent;
+}
+
+.qb-viewer-text-layer br::selection {
+  background: transparent;
+}
+
+.qb-viewer-text-layer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  user-select: none;
+}
+
+/* A highlighted area of a page (`ViewerMark`). Its label shows when hovered or selected. */
+.qb-viewer-mark {
+  --tone: var(--qb-info);
+  position: absolute;
+  z-index: 2;
+  border-radius: 2px;
+  outline: 1.5px solid var(--tone);
+  background: color-mix(in oklab, var(--tone) 10%, transparent);
+}
+
+.qb-viewer-mark[data-tone="success"] {
+  --tone: var(--qb-success);
+}
+
+.qb-viewer-mark[data-tone="warning"] {
+  --tone: var(--qb-warning);
+}
+
+.qb-viewer-mark[data-tone="danger"] {
+  --tone: var(--qb-danger);
+}
+
+.qb-viewer-mark[data-approximate] {
+  outline: 1px dashed var(--tone);
+  background: color-mix(in oklab, var(--tone) 5%, transparent);
+  opacity: 0.7;
+}
+
+.qb-viewer-mark[data-selected] {
+  z-index: 3;
+  outline-width: 3px;
+  background: color-mix(in oklab, var(--tone) 24%, transparent);
+  opacity: 1;
+}
+
+.qb-viewer-mark[data-approximate][data-selected] {
+  outline-width: 2px;
+}
+
+.qb-viewer-mark:focus-visible {
+  outline: 2px solid var(--qb-focus-ring);
+  outline-offset: 2px;
+}
+
+.qb-viewer-mark-label {
+  display: none;
+  position: absolute;
+  inset-inline-start: -1.5px;
+  bottom: calc(100% + 1.5px);
+  padding: 0 0.3rem;
+  border-radius: 3px 3px 0 0;
+  background: var(--tone);
+  color: var(--qb-surface);
+  font-size: 0.6875rem;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.qb-viewer-mark:is(:hover, :focus-visible, [data-selected]) > .qb-viewer-mark-label {
+  display: block;
+}
+
+.qb-viewer-panel {
+  min-width: 0;
+  padding: 1rem;
+  border-top: 1px solid var(--qb-border);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.qb-viewer-properties {
+  display: grid;
+  gap: 0.75rem;
+  margin-block: 0.75rem 0;
+}
+
+.qb-viewer-properties dt {
+  color: var(--qb-text-muted);
+  font-size: 0.75rem;
+}
+
+.qb-viewer-properties + * {
+  margin-top: 1rem;
+}
+
+@container (min-width: 48rem) {
+  .qb-viewer-body[data-details="open"] {
+    grid-template-columns: minmax(0, 1fr) var(--qb-viewer-panel-width);
+  }
+
+  .qb-viewer-panel {
+    height: var(--qb-viewer-height);
+    overflow-y: auto;
+    border-top: 0;
+    border-inline-start: 1px solid var(--qb-border);
+  }
+}
