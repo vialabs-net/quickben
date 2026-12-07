@@ -297,7 +297,7 @@ The component kit is exported from `@quickben/admin/ui`: `Button`, `ButtonLink`,
 
 ## Viewer
 
-`@quickben/admin/viewer` shows files in the page: PDFs, images and text files. Install [`unpdf`](https://github.com/unjs/unpdf) to show PDFs; it is an optional peer dependency, loaded when the first PDF opens.
+`@quickben/admin/viewer` shows files in the page: PDFs, images and text files. It needs [`unpdf`](https://github.com/unjs/unpdf) installed. `unpdf` is an optional peer dependency because only this entry uses it; the browser downloads it when the first PDF opens.
 
 ```sh
 pnpm add unpdf
@@ -336,12 +336,12 @@ The header has the title, the download and the move between entries. The documen
 | `MediaViewer`  | A set of files read one at a time, with a header and a side panel. |
 | `DocumentView` | One file with its toolbar. `MediaViewer` uses it for the document. |
 
-| File                                 | Shown as                                                              |
-| ------------------------------------ | --------------------------------------------------------------------- |
-| PDF                                  | Pages drawn by pdf.js. The text can be selected, copied and searched. |
-| PNG, JPEG, GIF, WebP, AVIF, BMP, SVG | An image, fitted to the space and never enlarged.                     |
-| Text, JSON, XML up to 200 kB         | Text.                                                                 |
-| Anything else                        | A notice. The download still works.                                   |
+| File                                 | Shown as                                                                                                                              |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| PDF                                  | Pages drawn by pdf.js as they come near the view. The text of a drawn page can be selected, copied and found by the browser's search. |
+| PNG, JPEG, GIF, WebP, AVIF, BMP, SVG | An image, fitted to the space and never enlarged.                                                                                     |
+| Text, JSON, XML up to 200 kB         | Text.                                                                                                                                 |
+| Anything else                        | A notice. The download still works.                                                                                                   |
 
 | Prop                           | Purpose                                                                                    |
 | ------------------------------ | ------------------------------------------------------------------------------------------ |

@@ -13,6 +13,7 @@ import type { CSSProperties, ReactNode } from "react";
 
 /** A row of the side panel of {@link MediaViewer}. */
 export interface MediaViewerProperty {
+  /** Unique among the properties of its entry. */
   label: string;
   value: ReactNode;
 }
@@ -86,7 +87,7 @@ export function MediaViewer({
 }: Readonly<MediaViewerProps>) {
   const i18n = useAdminI18n();
   const panelId = useId();
-  const [own, setOwn] = useState(defaultCurrent);
+  const [own, setOwn] = useState(defaultCurrent ?? items[0]?.id);
   const [details, setDetails] = useState(defaultDetailsOpen);
   const index = Math.max(
     items.findIndex((candidate) => candidate.id === (current ?? own)),

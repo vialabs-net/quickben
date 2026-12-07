@@ -202,6 +202,17 @@ describe("DocumentView", () => {
     expect(screen.getByText(/Showing the first 2 of 9 pages/)).toBeTruthy();
   });
 
+  it("opens the PDF again when the page limit changes", async () => {
+    pdfjs.pages = 9;
+    const file = { src: pdf(), name: "a.pdf" };
+    const view = render(<DocumentView file={file} maxPages={2} />);
+    await pagesOf(2);
+    view.rerender(<DocumentView file={file} maxPages={3} />);
+    expect(screen.queryAllByRole("img")).toHaveLength(0);
+    await pagesOf(3);
+    expect(screen.getByText(/Showing the first 3 of 9 pages/)).toBeTruthy();
+  });
+
   it("says when a PDF cannot be shown and keeps the download", async () => {
     pdfjs.fail = true;
     render(<DocumentView file={{ src: pdf(), name: "a.pdf" }} />);
@@ -388,6 +399,11 @@ describe("DocumentView", () => {
     expect(scrollTo).toHaveBeenCalledWith({ top: 620, left: -266, behavior: "smooth" });
     view.rerender(<DocumentView file={file} marks={marks} selectedMark="gone" />);
     expect(scrollTo).toHaveBeenCalledTimes(1);
+    // A mark selected before the marks arrive is shown once they do.
+    view.rerender(<DocumentView file={file} marks={[]} selectedMark="low" />);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    view.rerender(<DocumentView file={file} marks={marks} selectedMark="low" />);
+    expect(scrollTo).toHaveBeenCalledTimes(2);
     vi.restoreAllMocks();
   });
 
@@ -435,6 +451,30 @@ describe("DocumentView", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[0]![0]).toBe("/files/1");
     expect(fetchMock.mock.calls[0]![1]).toMatchObject({ credentials: "same-origin" });
+  });
+
+  it("loads a file again after it was left, instead of using its revoked copy", async () => {
+    const pending: ((blob: Blob) => void)[] = [];
+    const load = vi.fn<ViewerLoader>(
+      () =>
+        new Promise<Blob>((resolve) => {
+          pending.push(resolve);
+        }),
+    );
+    const view = render(<DocumentView file={{ src: "/a", name: "a.txt" }} load={load} />);
+    await act(async () => {
+      pending[0]!(new Blob(["first"], { type: "text/plain" }));
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(screen.getByText("first")).toBeTruthy();
+    });
+    view.rerender(<DocumentView file={{ src: "/b", name: "b.txt" }} load={load} />);
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:file-1");
+    view.rerender(<DocumentView file={{ src: "/a", name: "a.txt" }} load={load} />);
+    expect(screen.queryByText("first")).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("Loading file…");
+    expect(load).toHaveBeenCalledTimes(3);
   });
 
   it("loads a URL with the given loader and drops a load that was replaced", async () => {
@@ -569,6 +609,14 @@ describe("MediaViewer", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(close).toHaveBeenCalled();
+  });
+
+  it("keeps the entry it opened with when another is added before it", () => {
+    const view = render(<MediaViewer items={items.slice(1)} />);
+    expect(screen.getByRole("heading", { name: "Photo" })).toBeTruthy();
+    view.rerender(<MediaViewer items={items} />);
+    expect(screen.getByRole("heading", { name: "Photo" })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "File 2 of 3" })).toBeTruthy();
   });
 
   it("renders nothing without entries and no move controls with one", () => {

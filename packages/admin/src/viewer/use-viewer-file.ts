@@ -84,7 +84,10 @@ export function useViewerFile(file: ViewerFile | null, load?: ViewerLoader): Vie
       });
     return () => {
       controller.abort();
-      if (url) URL.revokeObjectURL(url);
+      if (!url) return;
+      const revoked = url;
+      URL.revokeObjectURL(revoked);
+      setOutcome((kept) => (kept?.file?.url === revoked ? null : kept));
     };
   }, [src, mime, attempt]);
 

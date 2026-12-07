@@ -147,11 +147,11 @@ function useZoom(scroller: RefObject<HTMLElement | null>) {
 function useRevealMark(
   scroller: RefObject<HTMLElement | null>,
   selected: string | null,
-  laidOut: boolean,
+  drawn: boolean,
 ) {
   useEffect(() => {
     const element = scroller.current;
-    if (!element || !selected || !laidOut) return;
+    if (!element || !selected || !drawn) return;
     const mark = [...element.querySelectorAll<HTMLElement>("[data-mark]")].find(
       (node) => node.dataset.mark === selected,
     );
@@ -170,7 +170,7 @@ function useRevealMark(
       left: element.scrollLeft + rect.left - view.left - (element.clientWidth - rect.width) / 2,
       behavior: still ? "auto" : "smooth",
     });
-  }, [scroller, selected, laidOut]);
+  }, [scroller, selected, drawn]);
 }
 
 /** The page at the top third of the view, and a move to another page. */
@@ -329,7 +329,7 @@ function Pages({
   const sizes = pageSizes(pdf, natural);
   const laidOut = sizes.length > 0 && box.width > 0;
   const scale = laidOut ? fitScale(file.kind, sizes, box) * zoom : 0;
-  useRevealMark(scroller, selectedMark, laidOut);
+  useRevealMark(scroller, selectedMark, laidOut && marks.some((mark) => mark.id === selectedMark));
 
   const overlay = (number: number) => (
     <Marks marks={marks} page={number} selected={selectedMark} onSelect={onSelectMark} />
@@ -385,7 +385,7 @@ function Pages({
         className="qb-viewer-scroll"
         role="group"
         aria-label={name}
-        tabIndex={0}
+        tabIndex={0} // NOSONAR: a scrolling area takes keyboard focus
         onScroll={onScroll}
         onKeyDown={onKeyDown}
       >
@@ -447,7 +447,7 @@ export function Surface({ state, actions, ...rest }: Readonly<SurfaceProps>) {
   } else {
     content = (
       // Focusable, so the keyboard scrolls it.
-      <pre className="qb-viewer-text" tabIndex={0}>
+      <pre className="qb-viewer-text" tabIndex={0 /* NOSONAR */}>
         {state.text}
       </pre>
     );

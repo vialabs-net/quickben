@@ -27,7 +27,11 @@ async function open(blob: Blob): Promise<PDFDocumentProxy> {
 
 /** Opens a PDF with pdf.js (from the optional peer `unpdf`) and reads its page sizes. */
 export function usePdf(blob: Blob | null, maxPages: number): PdfState | null {
-  const [opened, setOpened] = useState<{ blob: Blob; state: PdfState } | null>(null);
+  const [opened, setOpened] = useState<{
+    blob: Blob;
+    maxPages: number;
+    state: PdfState;
+  } | null>(null);
 
   useEffect(() => {
     if (!blob) return;
@@ -51,10 +55,14 @@ export function usePdf(blob: Blob | null, maxPages: number): PdfState | null {
           sizes.push({ width, height });
         }
         if (live()) {
-          setOpened({ blob, state: { status: "ready", doc, sizes, total: doc.numPages } });
+          setOpened({
+            blob,
+            maxPages,
+            state: { status: "ready", doc, sizes, total: doc.numPages },
+          });
         }
       } catch {
-        if (live()) setOpened({ blob, state: { status: "error" } });
+        if (live()) setOpened({ blob, maxPages, state: { status: "error" } });
       }
     })();
     return () => {
@@ -64,7 +72,9 @@ export function usePdf(blob: Blob | null, maxPages: number): PdfState | null {
   }, [blob, maxPages]);
 
   if (!blob) return null;
-  return opened?.blob === blob ? opened.state : { status: "loading" };
+  return opened?.blob === blob && opened.maxPages === maxPages
+    ? opened.state
+    : { status: "loading" };
 }
 
 /** Whether an element is inside its scroller's view or within one view of it. */
