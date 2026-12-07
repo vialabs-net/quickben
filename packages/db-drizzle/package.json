@@ -1,6 +1,6 @@
 {
   "name": "@quickben/db-drizzle",
-  "version": "0.0.0",
+  "version": "0.4.3",
   "description": "Drizzle ORM database adapter for Quickben: Postgres, PGlite and SQLite (libSQL).",
   "keywords": [
     "quickben",
@@ -98,6 +98,7 @@
     "drizzle-orm": "0.45.4",
     "eslint": "10.14.0",
     "pg": "8.23.1",
+    "prisma": "7.10.1",
     "publint": "0.3.25",
     "tsdown": "0.23.7",
     "typescript": "6.0.3",

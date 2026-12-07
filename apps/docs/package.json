@@ -22,17 +22,29 @@
     "nextra-theme-docs": "4.6.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "shiki": "3.23.0"
+    "shiki": "4.6.0"
   },
   "devDependencies": {
     "@next/eslint-plugin-next": "16.4.6",
     "@quickben/admin": "workspace:^",
+    "@quickben/api-access": "workspace:^",
+    "@quickben/auth-better-auth": "workspace:^",
+    "@quickben/auth-firebase": "workspace:^",
     "@quickben/core": "workspace:^",
     "@quickben/db-drizzle": "workspace:^",
     "@quickben/db-memory": "workspace:^",
     "@quickben/eslint-config": "workspace:*",
     "@quickben/next": "workspace:^",
+    "@quickben/openapi": "workspace:^",
+    "@quickben/plugin-connections": "workspace:^",
+    "@quickben/plugin-doc-reader": "workspace:^",
+    "@quickben/plugin-templates": "workspace:^",
     "@quickben/plugin-tenancy": "workspace:^",
+    "@quickben/email-resend": "workspace:^",
+    "@quickben/email-sendgrid": "workspace:^",
+    "@quickben/storage-gcs": "workspace:^",
+    "@quickben/storage-local": "workspace:^",
+    "@quickben/storage-s3": "workspace:^",
     "@quickben/tsconfig": "workspace:*",
     "@types/node": "22.20.5",
     "@types/react": "19.3.0",
@@ -40,6 +52,7 @@
     "drizzle-orm": "0.45.4",
     "eslint": "10.14.0",
     "pagefind": "1.6.0",
+    "playwright-core": "1.65.0",
     "typescript": "6.0.3",
     "zod": "^4.6.7"
   }

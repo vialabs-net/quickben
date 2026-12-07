@@ -1,4 +1,7 @@
 import type { QuickbenUser } from "./auth";
+import type { LocalizedText } from "./localize";
+import type { StorageAdapter } from "./storage";
+import type { AccessArgs } from "./types";
 import type { z } from "zod";
 
 /** Every field type. */
@@ -13,7 +16,8 @@ export type FieldType =
   | "datetime"
   | "select"
   | "relation"
-  | "json";
+  | "json"
+  | "file";
 
 /** A JSON value. The value type of `json` fields without a `schema`. */
 export type JsonValue =
@@ -30,6 +34,25 @@ export interface FieldAdmin {
    */
   component?: string;
 }
+
+/**
+ * Field access rule. Same arguments as a collection rule, but it returns only `true` or
+ * `false`: field rules decide per field, not per document.
+ */
+export type FieldAccessFn = {
+  bivarianceHack(args: AccessArgs): boolean | Promise<boolean>;
+}["bivarianceHack"];
+
+/** Operations a field rule can restrict. */
+export type FieldAccessOperation = "read" | "create" | "update";
+
+/**
+ * Field access rules. A missing rule allows the operation. `read: false` removes the field
+ * from documents and `select`, and rejects it in `where` and `sort`. `create: false` or
+ * `update: false` rejects input that sets the field (`ForbiddenError`). Hooks and defaults
+ * may still set it. `overrideAccess` skips field rules.
+ */
+export type FieldAccess = Partial<Readonly<Record<FieldAccessOperation, FieldAccessFn>>>;
 
 /** Context passed to a field's `validate` function. */
 export interface FieldValidateContext {
@@ -76,10 +99,12 @@ interface FieldBase<
   readonly unique: boolean;
   readonly index: boolean;
   readonly default: TInput | (() => TInput) | undefined;
-  readonly label: string | undefined;
-  readonly description: string | undefined;
+  readonly label: LocalizedText | undefined;
+  readonly description: LocalizedText | undefined;
   readonly validate: FieldValidator<TValue> | undefined;
   readonly admin: FieldAdmin;
+  /** Field access rules. `{}` when there are none. */
+  readonly access: FieldAccess;
   /** Type-level only. Always `undefined` at runtime. */
   readonly "~types"?: FieldTypes<TValue, TInput, TRequired, THasDefault>;
 }
@@ -115,13 +140,20 @@ export type BooleanField<
 
 /**
  * Date (`YYYY-MM-DD`) or datetime (ISO 8601, UTC) field. Values are strings. Inputs also
- * accept `Date` objects.
+ * accept `Date` objects and ISO strings with offsets; they resolve in `timeZone`.
  */
-export type DateField<
+export interface DateField<
   TType extends "date" | "datetime" = "date" | "datetime",
   TRequired extends boolean = boolean,
   THasDefault extends boolean = boolean,
-> = FieldBase<TType, string, string | Date, TRequired, THasDefault, false>;
+> extends FieldBase<TType, string, string | Date, TRequired, THasDefault, false> {
+  /**
+   * IANA time zone that resolves inputs: the calendar date of a `Date` or an ISO datetime
+   * for `date` fields, and midnight of a `YYYY-MM-DD` input for `datetime` fields.
+   * `undefined` uses the config `timeZone` (default `UTC`).
+   */
+  readonly timeZone: string | undefined;
+}
 
 /** Select field with fixed options. `many: true` stores an array. */
 export interface SelectField<
@@ -171,9 +203,56 @@ export interface JsonField<
   readonly schema: z.ZodType | undefined;
 }
 
+/** A stored file, as kept in the document. The bytes are in the storage adapter. */
+export interface FileRef {
+  /** Storage key. */
+  key: string;
+  /** File name as uploaded. */
+  name: string;
+  /** Type found from the first bytes, never the declared type. */
+  mime: string;
+  /** Size in bytes. */
+  size: number;
+  /** Hex SHA-256 of the bytes. */
+  sha256: string;
+}
+
+/**
+ * A new file in create or update input: a `Blob` or `File`, or bytes with a name. Core checks
+ * it, stores it and saves a {@link FileRef} instead.
+ */
+export type FileUpload = Blob | { name: string; bytes: Uint8Array; type?: string };
+
+/**
+ * File field. The document stores a {@link FileRef}. Input takes a {@link FileUpload}, the
+ * stored reference (kept as is) or `null` (removes the file).
+ */
+export interface FileField<TRequired extends boolean = boolean> extends FieldBase<
+  "file",
+  FileRef,
+  FileRef | FileUpload,
+  TRequired,
+  false,
+  false
+> {
+  /** Accepted types: exact types or `type/*`. `undefined` accepts every type. */
+  readonly accept: readonly string[] | undefined;
+  /** Largest file in bytes. */
+  readonly maxBytes: number;
+  /** Storage of this field. `undefined` uses the config `storage`. */
+  readonly storage: StorageAdapter | undefined;
+}
+
 /** Any field definition. */
 export type AnyField =
-  TextField | NumberField | BooleanField | DateField | SelectField | RelationField | JsonField;
+  | TextField
+  | NumberField
+  | BooleanField
+  | DateField
+  | SelectField
+  | RelationField
+  | JsonField
+  | FileField;
 
 /** The fields of a collection, keyed by field name. */
 export type Fields = Record<string, AnyField>;
@@ -191,11 +270,25 @@ export interface FieldOptions<TValue, TRequired extends boolean, TDefault> {
   index?: boolean;
   /** Value used on create when the input leaves the field out. A function runs per create. */
   default?: TDefault;
-  label?: string;
-  description?: string;
+  /** Label in the admin UI. A string or a per-locale record. Default: the humanized name. */
+  label?: LocalizedText;
+  /** Help text in the admin UI. A string or a per-locale record. */
+  description?: LocalizedText;
   /** Runs after the built-in checks, only for values that are not `null`. */
   validate?: FieldValidator<TValue>;
   admin?: FieldAdmin;
+  /** Field access rules: `{ read, create, update }`, each returning a boolean. */
+  access?: FieldAccess;
+}
+
+/** Options for `date` and `datetime` fields. */
+export interface DateOptions<TRequired extends boolean, TDefault> extends FieldOptions<
+  string,
+  TRequired,
+  TDefault
+> {
+  /** IANA time zone that resolves `Date` and offset inputs. Default: the config `timeZone`. */
+  timeZone?: string;
 }
 
 /** Options for text-like fields. */
@@ -261,6 +354,22 @@ export interface JsonOptions<TSchema, TRequired extends boolean, TDefault> exten
   schema?: TSchema;
 }
 
+/** Options for `file` fields. */
+export interface FileOptions<TRequired extends boolean> extends Omit<
+  FieldOptions<FileRef, TRequired, undefined>,
+  "default" | "unique" | "index"
+> {
+  /** Accepted types, checked against the first bytes: `["image/png", "application/pdf"]`, `["image/*"]`. */
+  accept?: readonly string[];
+  /** Largest file in bytes. Default `10_485_760` (10 MB). */
+  maxBytes?: number;
+  /** Storage of this field. Default: the config `storage`. */
+  storage?: StorageAdapter;
+}
+
+/** Default largest file of a `file` field: 10 MB. */
+export const DEFAULT_FILE_MAX_BYTES = 10 * 1024 * 1024;
+
 type JsonOutput<TSchema> = TSchema extends z.ZodType ? z.output<TSchema> : JsonValue;
 
 type BaseInput = FieldOptions<unknown, boolean, unknown>;
@@ -277,6 +386,7 @@ function base<TType extends FieldType>(type: TType, options: BaseInput, many = f
     description: options.description,
     validate: options.validate,
     admin: options.admin ?? {},
+    access: options.access ?? {},
   };
 }
 
@@ -367,8 +477,8 @@ function boolean<
 function date<
   const TRequired extends boolean = false,
   TDefault extends DefaultOf<string | Date> | undefined = undefined,
->(options: FieldOptions<string, TRequired, TDefault> = {}) {
-  return base("date", options) as DateField<
+>(options: DateOptions<TRequired, TDefault> = {}) {
+  return { ...base("date", options), timeZone: options.timeZone } as DateField<
     "date",
     NoInfer<TRequired>,
     NoInfer<HasDefault<TDefault>>
@@ -379,8 +489,8 @@ function date<
 function datetime<
   const TRequired extends boolean = false,
   TDefault extends DefaultOf<string | Date> | undefined = undefined,
->(options: FieldOptions<string, TRequired, TDefault> = {}) {
-  return base("datetime", options) as DateField<
+>(options: DateOptions<TRequired, TDefault> = {}) {
+  return { ...base("datetime", options), timeZone: options.timeZone } as DateField<
     "datetime",
     NoInfer<TRequired>,
     NoInfer<HasDefault<TDefault>>
@@ -430,6 +540,20 @@ function json<
   } as JsonField<JsonOutput<TSchema>, NoInfer<TRequired>, NoInfer<HasDefault<TDefault>>>;
 }
 
+/**
+ * A file kept in a storage adapter. The document stores `{ key, name, mime, size, sha256 }`.
+ * Uploads are checked by their first bytes against `accept` and `maxBytes`. Replaced and
+ * deleted files are removed after the transaction commits.
+ */
+function file<const TRequired extends boolean = false>(options: FileOptions<TRequired> = {}) {
+  return {
+    ...base("file", options),
+    accept: options.accept,
+    maxBytes: options.maxBytes ?? DEFAULT_FILE_MAX_BYTES,
+    storage: options.storage,
+  } as FileField<NoInfer<TRequired>>;
+}
+
 /** Field factories. Import as `fields` (or `f`) and call one per field. */
 export const fields = {
   text,
@@ -443,4 +567,5 @@ export const fields = {
   select,
   relation,
   json,
+  file,
 };

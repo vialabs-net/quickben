@@ -1,8 +1,9 @@
 .page {
-  --gutter: clamp(1rem, 4vw, 2.5rem);
+  /* Same width and side padding as the Nextra navbar, so the hero lines up with the logo. */
+  --gutter: max(env(safe-area-inset-left), 1.5rem);
   color: var(--qb-ink);
   background: var(--qb-paper);
-  max-width: 76rem;
+  max-width: 90rem;
   margin: 0 auto;
   padding: 0 var(--gutter) 5rem;
   overflow-wrap: break-word;
@@ -32,13 +33,14 @@
 }
 
 .title {
-  font-family: var(--qb-font-display), system-ui, sans-serif;
-  font-weight: 800;
-  font-size: clamp(2.5rem, 6.2vw, 4.4rem);
-  line-height: 1.02;
-  letter-spacing: -0.035em;
+  font-family: var(--qb-font-display), Georgia, serif;
+  font-variation-settings: var(--qb-display-settings);
+  font-weight: 700;
+  font-size: clamp(2.25rem, 5vw, 3.75rem);
+  line-height: 1.08;
+  letter-spacing: -0.025em;
   margin: 0;
-  max-width: 12ch;
+  max-width: 16ch;
   text-wrap: balance;
 }
 
@@ -136,7 +138,8 @@
 .fileName {
   padding: 0.6rem 1rem;
   border-bottom: 1px solid var(--qb-rule);
-  font-family: var(--qb-font-display), system-ui, sans-serif;
+  font-family: var(--qb-font-display), Georgia, serif;
+  font-variation-settings: var(--qb-display-settings);
   font-weight: 600;
   font-size: 0.85rem;
   color: var(--qb-muted);
@@ -279,8 +282,9 @@
 }
 
 .h2 {
-  font-family: var(--qb-font-display), system-ui, sans-serif;
-  font-weight: 800;
+  font-family: var(--qb-font-display), Georgia, serif;
+  font-variation-settings: var(--qb-display-settings);
+  font-weight: 700;
   font-size: clamp(1.6rem, 3.2vw, 2.2rem);
   letter-spacing: -0.025em;
   line-height: 1.15;
@@ -314,7 +318,8 @@
 }
 
 .featureTitle {
-  font-family: var(--qb-font-display), system-ui, sans-serif;
+  font-family: var(--qb-font-display), Georgia, serif;
+  font-variation-settings: var(--qb-display-settings);
   font-weight: 700;
   font-size: 1.2rem;
   letter-spacing: -0.01em;
@@ -410,8 +415,9 @@
   border-radius: 50%;
   background: var(--qb-accent);
   color: var(--qb-accent-ink);
-  font-family: var(--qb-font-display), system-ui, sans-serif;
-  font-weight: 800;
+  font-family: var(--qb-font-display), Georgia, serif;
+  font-variation-settings: var(--qb-display-settings);
+  font-weight: 700;
   display: grid;
   place-items: center;
 }
@@ -428,7 +434,8 @@
 }
 
 .stepTitle {
-  font-family: var(--qb-font-display), system-ui, sans-serif;
+  font-family: var(--qb-font-display), Georgia, serif;
+  font-variation-settings: var(--qb-display-settings);
   font-weight: 700;
   font-size: 1.2rem;
   margin: 0 0 0.5rem;

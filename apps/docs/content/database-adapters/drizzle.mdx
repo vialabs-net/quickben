@@ -25,7 +25,10 @@ Each dialect has its own entry point. Each one exports `drizzleAdapter`. Import 
 | `@quickben/db-drizzle/postgres` | `pg` (node-postgres)   | `url`, `pool` (extra `pg.Pool` options), or `client` (a `Pool`) |
 | `@quickben/db-drizzle/pglite`   | `@electric-sql/pglite` | `dataDir` (omit for memory), or `client` (a `PGlite`)           |
 | `@quickben/db-drizzle/sqlite`   | `@libsql/client`       | `url` (default `:memory:`), `authToken`, or `client`            |
+| `/postgres`, `/pglite`          |                        | `schema`: Postgres schema of the tables (default: current)      |
 | all                             |                        | `push`: create missing tables at startup                        |
+| all                             |                        | `verify`: check the tables at startup (`true` or `"warn"`)      |
+| `/postgres`, `/pglite`          |                        | `integerColumns`: `"bigint"` (default) or `"integer"`           |
 
 **Postgres**
 
@@ -80,22 +83,24 @@ export default defineConfig({
 
 Each collection gets a table named after its slug. Column names are field names.
 
-| Field                              | Postgres / PGlite             | SQLite                            |
-| ---------------------------------- | ----------------------------- | --------------------------------- |
-| `id`                               | `text` primary key            | `text` primary key                |
-| `createdAt`, `updatedAt`, datetime | `timestamp(3) with time zone` | `text` (ISO 8601)                 |
-| `date`                             | `date`                        | `text`                            |
-| text, textarea, email, url, select | `text`                        | `text`                            |
-| relation (one)                     | `text`                        | `text`                            |
-| select / relation with `many`      | `text[]`, default `'{}'`      | `text` JSON array, default `'[]'` |
-| number                             | `double precision`            | `real`                            |
-| number with `integer`              | `bigint`                      | `integer`                         |
-| boolean                            | `boolean`                     | `integer` (0/1)                   |
-| json                               | `jsonb`                       | `text` (JSON)                     |
+| Field                              | Postgres / PGlite                  | SQLite                            |
+| ---------------------------------- | ---------------------------------- | --------------------------------- |
+| `id`                               | `text` primary key                 | `text` primary key                |
+| `createdAt`, `updatedAt`, datetime | `timestamp(3) with time zone`      | `text` (ISO 8601)                 |
+| `date`                             | `date`                             | `text`                            |
+| text, textarea, email, url, select | `text`                             | `text`                            |
+| relation (one)                     | `text`                             | `text`                            |
+| select / relation with `many`      | `text[]`, default `'{}'`           | `text` JSON array, default `'[]'` |
+| number                             | `double precision`                 | `real`                            |
+| number with `integer`              | `bigint`, or `integer` (see below) | `integer`                         |
+| boolean                            | `boolean`                          | `integer` (0/1)                   |
+| json                               | `jsonb`                            | `text` (JSON)                     |
 
 - `required` fields are `not null`. `many` fields are always `not null`.
 - `unique` creates the unique index `<slug>_<field>_unique`. `index` creates `<slug>_<field>_idx` (GIN for Postgres arrays). `createdAt` is always indexed.
 - Ids are `text`, because core accepts custom ids that are not UUIDs.
+
+**Integer width.** `drizzleAdapter({ integerColumns: "integer" })` stores integer fields in `integer` (int4) columns instead of `bigint` (int8). Use it when your tables already use `INTEGER`. `push`, `verify`, `quickben-drizzle generate`, `sql` and `sql --format prisma` (`Int`) follow it; the CLI reads it from the config's adapter or `--integer-columns integer`. Values outside ±2,147,483,647 fail on insert.
 
 ## Queries
 
@@ -114,10 +119,13 @@ On SQLite, `contains` and `startsWith` ignore case for ASCII letters only. `{ ti
 
 ## Schema changes
 
-| Way        | Command or option                             | Use                                 |
-| ---------- | --------------------------------------------- | ----------------------------------- |
-| `push`     | `drizzleAdapter({ ..., push: true })`         | Development, tests, in-memory data. |
-| Migrations | `quickben-drizzle generate`, then drizzle-kit | Databases with real data.           |
+| Way          | Command or option                             | Use                                   |
+| ------------ | --------------------------------------------- | ------------------------------------- |
+| `push`       | `drizzleAdapter({ ..., push: true })`         | Development, tests, in-memory data.   |
+| Migrations   | `quickben-drizzle generate`, then drizzle-kit | Databases with real data.             |
+| Another tool | `quickben-drizzle sql`, then `verify`         | Prisma Migrate or any SQL migrations. |
+
+For the last row, see [Adopt in an existing app](/docs/recipes/existing-app).
 
 ### Push
 
@@ -160,9 +168,41 @@ Run steps 1 and 3 again after you change collections. Commit the schema file and
 | `--config <path>`                  | `quickben.config.ts`            |
 | `--out <path>`                     | `drizzle/schema.ts`             |
 | `--dialect <name>`                 | From `drizzleAdapter` in config |
+| `--schema <name>`                  | From `drizzleAdapter` in config |
 
 - The CLI loads the config with jiti. Use relative imports in the config. tsconfig path aliases (`@/…`) are not resolved.
 - From code, `generateDrizzleSchema(config, { out })` writes the same file and returns its source.
+
+### SQL and verify
+
+| Command                                   | Output                                                   |
+| ----------------------------------------- | -------------------------------------------------------- |
+| `quickben-drizzle sql`                    | SQL DDL: `create table` and indexes for every collection |
+| `quickben-drizzle sql --format prisma`    | Prisma models with `@@map`, `@db.*` and index names      |
+| `quickben-drizzle sql --diff --url <url>` | Only the statements the database is missing              |
+| `quickben-drizzle verify --url <url>`     | One line per mismatch. Exit code 1 if any.               |
+
+For PGlite, `--url` is the `dataDir`. From code: `generateSql(config, { dialect, schema, format })`, and `adapter.checkSchema()` after `init`, which returns `{ issues, statements }`.
+
+### Postgres schema
+
+`schema: "quickben"` puts every table in that Postgres schema. `push` creates the schema. `generate`, `sql` and `verify` use it. Index names do not change.
+
+## Transactions of your app
+
+When your tables and Quickben's share one database, Quickben writes can join your transaction:
+
+```ts nocheck
+const scope = await db.transaction(async (tx) => {
+  await tx.insert(accounts).values(account);
+  const joined = qb.withTransaction(adapter.fromTransaction(tx));
+  await joined.qb.create("memberships", membership, ctx);
+  return joined;
+});
+await scope.committed(); // runs afterCommit hooks
+```
+
+`adapter.fromTransaction(tx)` takes a Drizzle transaction, or a Drizzle database over a node-postgres client that ran `BEGIN`. `qb.withTransaction` is in [Local API](/docs/concepts/local-api#transactions-of-your-app). On Postgres a failed Quickben write aborts your transaction: roll it back and call `rolledBack()`.
 
 ## Custom queries
 

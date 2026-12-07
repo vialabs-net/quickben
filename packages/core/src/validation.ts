@@ -1,21 +1,30 @@
 import { z } from "zod";
 
 import { ValidationError } from "./errors";
+import { defaultTimeZone, toDatetimeValue, toDateValue } from "./time";
 
 import type { QuickbenUser } from "./auth";
 import type { ValidationIssue } from "./errors";
-import type { AnyField, FieldValidator } from "./fields";
+import type { AnyField, FieldValidator, FileUpload } from "./fields";
 import type { SanitizedCollection } from "./types";
 
-const dateInput = z.union([z.date(), z.iso.date(), z.iso.datetime({ offset: true })]);
-const datetimeInput = z.union([z.date(), z.iso.datetime({ offset: true }), z.iso.date()]);
+/** `Date`, `YYYY-MM-DD`, or an ISO datetime with or without an offset. */
+const dateInput = z.union([z.date(), z.iso.date(), z.iso.datetime({ offset: true, local: true })]);
 
-function toDate(value: string | Date): Date {
-  return value instanceof Date ? value : new Date(value);
-}
-
-function validDate(date: Date): boolean {
-  return !Number.isNaN(date.getTime());
+/** Turn a date input into its stored string, or report an issue. */
+function dateSchema(
+  input: typeof dateInput,
+  convert: (value: string | Date, timeZone: string) => string | null,
+  timeZone: string,
+) {
+  return input.transform((value, ctx) => {
+    const stored = convert(value, timeZone);
+    if (stored === null) {
+      ctx.addIssue({ code: "custom", message: "Invalid date" });
+      return z.NEVER;
+    }
+    return stored;
+  });
 }
 
 /** Zod schema of one field value, without the null/optional wrapper. */
@@ -37,15 +46,9 @@ export function fieldValueSchema(field: AnyField): z.ZodType {
     case "boolean":
       return z.boolean();
     case "date":
-      return dateInput
-        .transform(toDate)
-        .refine(validDate, "Invalid date")
-        .transform((date) => date.toISOString().slice(0, 10));
+      return dateSchema(dateInput, toDateValue, field.timeZone ?? defaultTimeZone);
     case "datetime":
-      return datetimeInput
-        .transform(toDate)
-        .refine(validDate, "Invalid date")
-        .transform((date) => date.toISOString());
+      return dateSchema(dateInput, toDatetimeValue, field.timeZone ?? defaultTimeZone);
     case "select": {
       const option = z.enum(field.options as [string, ...string[]]);
       return field.many ? uniqueArray(option, field.required) : option;
@@ -56,7 +59,29 @@ export function fieldValueSchema(field: AnyField): z.ZodType {
     }
     case "json":
       return field.schema ?? z.json();
+    case "file":
+      return z.union([fileRefSchema, z.custom<FileUpload>(isFileUpload, "Expected a file")]);
   }
+}
+
+/** Schema of a stored {@link FileRef}. */
+export const fileRefSchema = z.strictObject({
+  key: z.string().min(1).max(1024),
+  name: z.string().max(255),
+  mime: z.string().min(1).max(255),
+  size: z.int().nonnegative(),
+  sha256: z.string().regex(/^[\da-f]{64}$/),
+});
+
+/** Whether `value` is a new file: a `Blob`, or `{ name, bytes }`. */
+export function isFileUpload(value: unknown): value is FileUpload {
+  if (value instanceof Blob) return true;
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { name?: unknown }).name === "string" &&
+    (value as { bytes?: unknown }).bytes instanceof Uint8Array
+  );
 }
 
 function withLength(schema: z.ZodString | z.ZodEmail | z.ZodURL, min?: number, max?: number) {
@@ -130,6 +155,8 @@ export async function validateData(args: ValidateDataArgs): Promise<Record<strin
   for (const field of collection.fieldList) {
     const value = data[field.name];
     if (!field.validate || value === undefined || value === null) continue;
+    // File fields run `validate` on the stored reference, after the upload is checked.
+    if (field.type === "file") continue;
     const validate = field.validate as FieldValidator<unknown>;
     const outcome = await validate(value, { operation, data, original, user });
     if (outcome !== true) issues.push({ path: field.name, message: outcome });

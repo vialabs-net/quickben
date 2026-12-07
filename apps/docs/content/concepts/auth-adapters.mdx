@@ -59,6 +59,36 @@ export default defineConfig({
 
 The value is a user id (`u1`) or JSON (`{"id":"u1","roles":["admin"]}`). Invalid JSON gives `null`. When `NODE_ENV` is `production`, `getUser` rejects with `ConfigError` unless `allowInProduction` is `true`.
 
-## Real auth
+## Your own sessions and several adapters
 
-See the recipe [Auth adapter for Better Auth or Firebase](/docs/recipes/auth-adapter).
+| Helper                    | Does                                                                                                           |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `customAuth({ getUser })` | An adapter from one function. `getUser(req)` returns a user, `null` or `undefined`, sync or async.             |
+| `chainAuth(...adapters)`  | Tries adapters in order. The first user wins. `null` or `UnauthorizedError` moves on; other errors are thrown. |
+
+```ts nocheck
+import { chainAuth, customAuth } from "@quickben/core";
+import { firebaseAuth } from "@quickben/auth-firebase";
+
+export const auth = chainAuth(
+  customAuth({ getUser: (req) => readMySession(req) }), // your own cookie
+  firebaseAuth({ bearer: true }), // API clients with Firebase ID tokens
+);
+```
+
+## Packages
+
+| Package                      | Sessions                                       | Page                                  |
+| ---------------------------- | ---------------------------------------------- | ------------------------------------- |
+| `@quickben/auth-firebase`    | Firebase session cookies                       | [Firebase](/docs/auth/firebase)       |
+| `@quickben/auth-better-auth` | Better Auth sessions, with organization plugin | [Better Auth](/docs/auth/better-auth) |
+
+## Writing your own
+
+| Rule                                         | Reason                                                               |
+| -------------------------------------------- | -------------------------------------------------------------------- |
+| Return `null` for missing or invalid tokens. | Access rules then treat the request as anonymous.                    |
+| Throw only for server errors.                | A throw becomes a 500 response.                                      |
+| Keep it fast.                                | It runs on every request.                                            |
+| Set `emailVerified`.                         | Features that trust the email, such as tenancy invitations, need it. |
+| Add extra fields with declaration merging.   | See [Extra user fields](#extra-user-fields).                         |

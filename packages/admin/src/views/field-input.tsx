@@ -1,11 +1,15 @@
 import { FieldError } from "../client/document-form";
+import { FileInput } from "../client/file-input";
 import { JsonEditor } from "../client/json-editor";
 import { RelationPicker } from "../client/relation-picker";
+import { RowsEditor } from "../client/rows-editor";
+import { isStoredFile } from "../files";
 import { toDatetimeLocal, toJsonText } from "../form-data";
 import { controlId } from "../ids";
 import { cn } from "../ui/cn";
 import { Checkbox, FieldHint, Input, Label, Select, Textarea } from "../ui/input";
 
+import type { AdminI18n } from "../i18n/translator";
 import type { AdminServerFunction, FieldComponentProps, RelationOption } from "../types";
 import type { FieldMeta } from "@quickben/next";
 import type { ComponentType, ReactNode } from "react";
@@ -20,10 +24,13 @@ export interface FieldInputContext {
   serverFunction: AdminServerFunction;
   /** Plural labels of collections, for placeholders. */
   labels: Readonly<Record<string, string>>;
-  /** The whole form is read-only. */
+  /** Download URLs of the stored files, by field name. From `fileUrls`. */
+  files?: Readonly<Record<string, string>>;
+  /** The input is read-only: the whole form is, or a field access rule denies the write. */
   readOnly: boolean;
   /** Scope of the control ids, from `formScope`. */
   scope: string;
+  i18n: AdminI18n;
 }
 
 const spans = {
@@ -38,6 +45,7 @@ function widthOf(field: FieldMeta): keyof typeof spans {
     field.many ||
     field.type === "textarea" ||
     field.type === "json" ||
+    field.type === "file" ||
     field.type === "boolean"
   ) {
     return "full";
@@ -62,17 +70,21 @@ function SelectInput({
   field,
   value,
   props,
+  i18n,
 }: Readonly<{
   field: FieldMeta;
   value: unknown;
   props: ControlProps;
+  i18n: AdminI18n;
 }>) {
   const options = field.options ?? [];
   if (!field.many) {
     return (
       <Select {...props} defaultValue={stringValue(value)}>
-        {field.required ? null : <option value="">—</option>}
-        {field.required && value === null ? <option value="">Choose…</option> : null}
+        {field.required ? null : <option value="">{i18n.t("value.empty")}</option>}
+        {field.required && value === null ? (
+          <option value="">{i18n.t("edit.choose")}</option>
+        ) : null}
         {options.map((option) => (
           <option key={option} value={option}>
             {option}
@@ -102,6 +114,36 @@ function SelectInput({
         </label>
       ))}
     </div>
+  );
+}
+
+function FileControl({
+  field,
+  value,
+  props,
+  context,
+}: Readonly<{
+  field: FieldMeta;
+  value: unknown;
+  props: ControlProps;
+  context: FieldInputContext;
+}>) {
+  const ref = isStoredFile(value) ? value : null;
+  const url = context.files?.[field.name];
+  return (
+    <FileInput
+      // A new stored file (after a save) resets the input, so a chosen file is not sent again.
+      key={ref?.key ?? "none"}
+      id={props.id}
+      name={props.name}
+      accept={field.accept}
+      maxBytes={field.maxBytes}
+      required={props.required && ref === null}
+      removable={!field.required}
+      disabled={props.disabled}
+      describedBy={props["aria-describedby"]}
+      current={ref && url ? { url, name: ref.name, mime: ref.mime, size: ref.size } : null}
+    />
   );
 }
 
@@ -150,9 +192,15 @@ function Control({
     case "boolean":
       return <Checkbox {...props} required={false} defaultChecked={value === true} />;
     case "datetime":
-      return <Input {...props} type="datetime-local" defaultValue={toDatetimeLocal(value)} />;
+      return (
+        <Input
+          {...props}
+          type="datetime-local"
+          defaultValue={toDatetimeLocal(value, context.i18n.timeZone)}
+        />
+      );
     case "select":
-      return <SelectInput field={field} value={value} props={props} />;
+      return <SelectInput field={field} value={value} props={props} i18n={context.i18n} />;
     case "relation": {
       const to = field.to ?? "";
       return (
@@ -170,7 +218,23 @@ function Control({
         />
       );
     }
+    case "file":
+      return <FileControl field={field} value={value} props={props} context={context} />;
     case "json":
+      if (field.rows) {
+        return (
+          <RowsEditor
+            id={props.id}
+            name={props.name}
+            errorKey={field.name}
+            columns={field.rows}
+            defaultValue={value}
+            required={props.required}
+            disabled={props.disabled}
+            describedBy={props["aria-describedby"]}
+          />
+        );
+      }
       return (
         <JsonEditor
           id={props.id}
@@ -192,6 +256,11 @@ function Control({
         />
       );
   }
+}
+
+/** Whether the built-in control is a group of controls, named by a text label. */
+function labelsGroup(field: FieldMeta): boolean {
+  return (field.type === "select" && field.many) || (field.type === "json" && !!field.rows);
 }
 
 /** Label, input, hint and error of one field. Hidden fields render nothing. */
@@ -227,19 +296,24 @@ export function FieldInput({
       required={props.required}
       disabled={disabled}
       describedBy={describedBy}
+      i18n={context.i18n.data}
     />
   ) : (
     <Control field={field} value={value} props={props} context={context} />
   );
   const inline = field.type === "boolean" && !Custom;
   const width = widthOf(field);
-  const hint = field.description ?? (field.type === "datetime" && !Custom ? "Time in UTC." : null);
-  const group = field.type === "select" && field.many && !Custom;
+  const hint =
+    field.description ??
+    (field.type === "datetime" && !Custom
+      ? context.i18n.t("edit.timeZone", { zone: context.i18n.timeZone })
+      : null);
+  const group = !Custom && labelsGroup(field);
   const label = (
     <>
       {field.label}
       {props.required ? (
-        <span className="qb:text-red-600" aria-hidden="true">
+        <span className="qb:text-danger" aria-hidden="true">
           {" "}
           *
         </span>
@@ -256,7 +330,7 @@ export function FieldInput({
       ) : (
         <>
           {group ? (
-            <p id={`${id}-label`} className="qb:text-sm qb:font-medium qb:text-zinc-900">
+            <p id={`${id}-label`} className="qb:text-sm qb:font-medium qb:text-fg">
               {label}
             </p>
           ) : (

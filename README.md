@@ -1,4 +1,6 @@
-# Quickben
+<h1><img src="apps/docs/public/logo-lockup.svg" alt="Quickben" height="72"></h1>
+
+[![CI](https://github.com/vialabs-net/quickben/actions/workflows/ci.yml/badge.svg?branch=trunk)](https://github.com/vialabs-net/quickben/actions/workflows/ci.yml?query=branch%3Atrunk) [![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=vialabs-net_quickben&metric=alert_status)](https://sonarcloud.io/summary/overall?id=vialabs-net_quickben) [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=vialabs-net_quickben&metric=coverage)](https://sonarcloud.io/summary/overall?id=vialabs-net_quickben) [![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=vialabs-net_quickben&metric=security_rating)](https://sonarcloud.io/summary/overall?id=vialabs-net_quickben) [![Reliability Rating](https://sonarcloud.io/api/project_badges/measure?project=vialabs-net_quickben&metric=reliability_rating)](https://sonarcloud.io/summary/overall?id=vialabs-net_quickben) [![Maintainability Rating](https://sonarcloud.io/api/project_badges/measure?project=vialabs-net_quickben&metric=sqale_rating)](https://sonarcloud.io/summary/overall?id=vialabs-net_quickben) [![Vulnerabilities](https://sonarcloud.io/api/project_badges/measure?project=vialabs-net_quickben&metric=vulnerabilities)](https://sonarcloud.io/summary/overall?id=vialabs-net_quickben) [![Bugs](https://sonarcloud.io/api/project_badges/measure?project=vialabs-net_quickben&metric=bugs)](https://sonarcloud.io/summary/overall?id=vialabs-net_quickben) [![npm](https://img.shields.io/npm/v/@quickben/core)](https://www.npmjs.com/package/@quickben/core) [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 Declare typed collections in one config and get a typed server API, access rules, hooks and plugins on your own database. Built for Next.js.
 
@@ -51,6 +53,7 @@ const page = await qb.find(
 | [`@quickben/db-memory`](packages/db-memory)           | In-memory database adapter for tests and demos.                                   |
 | [`@quickben/db-drizzle`](packages/db-drizzle)         | Drizzle ORM adapter: Postgres, PGlite and SQLite (libSQL).                        |
 | [`@quickben/next`](packages/next)                     | Next.js REST route handlers and server helpers.                                   |
+| [`@quickben/openapi`](packages/openapi)               | OpenAPI 3.1 documents and a CLI that checks API contracts.                        |
 | [`@quickben/admin`](packages/admin)                   | Admin UI generated from collections.                                              |
 | [`@quickben/plugin-tenancy`](packages/plugin-tenancy) | Multi-tenancy: organizations, memberships, roles, scoped collections.             |
 | [`create-quickben`](packages/create-quickben)         | CLI that creates a Next.js app with Quickben.                                     |

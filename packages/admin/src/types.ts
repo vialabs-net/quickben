@@ -1,6 +1,16 @@
-import type { NavItem, QuickbenUser } from "@quickben/core";
+import type { MessageBundle } from "./i18n/catalog";
+import type { AdminI18nOptions } from "./i18n/resolve";
+import type { AdminI18n, AdminI18nData } from "./i18n/translator";
+import type { AdminTheme } from "./theme";
+import type { LocalizedText, NavItem, QuickbenUser } from "@quickben/core";
 import type { CollectionMeta, FieldMeta } from "@quickben/next";
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
+
+/**
+ * Text in the admin chrome: a string, a per-locale record, or a function of the translator,
+ * e.g. `(i18n) => i18n.scope(messages).t("nav.reports")`.
+ */
+export type AdminText = LocalizedText | ((i18n: AdminI18n) => string);
 
 /** Search parameters of a Next.js page. */
 export type SearchParams = Record<string, string | string[] | undefined>;
@@ -27,6 +37,8 @@ export interface FieldComponentProps {
   disabled: boolean;
   /** Ids of the hint and error elements, for `aria-describedby`. */
   describedBy: string;
+  /** Locale data: `createAdminI18n(i18n)` on the server, or `useAdminI18n()` in the browser. */
+  i18n: AdminI18nData;
 }
 
 /** Props of a custom list or edit view. */
@@ -37,6 +49,7 @@ export interface ViewProps {
   searchParams: SearchParams;
   /** Document id, for edit views of existing documents. */
   id?: string;
+  i18n: AdminI18n;
 }
 
 /** Props of a custom admin page. */
@@ -46,26 +59,30 @@ export interface PageProps {
   /** Path segments after the page path: `/admin/reports/2024` gives `["2024"]`. */
   segments: string[];
   searchParams: SearchParams;
+  i18n: AdminI18n;
+  /** Server function of the admin, for field inputs (`FieldInput` relation searches). */
+  serverFunction: AdminServerFunction;
 }
 
 /** Props of a sidebar component. */
 export interface SidebarProps {
   user: QuickbenUser | null;
   basePath: string;
+  i18n: AdminI18n;
 }
 
 /** A custom page inside the admin shell, at `<basePath>/<path>`. */
 export interface AdminPageDefinition {
   /** First path segment. Lowercase letters, digits and `-`. Must not be a collection slug. */
   path: string;
-  label: string;
+  label: AdminText;
   /** Sidebar group. Default `Pages`. */
-  group?: string;
+  group?: AdminText;
   component: ComponentType<PageProps>;
 }
 
 /** Extra sidebar link. */
-export type AdminNavItem = NavItem & { group?: string };
+export type AdminNavItem = Omit<NavItem, "label"> & { label: AdminText; group?: AdminText };
 
 /**
  * Additions to the admin UI. Plugins can export one, and apps pass it in `extensions`.
@@ -87,12 +104,51 @@ export interface AdminExtension {
    * example an organization switcher.
    */
   sidebar?: readonly ComponentType<SidebarProps>[];
+  /** Message catalogs of the extension, one namespace each. See `defineMessages`. */
+  catalogs?: readonly MessageBundle[];
 }
 
+/**
+ * How much of the admin layout `createAdminPage` renders. `full` (default): sidebar, header
+ * and page. `none`: only the page, for a host app that brings its own layout and navigation.
+ */
+export type AdminChrome = "full" | "none";
+
+/**
+ * Whether pages show their own title (`<h1>`) and breadcrumb. `render` (default) shows them.
+ * `none` hides them,
+ * for a host layout that shows the title itself: read it from `getAdminNav(…).page`.
+ */
+export type AdminPageTitle = "render" | "none";
+
 /** Options of `createAdminPage`. */
-export interface AdminOptions extends AdminExtension {
+export interface AdminOptions extends AdminExtension, AdminI18nOptions {
+  /** Layout around pages. Default `full`. Use `none` to embed pages in your own layout. */
+  chrome?: AdminChrome;
+  /**
+   * Page titles: `render` (default) or `none`. With `none`, the `<h1>` and the breadcrumb of
+   * the dashboard, collection pages and plugin pages are not shown; descriptions and actions
+   * stay. Read the title and breadcrumb from `getAdminNav(…, { pathname }).page`.
+   */
+  pageTitle?: AdminPageTitle;
+  /**
+   * Values for the `--qb-*` theme tokens: colors, fonts, radii, card shadow. Missing keys keep
+   * the defaults. Set on `.qb-root` as inline custom properties, so no CSS file is needed.
+   */
+  theme?: AdminTheme;
+  /**
+   * Logo shown before the title (`admin.title`) at the top of the sidebar, e.g.
+   * `<img src="/logo.svg" alt="" width={24} height={24} />`. Use `alt=""` when the title is
+   * next to it.
+   */
+  logo?: ReactNode;
   /** URL path of the admin route. Default `/admin`. */
   basePath?: string;
+  /**
+   * URL path of the `@quickben/next` route handlers, for previews and downloads of file
+   * fields. Default `/api`.
+   */
+  apiBasePath?: string;
   /** Extensions from plugins, applied before the options above. */
   extensions?: readonly AdminExtension[];
   /** Link shown to anonymous users who cannot read anything. */
@@ -122,6 +178,7 @@ export interface ResolvedExtensions {
   pages: AdminPageDefinition[];
   nav: AdminNavItem[];
   sidebar: ComponentType<SidebarProps>[];
+  catalogs: MessageBundle[];
 }
 
 /** An option of a relation picker. */

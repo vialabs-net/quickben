@@ -1,4 +1,4 @@
-import type { Dialect } from "./columns";
+import type { Dialect, IntegerColumns } from "./columns";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 
@@ -21,13 +21,35 @@ export interface CommonOptions {
    * `false` otherwise. Use migrations for databases that hold real data.
    */
   push?: boolean;
+  /**
+   * Check in `init` that every table, column, type, nullability, unique index and index the
+   * collections need exists. `true` throws a `ConfigError` that lists every mismatch, `"warn"`
+   * logs them with `console.warn`. Extra tables and columns are allowed. Default: off.
+   */
+  verify?: boolean | "warn";
+  /**
+   * Column type of integer fields (`f.number({ integer: true })`) on Postgres: `bigint` (int8,
+   * default) or `integer` (int4), for databases whose tables already use `INTEGER`. Push,
+   * verify, `generate` and `sql` (also `--format prisma`) follow it. `integer` columns reject
+   * values outside ±2,147,483,647. SQLite ignores it.
+   */
+  integerColumns?: IntegerColumns;
+}
+
+/** Options of the Postgres dialects (`postgres`, `pglite`). */
+export interface PgSchemaOptions {
+  /**
+   * Postgres schema of the tables, e.g. `"quickben"`. Push, verify and the schema tools use it.
+   * Default: the connection's current schema (usually `public`).
+   */
+  schema?: string;
 }
 
 /**
  * Postgres through node-postgres (`pg`). Pass `url` or your own `client` (a `pg.Pool`).
  * The adapter closes only a pool it created.
  */
-export interface PostgresOptions extends CommonOptions {
+export interface PostgresOptions extends CommonOptions, PgSchemaOptions {
   dialect: "postgres";
   /** Connection string, e.g. `postgres://user:pass@localhost:5432/app`. */
   url?: string;
@@ -41,7 +63,7 @@ export interface PostgresOptions extends CommonOptions {
  * PGlite: Postgres compiled to WebAssembly, in process. No server to run.
  * Without `dataDir` the data lives in memory.
  */
-export interface PgliteOptions extends CommonOptions {
+export interface PgliteOptions extends CommonOptions, PgSchemaOptions {
   dialect: "pglite";
   /** Directory for the data, e.g. `./.pglite`. Omit for an in-memory database. */
   dataDir?: string;

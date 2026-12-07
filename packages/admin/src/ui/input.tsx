@@ -3,9 +3,9 @@ import { cn, focusRing } from "./cn";
 import type { ComponentProps, ReactNode } from "react";
 
 const control = cn(
-  "qb:block qb:w-full qb:rounded-md qb:border qb:border-zinc-300 qb:bg-white qb:px-3 qb:py-2 qb:text-sm qb:text-zinc-900 qb:shadow-xs",
-  "qb:placeholder:text-zinc-400 qb:disabled:cursor-not-allowed qb:disabled:bg-zinc-50 qb:disabled:text-zinc-500",
-  "qb:aria-invalid:border-red-500",
+  "qb:block qb:w-full qb:rounded-md qb:border qb:border-line-strong qb:bg-surface qb:px-3 qb:py-2 qb:text-sm qb:text-fg qb:shadow-xs",
+  "qb:placeholder:text-fg-subtle qb:disabled:cursor-not-allowed qb:disabled:bg-surface-muted qb:disabled:text-fg-muted",
+  "qb:aria-invalid:border-danger",
   focusRing,
 );
 
@@ -19,9 +19,46 @@ export function Textarea({ className, ...props }: Readonly<ComponentProps<"texta
   return <textarea className={cn(control, "qb:min-h-24", className)} {...props} />;
 }
 
-/** Native select. */
-export function Select({ className, ...props }: Readonly<ComponentProps<"select">>) {
-  return <select className={cn(control, "qb:h-9 qb:pr-8", className)} {...props} />;
+/** Props of {@link Select}. */
+export type SelectProps = ComponentProps<"select"> & {
+  /**
+   * A select without border or background, for a pill or chip that has its own padding: no
+   * start padding and the chevron at the select's end edge, so the pill's padding is the
+   * same space before the text and after the chevron. It is as wide as the chosen option
+   * where `field-sizing` is supported.
+   */
+  inline?: boolean;
+};
+
+/** Leaves the end padding of the base styles to the chevron: `px-*` would replace it. */
+const chevronSpace = "qb:pe-(--qb-select-chevron-space)";
+
+const inlineSelect = cn(
+  "qb:max-w-full qb:min-w-0 qb:truncate qb:rounded-sm qb:bg-transparent qb:text-fg",
+  "qb:[--qb-select-chevron-inset:0px] qb:[--qb-select-chevron-space:1.25rem]",
+  // As wide as the chosen option where supported, not the longest one.
+  "qb:[field-sizing:content]",
+  "qb:disabled:cursor-not-allowed qb:disabled:text-fg-muted",
+  focusRing,
+);
+
+/**
+ * Native select with the chevron of the base styles. It fits its column: a long selected
+ * label is cut with an ellipsis, and the open list shows the options in full. `inline` is
+ * for a borderless select inside a pill.
+ */
+export function Select({ className, inline = false, ...props }: Readonly<SelectProps>) {
+  return (
+    <select
+      className={cn(
+        inline
+          ? inlineSelect
+          : cn(control, "qb:h-9 qb:max-w-full qb:min-w-0 qb:truncate", chevronSpace),
+        className,
+      )}
+      {...props}
+    />
+  );
 }
 
 /** Checkbox. Pair it with a `<label>`. */
@@ -29,7 +66,7 @@ export function Checkbox({ className, ...props }: Readonly<ComponentProps<"input
   return (
     <input
       type="checkbox"
-      className={cn("qb:size-4 qb:rounded qb:accent-zinc-900", focusRing, className)}
+      className={cn("qb:size-4 qb:rounded qb:accent-accent", focusRing, className)}
       {...props}
     />
   );
@@ -46,7 +83,7 @@ export function Label({ htmlFor, className, children, ...props }: Readonly<Label
   return (
     <label
       htmlFor={htmlFor}
-      className={cn("qb:text-sm qb:font-medium qb:text-zinc-900", className)}
+      className={cn("qb:text-sm qb:font-medium qb:text-fg", className)}
       {...props}
     >
       {children}
@@ -57,7 +94,7 @@ export function Label({ htmlFor, className, children, ...props }: Readonly<Label
 /** Help text under a field. */
 export function FieldHint({ id, children }: Readonly<{ id?: string; children: ReactNode }>) {
   return (
-    <p id={id} className="qb:text-xs qb:text-zinc-500">
+    <p id={id} className="qb:text-xs qb:text-fg-muted">
       {children}
     </p>
   );

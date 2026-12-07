@@ -1,9 +1,24 @@
-import { ConfigError, defineCollection, fields as f, ValidationError } from "@quickben/core";
+import {
+  ConfigError,
+  defineCollection,
+  fields as f,
+  NotFoundError,
+  ValidationError,
+} from "@quickben/core";
 import { z } from "zod";
 
-import { capabilitiesOf, MEMBERSHIPS, ORGANIZATIONS, rankOf } from "./options";
+import { entitlementList, moduleKeys, storeEntitlements } from "./entitlements";
+import {
+  ALL_MODULES,
+  capabilitiesOf,
+  MEMBERSHIPS,
+  ORGANIZATIONS,
+  rankOf,
+  statusesWith,
+} from "./options";
 import {
   eq,
+  guardsSkipped,
   invalidateTenants,
   myMemberships,
   rawFind,
@@ -12,7 +27,8 @@ import {
   trustedEmail,
 } from "./tenant";
 
-import type { Capability, ResolvedTenancy } from "./options";
+import type { ModuleEntitlement } from "./entitlements";
+import type { Capability, ManageMemberArgs, ResolvedTenancy } from "./options";
 import type { MembershipRecord } from "./tenant";
 import type {
   AccessArgs,
@@ -44,11 +60,12 @@ export function apiOf(state: TenancyState, qb: Quickben | undefined): Quickben {
 const slugPattern = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const moduleList = z.array(z.string().min(1));
 
-/** A JSON list of module keys that a hook fills when the input leaves it out. */
-type FilledModules = JsonField<string[], true, true>;
+/** A JSON list of module entitlements that a hook fills when the input leaves it out. */
+type FilledModules = JsonField<ModuleEntitlement[], true, true>;
 
 /** Fields of the `organizations` collection. */
-export function organizationFields() {
+export function organizationFields(tenancy: ResolvedTenancy) {
+  const statuses = tenancy.statuses.map((status) => status.name) as [string, ...string[]];
   return {
     name: f.text({ required: true, maxLength: 200 }),
     slug: f.text({
@@ -58,9 +75,9 @@ export function organizationFields() {
       validate: (value) =>
         slugPattern.test(value) || "Use lowercase letters, digits and -, e.g. acme-inc",
     }),
-    status: f.select({ options: ["active", "suspended"], required: true, default: "active" }),
-    /** Enabled module keys. Filled from `defaultModules` on create. */
-    modules: f.json({ schema: moduleList, required: true }) as unknown as FilledModules,
+    status: f.select({ options: statuses, required: true, default: tenancy.defaultStatus }),
+    /** Enabled modules: keys or `{ key, expiresAt, source }`. Filled from `defaultModules`. */
+    modules: f.json({ schema: entitlementList, required: true }) as unknown as FilledModules,
     metadata: f.json(),
   };
 }
@@ -79,8 +96,15 @@ export function membershipFields(tenancy: ResolvedTenancy) {
       required: true,
       default: "invited",
     }),
-    /** Granted module keys. Empty = every module of the organization. */
-    modules: f.json({ schema: moduleList, required: true, default: () => [] }),
+    /**
+     * Granted module keys. `["*"]` = every module of the organization. Empty = every module,
+     * or none with `emptyModules: "none"`. New memberships get every module.
+     */
+    modules: f.json({
+      schema: moduleList,
+      required: true,
+      default: () => (tenancy.emptyModules === "none" ? [ALL_MODULES] : []),
+    }),
     invitedBy: f.text(),
     invitedAt: f.datetime(),
     joinedAt: f.datetime(),
@@ -101,8 +125,8 @@ function isTrusted(tenancy: ResolvedTenancy, ctx: RequestContext): boolean {
 }
 
 /**
- * Ids of the organizations where the user's role has `capability`. Every capability except
- * `read` also needs an active organization: a suspended one is read-only for its members.
+ * Ids of the organizations where the user's role has `capability`. `read` needs a status with
+ * `limited` or `full` access; every other capability needs `full` access.
  */
 async function organizationsWith(
   state: TenancyState,
@@ -114,23 +138,34 @@ async function organizationsWith(
   const ids = memberships
     .filter((m) => capabilitiesOf(state.tenancy, m.role).includes(capability))
     .map((m) => m.organization);
-  if (capability === "read" || ids.length === 0) return ids;
+  if (ids.length === 0) return ids;
+  const tenancy = state.tenancy;
+  const usable =
+    capability === "read"
+      ? statusesWith(tenancy, "full", "limited")
+      : statusesWith(tenancy, "full");
   const active = await rawFind(
     qb,
     ORGANIZATIONS,
     { field: "id", op: "in", value: ids },
-    eq("status", "active"),
+    { field: "status", op: "in", value: usable },
   );
   const activeIds = new Set(active.map((org) => org.id));
   return ids.filter((id) => activeIds.has(id));
 }
 
 function knownModules(qb: Quickben, keys: readonly string[]): void {
+  const seen = new Set<string>();
   const known = new Set(qb.config.modules.map((module) => module.key));
   const issues = keys
     .map((key, index) => ({ key, index }))
-    .filter(({ key }) => !known.has(key))
-    .map(({ key, index }) => ({ path: `modules.${index}`, message: `Unknown module "${key}"` }));
+    .flatMap(({ key, index }) => {
+      const path = `modules.${String(index)}`;
+      if (!known.has(key)) return [{ path, message: `Unknown module "${key}"` }];
+      if (seen.has(key)) return [{ path, message: `Module "${key}" is listed twice` }];
+      seen.add(key);
+      return [];
+    });
   if (issues.length > 0) throw new ValidationError(issues);
 }
 
@@ -144,7 +179,7 @@ export function organizationsCollection(state: TenancyState) {
   return defineCollection({
     slug: ORGANIZATIONS,
     labels: { singular: "Organization", plural: "Organizations" },
-    fields: organizationFields(),
+    fields: organizationFields(tenancy),
     access: {
       read: async (args) => {
         if (!args.user) return false;
@@ -169,7 +204,7 @@ export function organizationsCollection(state: TenancyState) {
         ({ operation, data, original, ctx, qb }) => {
           const trusted = isTrusted(tenancy, ctx);
           if (operation === "create") {
-            if (!trusted && (data.modules !== undefined || data.status !== "active")) {
+            if (!trusted && (data.modules !== undefined || data.status !== tenancy.defaultStatus)) {
               throw new TenancyRuleError(
                 "platform-only",
                 "Only platform staff can set modules or status",
@@ -194,7 +229,9 @@ export function organizationsCollection(state: TenancyState) {
       ],
       beforeChange: [
         ({ data, qb }) => {
-          if (data.modules !== undefined) knownModules(qb, data.modules);
+          if (data.modules === undefined) return data;
+          knownModules(qb, moduleKeys(data.modules));
+          return { ...data, modules: storeEntitlements(data.modules) };
         },
       ],
       afterChange: [
@@ -215,6 +252,12 @@ export function organizationsCollection(state: TenancyState) {
           );
         },
       ],
+      beforeDelete: [
+        async ({ id, qb }) => {
+          if (tenancy.onOrganizationDelete === "cascade") await deleteScoped(tenancy, qb, id);
+          else await assertNoScoped(tenancy, qb, id);
+        },
+      ],
       afterDelete: [
         async ({ id, qb }) => {
           // Straight to the adapter: the last-owner rule does not apply to a deleted organization.
@@ -233,6 +276,53 @@ export function organizationsCollection(state: TenancyState) {
   });
 }
 
+/** Throw `not-empty` while the organization has scoped documents. */
+async function assertNoScoped(tenancy: ResolvedTenancy, qb: Quickben, id: string) {
+  const counts: string[] = [];
+  for (const slug of tenancy.scope) {
+    const count = await qb.db.count({ collection: slug, where: eq("organization", id) });
+    if (count > 0) counts.push(`${String(count)} in ${slug}`);
+  }
+  if (counts.length > 0) {
+    throw new TenancyRuleError(
+      "not-empty",
+      `The organization still has documents (${counts.join(", ")}). Delete them first.`,
+    );
+  }
+}
+
+const CASCADE_BATCH = 100;
+
+/**
+ * Delete every scoped document of an organization through the local API, so the hooks of
+ * the scoped collections run. `qb` is bound to the transaction of the organization delete.
+ */
+async function deleteScoped(tenancy: ResolvedTenancy, qb: Quickben, id: string) {
+  const ctx: RequestContext = { ...system, organizationId: id };
+  // Scope order: a parent (for example a template) can delete its children in its own hooks.
+  for (const slug of tenancy.scope) {
+    for (;;) {
+      const rows = await qb.db.find({
+        collection: slug,
+        where: eq("organization", id),
+        select: ["id"],
+        limit: CASCADE_BATCH,
+      });
+      if (rows.length === 0) break;
+      for (const row of rows) await deleteIfThere(qb, slug, row.id as string, ctx);
+    }
+  }
+}
+
+/** Delete a document unless a hook of an earlier delete already removed it. */
+async function deleteIfThere(qb: Quickben, slug: string, id: string, ctx: RequestContext) {
+  try {
+    await qb.delete(slug, id, ctx);
+  } catch (error) {
+    if (!(error instanceof NotFoundError)) throw error;
+  }
+}
+
 function memberKey(data: DocumentData): string | null {
   const org = data.organization as string;
   if (typeof data.user === "string" && data.user !== "") return `${org}:user:${data.user}`;
@@ -242,13 +332,19 @@ function memberKey(data: DocumentData): string | null {
 
 async function assertModulesGranted(qb: Quickben, orgId: string, modules: unknown) {
   if (!Array.isArray(modules) || modules.length === 0) return;
+  if (modules.includes(ALL_MODULES)) {
+    if (modules.length === 1) return;
+    throw new ValidationError([
+      { path: "modules", message: `Use "${ALL_MODULES}" alone: it grants every module` },
+    ]);
+  }
   const org = await rawOrganization(qb, orgId);
-  const enabled = new Set(org?.modules ?? []);
+  const enabled = new Set(moduleKeys(org?.modules));
   const issues = (modules as string[])
     .map((key, index) => ({ key, index }))
     .filter(({ key }) => !enabled.has(key))
     .map(({ key, index }) => ({
-      path: `modules.${index}`,
+      path: `modules.${String(index)}`,
       message: `Module "${key}" is not enabled for the organization`,
     }));
   if (issues.length > 0) throw new ValidationError(issues);
@@ -279,13 +375,17 @@ async function assertKeepsOwner(
   }
 }
 
-interface Actor {
+/** A user acting inside an organization, and their membership there. */
+export interface Actor {
   user: QuickbenUser;
   membership: MembershipRecord | undefined;
 }
 
-/** The acting user and their membership in `orgId`. `null` for trusted callers. */
-async function actorIn(
+/**
+ * The acting user and their membership in `orgId`. `null` for trusted callers (override,
+ * platform staff): the actor rules do not apply to them.
+ */
+export async function actorIn(
   tenancy: ResolvedTenancy,
   qb: Quickben,
   ctx: RequestContext,
@@ -296,13 +396,55 @@ async function actorIn(
   return { user: ctx.user, membership: memberships.find((m) => m.organization === orgId) };
 }
 
-function assertRank(tenancy: ResolvedTenancy, actor: Actor, ...roles: unknown[]) {
+/** The first of `roles` that ranks above the actor's role, if any. */
+function roleAbove(tenancy: ResolvedTenancy, actor: Actor, roles: unknown[]): string | undefined {
   const own = rankOf(tenancy, actor.membership?.role ?? "");
-  for (const role of roles) {
-    if (typeof role === "string" && rankOf(tenancy, role) < own) {
-      throw new TenancyRuleError("higher-role", `Only a higher role can manage the role "${role}"`);
-    }
+  return roles.find(
+    (role): role is string => typeof role === "string" && rankOf(tenancy, role) < own,
+  );
+}
+
+/** Whether the actor's role ranks at least as high as every role in `roles`. */
+export function rankAllows(tenancy: ResolvedTenancy, actor: Actor, roles: unknown[]): boolean {
+  return roleAbove(tenancy, actor, roles) === undefined;
+}
+
+/**
+ * The rank rule, then `canManageMember` when the host gives one. Throws `higher-role` when
+ * the rank rule decides, `cannot-manage` when the host rule refuses a change the rank allows.
+ */
+async function assertMayManage(
+  tenancy: ResolvedTenancy,
+  qb: Quickben,
+  actor: Actor,
+  check: Pick<ManageMemberArgs, "action" | "target" | "next">,
+) {
+  const roles = [check.next?.role, check.target.role];
+  const above = roleAbove(tenancy, actor, roles);
+  const allowed = await mayManage(tenancy, qb, actor, check, above === undefined);
+  if (allowed) return;
+  if (above !== undefined) {
+    throw new TenancyRuleError("higher-role", `Only a higher role can manage the role "${above}"`);
   }
+  throw new TenancyRuleError("cannot-manage", "You cannot manage this member");
+}
+
+/** The rank rule, restricted further by `canManageMember` when provided. */
+export async function mayManage(
+  tenancy: ResolvedTenancy,
+  qb: Quickben,
+  actor: Actor,
+  check: Pick<ManageMemberArgs, "action" | "target" | "next">,
+  allowedByRank: boolean,
+): Promise<boolean> {
+  if (!allowedByRank || !tenancy.canManageMember) return allowedByRank;
+  return tenancy.canManageMember({
+    ...check,
+    actor: actor.user,
+    actorMembership: actor.membership ?? null,
+    allowedByRank,
+    qb,
+  });
 }
 
 function managesMembers(tenancy: ResolvedTenancy, role: unknown): boolean {
@@ -323,9 +465,10 @@ function assertSameOwner(original: DocumentData, next: DocumentData) {
   }
 }
 
-/** Self-demotion and rank rules for a create (`original` null) or an update. */
-function assertActorMayChange(
+/** Self-demotion and manage rules for a create (`original` null) or an update. */
+async function assertActorMayChange(
   tenancy: ResolvedTenancy,
+  qb: Quickben,
   actor: Actor,
   original: DocumentData | null,
   next: DocumentData,
@@ -338,7 +481,11 @@ function assertActorMayChange(
       );
     }
   }
-  assertRank(tenancy, actor, next.role, original?.role);
+  await assertMayManage(tenancy, qb, actor, {
+    action: original ? "update" : "invite",
+    target: (original ?? next) as MembershipRecord,
+    next: next as MembershipRecord,
+  });
 }
 
 /** Derived fields: unique key, who invited, and when. */
@@ -407,8 +554,8 @@ export function membershipsCollection(state: TenancyState) {
           if (data.modules !== undefined)
             await assertModulesGranted(qb, organization, data.modules);
           const actor = await actorIn(tenancy, qb, ctx, organization);
-          if (actor) assertActorMayChange(tenancy, actor, original, next);
-          if (original) {
+          if (actor) await assertActorMayChange(tenancy, qb, actor, original, next);
+          if (original && !guardsSkipped(ctx)) {
             await assertKeepsOwner(tenancy, qb, original, { role: next.role, status: next.status });
           }
           return { ...data, ...stamps(next, operation, ctx) };
@@ -430,9 +577,15 @@ export function membershipsCollection(state: TenancyState) {
                 "You cannot remove your own owner or admin membership. Ask another owner or admin.",
               );
             }
-            if (!self) assertRank(tenancy, actor, doc.role);
+            if (!self) {
+              await assertMayManage(tenancy, qb, actor, {
+                action: "remove",
+                target: doc,
+                next: null,
+              });
+            }
           }
-          await assertKeepsOwner(tenancy, qb, doc, null);
+          if (!guardsSkipped(ctx)) await assertKeepsOwner(tenancy, qb, doc, null);
         },
       ],
       afterDelete: [

@@ -49,7 +49,7 @@ List `tenancy()` after the plugins that add scoped collections.
 
 | Addition             | Fields or behavior                                                                                                                   |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `organizations`      | `name`, `slug` (unique), `status` (`active`, `suspended`), `modules`, `metadata`                                                     |
+| `organizations`      | `name`, `slug` (unique), `status` (see [Statuses](#statuses)), `modules`, `metadata`                                                 |
 | `memberships`        | `organization`, `user`, `email`, `role`, `status` (`invited`, `active`, `disabled`), `modules`, `invitedBy`, `invitedAt`, `joinedAt` |
 | `organization` field | On each collection in `scope`: relation, required, indexed                                                                           |
 | `ctx.organizationId` | Optional key of the request context                                                                                                  |
@@ -58,17 +58,25 @@ An invitation is a membership with status `invited`. The creator of an organizat
 
 ## Options
 
-| Option                  | Default                                | Purpose                                                    |
-| ----------------------- | -------------------------------------- | ---------------------------------------------------------- |
-| `scope`                 | required                               | Slugs of tenant-scoped collections.                        |
-| `roles`                 | owner, admin, member, viewer           | Capabilities per role, highest rank first.                 |
-| `ownerRole`             | `owner`                                | Every organization keeps one active member with this role. |
-| `defaultRole`           | `member`                               | Role of new memberships.                                   |
-| `isPlatformAdmin`       | `user.roles` includes `platform-admin` | Platform staff.                                            |
-| `canCreateOrganization` | any signed-in user                     | Who may create organizations.                              |
-| `defaultModules`        | `"all"`                                | Modules of a new organization.                             |
-| `header`                | `x-quickben-organization`              | Header with the active organization id.                    |
-| `cookie`                | `quickben-organization`                | Cookie with the active organization id.                    |
+| Option                  | Default                                      | Purpose                                                                         |
+| ----------------------- | -------------------------------------------- | ------------------------------------------------------------------------------- |
+| `scope`                 | required                                     | Slugs of tenant-scoped collections.                                             |
+| `roles`                 | owner, admin, member, viewer                 | Capabilities per role, highest rank first.                                      |
+| `ownerRole`             | `owner`                                      | Every organization keeps one active member with this role.                      |
+| `defaultRole`           | `member`                                     | Role of new memberships.                                                        |
+| `isPlatformAdmin`       | `user.roles` includes a `platformRoles` role | Platform staff.                                                                 |
+| `platformRoles`         | `["platform-admin"]`                         | Roles that make a user platform staff.                                          |
+| `statuses`              | `active` (full), `suspended` (limited)       | Organization statuses. See [Statuses](#statuses).                               |
+| `defaultStatus`         | the first status                             | Status of new organizations.                                                    |
+| `onOrganizationDelete`  | `"restrict"`                                 | `"restrict"` or `"cascade"`. See [Deleting](#deleting-an-organization).         |
+| `canCreateOrganization` | any signed-in user                           | Who may create organizations.                                                   |
+| `defaultModules`        | `"all"`                                      | Modules of a new organization.                                                  |
+| `header`                | `x-quickben-organization`                    | Header with the active organization id.                                         |
+| `cookie`                | `quickben-organization`                      | Cookie with the active organization id.                                         |
+| `activeOrganization`    | none                                         | Read the organization id from the request. See [URL](#organization-in-the-url). |
+| `emptyModules`          | `"all"`                                      | What an empty membership `modules` list grants. See [Modules](#modules).        |
+| `memberHooks`           | none                                         | Hooks of the member helpers. See [Member hooks](#member-hooks).                 |
+| `canManageMember`       | the rank rule                                | Who may manage which member. See [Guard rails](#guard-rails).                   |
 
 ## Roles
 
@@ -97,11 +105,12 @@ export const plugin = tenancy({
 | Order | Source                            |
 | ----- | --------------------------------- |
 | 1     | `ctx.organizationId`              |
-| 2     | The header                        |
-| 3     | The cookie                        |
-| 4     | The user's only active membership |
+| 2     | `activeOrganization(req)`         |
+| 3     | The header                        |
+| 4     | The cookie                        |
+| 5     | The user's only active membership |
 
-The user must be an active member and the organization must be `active`. Otherwise the call throws `OrganizationError` (403) with a `reason`:
+The user must be an active member and the organization's status must give full access. Otherwise the call throws `OrganizationError` (403) with a `reason`:
 
 | `reason`     | When                                                             |
 | ------------ | ---------------------------------------------------------------- |
@@ -109,7 +118,8 @@ The user must be an active member and the organization must be `active`. Otherwi
 | `ambiguous`  | Several memberships and none selected.                           |
 | `not-member` | The selected organization has no active membership for the user. |
 | `unknown`    | The selected organization does not exist.                        |
-| `suspended`  | The organization is suspended.                                   |
+| `suspended`  | The organization's status is `suspended`.                        |
+| `inactive`   | Another status without full access.                              |
 
 Without a user the error is `UnauthorizedError`.
 
@@ -126,7 +136,30 @@ try {
 }
 ```
 
-**Platform staff** (`isPlatformAdmin`) skip the membership and status checks. With nothing selected they see every organization. With an organization selected they act inside it with every capability.
+### Organization in the URL
+
+```ts nocheck
+import { organizationFromPath, tenancy } from "@quickben/plugin-tenancy";
+
+tenancy({ scope, activeOrganization: organizationFromPath("/settings/t/:organization") });
+```
+
+The id in `/settings/t/<id>/…` selects the organization, before the header and the cookie. The membership check still applies. Next.js does not give server components the URL path, so add it in `proxy.ts`:
+
+```ts filename="proxy.ts"
+import { pathnameHeaders } from "@quickben/next";
+import { NextResponse } from "next/server";
+
+export function proxy(request: Request) {
+  return NextResponse.next({ request: { headers: pathnameHeaders(request) } });
+}
+
+export const config = { matcher: ["/settings/t/:path*"] };
+```
+
+Mount the admin with `basePath: "/settings/t/<id>"`, and pass `organizationHref: (id) => …` to `tenancyAdmin` and `createOrganizationSwitcher`: the switcher then opens the URL of the chosen organization. The playground does this in `app/orgs/[organization]`.
+
+**Platform staff** (`isPlatformAdmin`) skip the membership check, and the status check unless the status limits staff. With nothing selected they see every organization, except the scoped documents of organizations whose status limits staff. With an organization selected they act inside it with every capability.
 
 ## Scoped collections
 
@@ -142,11 +175,60 @@ Anonymous users are denied. If the collection belongs to a module, the user also
 - Relation fields can only point to documents the user can read, so a document cannot link to another organization's documents.
 - Documents of other organizations are `NOT_FOUND`, also for `update` and `delete`.
 - Platform staff move a document by updating `organization` with no organization selected.
-- In a suspended organization, scoped collections throw `OrganizationError` (`suspended`) for members. They can still read the organization and its memberships, but not manage members or edit it.
+- In an organization whose status is not `full`, scoped collections throw `OrganizationError` for members. See [Statuses](#statuses).
+
+## Statuses
+
+Statuses are data. Each one has an access level for members, and optionally for platform staff (default `full`).
+
+| Level     | Scoped data    | The organization and its memberships           |
+| --------- | -------------- | ---------------------------------------------- |
+| `full`    | read and write | read and write, by role                        |
+| `limited` | no access      | read only                                      |
+| `none`    | no access      | hidden; members still see their own membership |
+
+```ts
+import { tenancy } from "@quickben/plugin-tenancy";
+
+export const plugin = tenancy({
+  scope: ["posts"],
+  statuses: {
+    onboarding: { access: { members: "limited", staff: "full" }, label: { en: "Onboarding" } },
+    active: { access: "full" },
+    suspended: { access: "limited" },
+    closed: { access: "none" },
+  },
+});
+```
+
+New organizations get `onboarding` (the first status). Platform staff set it up, then switch it to `active`. Only platform staff change `status`. A stored status that is no longer configured counts as `none` for members.
+
+The admin label is `label`, else the `tenancy.status.<name>` message, else the name.
 
 ## Modules
 
-Organizations enable modules from `config.modules` in `organization.modules`. Only platform staff change that list. A membership grants a subset in `membership.modules`; an empty list grants every module of the organization.
+Organizations enable modules from `config.modules` in `organization.modules`. Only platform staff change that list. An entry is a module key, or `{ key, expiresAt, source }`:
+
+```ts nocheck
+await qb.update(
+  "organizations",
+  orgId,
+  { modules: ["blog", { key: "reports", expiresAt: "2027-01-01T00:00:00Z", source: "pro" }] },
+  { user: null, overrideAccess: true },
+);
+```
+
+From `expiresAt` on, the module counts as disabled in scoped access, `canUseModule` and `moduleAccess`. `source` is free text, for example a plan key. Entries without expiry or source are stored as plain keys, so existing lists stay valid. `activeModules(organization.modules)` returns the keys in use now. A membership grants a subset in `membership.modules`:
+
+| `membership.modules` | `emptyModules: "all"` (default) | `emptyModules: "none"` |
+| -------------------- | ------------------------------- | ---------------------- |
+| `["*"]`              | every module                    | every module           |
+| `[]`                 | every module                    | no module              |
+| `["sales"]`          | `sales`                         | `sales`                |
+
+New memberships get every module. The helpers take `modules: "all"` and store `["*"]` (`ALL_MODULES`). With `"none"`, the Members page has an **All modules** box.
+
+**Migration to `"none"`:** run `await migrateEmptyModules(qb)` once before you deploy the option. It sets `["*"]` on each membership with an empty list, so nobody loses modules. Pause membership edits until it finishes: the adapter does not lock rows, so concurrent edits could be overwritten.
 
 ```ts
 import { defineCollection, fields as f } from "@quickben/core";
@@ -174,12 +256,76 @@ Use `moduleAccess` for collections outside `scope`.
 | A membership keeps its organization, and its user once set.                     | `ValidationError`                               |
 | Granted modules must be enabled for the organization.                           | `ValidationError`                               |
 | One membership per user or email per organization.                              | `ConflictError`                                 |
+| `canManageMember` refused the change.                                           | `TenancyRuleError` `cannot-manage`              |
 
-Platform staff and `overrideAccess` skip the role rules. The last-owner rule always applies.
+The guard rails apply to user actions:
+
+| Context                                   | Guard rails                                                  |
+| ----------------------------------------- | ------------------------------------------------------------ |
+| A user                                    | applied                                                      |
+| Platform staff                            | last owner only                                              |
+| `overrideAccess: true` (imports, repairs) | skipped                                                      |
+| `overrideAccess: true, skipGuards: false` | last owner only                                              |
+| A user with `skipGuards: true`            | applied; explicit `overrideAccess: true` is required to skip |
+
+Before 0.3.2 the last-owner rule also applied with `overrideAccess`. Pass `skipGuards: false` to keep it.
+
+`canManageMember` adds a host rule on top of `members:manage`, for invites, changes and removals:
+
+```ts nocheck
+tenancy({
+  scope,
+  // A branch admin manages only members of their branch.
+  canManageMember: async ({ allowedByRank, actor, target }) =>
+    allowedByRank && (await sameBranch(actor.id, target.user)),
+});
+```
+
+It gets `action`, `actor`, `actorMembership`, `target` (the stored membership, or the new one for `invite`), `next`, `allowedByRank` (the default rule) and `qb`. The helper `canManageMember(qb, ctx, membership)` gives the same answer for UIs; the Members page uses it to show forms only where the user may act.
 
 `TenancyRuleError` extends `ForbiddenError`; `rule` says which rule failed.
 
 Invitations by email need a verified address. Set `emailVerified` on the user in your auth adapter: with `emailVerified: false`, `acceptInvitation` throws `ForbiddenError`, and `listMyInvitations` and membership reads ignore the email. Invitations by user id do not check it. When the field is missing, the email is trusted, so return only verified addresses in `email`.
+
+## Member hooks
+
+```ts nocheck
+import { MemberHookError, tenancy } from "@quickben/plugin-tenancy";
+
+tenancy({
+  scope,
+  memberHooks: {
+    onInvite: async ({ qb, after }) => {
+      if (await isBlocked(after?.email))
+        throw new MemberHookError("We cannot invite that address.");
+      await createHostAccount(qb, after);
+    },
+    onRoleChange: ({ before, after }) => syncHostRole(before, after),
+  },
+});
+```
+
+| Hook             | Runs after                                   |
+| ---------------- | -------------------------------------------- |
+| `onInvite`       | `inviteMember`                               |
+| `onAccept`       | `acceptInvitation`                           |
+| `onRoleChange`   | `updateMembership` changed the role          |
+| `onStatusChange` | `updateMembership` changed the status        |
+| `onUpdate`       | every `updateMembership`, member details too |
+| `onRemove`       | `removeMember`                               |
+
+A hook gets `{ action, qb, ctx, before, after }`. It runs in the transaction of the change: writes through `qb` commit with it, and a throw undoes it. Throw `MemberHookError` to show its message on the Members page. The admin calls the helpers, so its Members page runs the hooks. Direct writes to `memberships` do not.
+
+`before` is a snapshot read without a row lock. Concurrent edits are not serialized: use `onUpdate` for idempotent synchronization, or serialize host transactions when every role/status transition must be observed.
+
+## Deleting an organization
+
+| `onOrganizationDelete` | Effect                                                                                                                                  |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `"restrict"` (default) | The delete throws `TenancyRuleError` `not-empty` while any scoped document of the organization exists.                                  |
+| `"cascade"`            | Scoped documents are deleted through the local API, in the transaction of the delete. Their hooks run. A failure rolls everything back. |
+
+Memberships are always deleted with the organization.
 
 ## Helpers
 
@@ -194,9 +340,12 @@ Each helper takes `(qb, ctx, …)` and calls the local API, so access rules appl
 | `listMyInvitations`   | Pending invitations for the user's id or email.               |
 | `inviteMember`        | Create an `invited` membership.                               |
 | `acceptInvitation`    | Make an invitation `active` for the current user.             |
-| `updateMembership`    | Change role, status or modules.                               |
+| `updateMembership`    | Change role, status, modules or added fields.                 |
+| `canManageMember`     | Whether the user may change or remove a membership.           |
+| `migrateEmptyModules` | Set `["*"]` on memberships with an empty `modules` list.      |
 | `removeMember`        | Delete a membership.                                          |
 | `switchOrganization`  | Check access and return the cookie to set.                    |
+| `isPlatformStaff`     | `isPlatformAdmin` of the installed plugin, for `(qb, user)`.  |
 
 ```ts
 import { inviteMember, switchOrganization } from "@quickben/plugin-tenancy";
@@ -227,6 +376,74 @@ export default createAdminPage(config, { extensions: [tenancyAdmin(config)] });
 | `/admin/members`      | List members, invite, change role, status and modules, remove.                          |
 | `/admin/organization` | Rename the organization. Platform staff set status and modules. Create an organization. |
 
-`tenancyAdmin(config, { basePath, group })`: pass the same `basePath` as `createAdminPage` when it is not `/admin`. `group` is the sidebar group (default `Organization`).
+`tenancyAdmin(config, { basePath, group, sections })`: pass the same `basePath` as `createAdminPage` when it is not `/admin`. `group` is the sidebar group (default `Organization`).
+
+### Added fields
+
+Fields you add to `organizations` or `memberships` with `addFields` show up in the admin, with the generic admin inputs and [field access](/docs/concepts/access-control):
+
+| Collection      | Where                                            |
+| --------------- | ------------------------------------------------ |
+| `organizations` | Organization settings form                       |
+| `memberships`   | A **Details** dialog per row on the Members page |
+
+```ts
+import { definePlugin, fields as f } from "@quickben/core";
+
+import type { AccessArgs } from "@quickben/core";
+
+const isStaff = ({ user }: AccessArgs) => user?.roles?.includes("platform-admin") === true;
+
+export const hostFields = definePlugin({
+  name: "host-fields",
+  addFields: {
+    organizations: { plan: f.select({ options: ["free", "pro"], access: { update: isStaff } }) },
+    memberships: { jobTitle: f.text() },
+  },
+});
+```
+
+List it after `tenancy()`. Fields with `admin: { hidden: true }` are left out.
+
+### Settings sections
+
+Each section is a tab at `<basePath>/organization/<key>`, in full and embedded mode. The component is a server component and can use its own server actions.
+
+```tsx nocheck
+import type { OrganizationSectionProps } from "@quickben/plugin-tenancy/admin";
+
+function Billing({ organization, tenant }: OrganizationSectionProps) {
+  return (
+    <p>
+      {organization.name}: {tenant.role}
+    </p>
+  );
+}
+
+tenancyAdmin(config, {
+  sections: [{ key: "billing", label: "Billing", component: Billing, visible: (t) => t.platform }],
+});
+```
+
+| Prop                                                         | Value                                       |
+| ------------------------------------------------------------ | ------------------------------------------- |
+| `organization`, `tenant`                                     | The active organization and the user in it. |
+| `segments`                                                   | Path segments after the key.                |
+| `basePath`, `searchParams`, `i18n`, `serverFunction`, `user` | As on admin pages.                          |
+
+Other plugins export a section object; the host passes it in `sections`.
 
 All changes go through the helpers above, so the guard rails apply. Actions redirect with a code (`?toast=member-updated`, `?error=last-owner`). The pages map codes to fixed messages and ignore unknown codes, so the URL never puts text on the page. The playground runs this with `QUICKBEN_TENANCY=1`.
+
+## Admin languages
+
+The admin pages ship English and Spanish messages in the `tenancy` namespace (`tenancyMessages` from `@quickben/plugin-tenancy/admin`). They follow the admin locale. Override a message with `admin.messages`, for example `{ es: { "tenancy.<key>": "…" } }`. See [Languages](/docs/nextjs/admin#languages).
+
+For a host layout with `chrome: "none"`, render the switcher alone:
+
+```tsx
+import { createOrganizationSwitcher } from "@quickben/plugin-tenancy/admin";
+
+const OrganizationSwitcher = createOrganizationSwitcher(config, { basePath: "/data" });
+// In your layout, inside <Suspense>: <OrganizationSwitcher />
+```

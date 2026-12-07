@@ -12,14 +12,15 @@ import {
   searchField,
 } from "../list-query";
 import { Badge } from "../ui/badge";
-import { Button, ButtonLink } from "../ui/button";
+import { ButtonLink } from "../ui/button";
 import { Card } from "../ui/card";
-import { Input, Label, Select } from "../ui/input";
+import { ListToolbar } from "../ui/list-toolbar";
 import { Table, Td, Th, Tr } from "../ui/table";
 
 import { PageHeader } from "./panels";
 
 import type { Cell } from "../format";
+import type { AdminI18n } from "../i18n/translator";
 import type { ListState } from "../list-query";
 import type { FindResult } from "@quickben/core";
 import type { CollectionMeta, FieldMeta } from "@quickben/next";
@@ -32,14 +33,19 @@ export interface ListViewProps {
   result: FindResult<Record<string, unknown>>;
   /** Every readable collection, to show titles of related documents. */
   metas: ReadonlyMap<string, CollectionMeta>;
+  i18n: AdminI18n;
 }
 
-function CellContent({ cell }: Readonly<{ cell: Cell }>) {
+function CellContent({ cell, i18n }: Readonly<{ cell: Cell; i18n: AdminI18n }>) {
   switch (cell.kind) {
     case "empty":
-      return <span className="qb:text-zinc-400">—</span>;
+      return <span className="qb:text-fg-subtle">{i18n.t("value.empty")}</span>;
     case "boolean":
-      return <Badge tone={cell.value ? "green" : "neutral"}>{cell.value ? "Yes" : "No"}</Badge>;
+      return (
+        <Badge tone={cell.value ? "green" : "neutral"}>
+          {cell.value ? i18n.t("value.yes") : i18n.t("value.no")}
+        </Badge>
+      );
     case "badges":
       return (
         <span className="qb:flex qb:flex-wrap qb:gap-1">
@@ -56,8 +62,8 @@ function CellContent({ cell }: Readonly<{ cell: Cell }>) {
 }
 
 function SortHeader({ props, column }: Readonly<{ props: ListViewProps; column: string }>) {
-  const { collection, basePath, state } = props;
-  const label = columnLabel(collection, column);
+  const { collection, basePath, state, i18n } = props;
+  const label = columnLabel(collection, column, i18n);
   if (!isSortable(collection, column)) return <Th scope="col">{label}</Th>;
   let direction: "ascending" | "descending" | undefined;
   if (state.sort === column) direction = "ascending";
@@ -70,7 +76,7 @@ function SortHeader({ props, column }: Readonly<{ props: ListViewProps; column: 
           sort: nextSort(state, column),
           page: 1,
         })}
-        className="qb:hover:text-zinc-900"
+        className="qb:hover:text-fg"
       >
         {label}
         {direction ? <span aria-hidden="true">{arrows[direction]}</span> : null}
@@ -79,114 +85,56 @@ function SortHeader({ props, column }: Readonly<{ props: ListViewProps; column: 
   );
 }
 
-function FilterSelect({
-  slug,
-  field,
-  value,
-}: Readonly<{ slug: string; field: FieldMeta; value: string | undefined }>) {
-  // Per collection: Next.js can keep the lists of other collections mounted but hidden.
-  const id = `qb-${slug}-filter-${field.name}`;
-  const options = field.type === "boolean" ? ["true", "false"] : (field.options ?? []);
-  const optionLabel = (option: string) => {
-    if (field.type !== "boolean") return option;
-    return option === "true" ? "Yes" : "No";
-  };
-  return (
-    <div className="qb:space-y-1">
-      <Label htmlFor={id} className="qb:block qb:text-xs qb:text-zinc-500">
-        {field.label}
-      </Label>
-      <Select
-        id={id}
-        name={`${filterPrefix}${field.name}`}
-        defaultValue={value ?? ""}
-        className="qb:w-40"
-      >
-        <option value="">Any</option>
-        {options.map((option) => (
-          <option key={option} value={option}>
-            {optionLabel(option)}
-          </option>
-        ))}
-      </Select>
-    </div>
-  );
-}
-
 function Toolbar(props: Readonly<ListViewProps>) {
-  const { collection, basePath, state } = props;
+  const { collection, basePath, state, i18n } = props;
   const search = searchField(collection);
-  const filters = filterFields(collection);
-  const active = state.q !== "" || Object.keys(state.filters).length > 0;
-  if (!search && filters.length === 0) return null;
+  const optionLabel = (field: FieldMeta, option: string) => {
+    if (field.type !== "boolean") return option;
+    return option === "true" ? i18n.t("value.yes") : i18n.t("value.no");
+  };
+  const hidden: Record<string, string> = {};
+  if (state.sort) hidden.sort = state.sort;
+  if (state.limit !== 20) hidden.limit = String(state.limit);
   return (
-    <form
-      method="get"
+    <ListToolbar
       action={`${basePath}/${collection.slug}`}
-      role="search"
-      className="qb:flex qb:flex-wrap qb:items-end qb:gap-3 qb:border-b qb:border-zinc-200 qb:px-4 qb:py-3"
-    >
-      {search ? (
-        <div className="qb:min-w-56 qb:flex-1 qb:space-y-1 qb:lg:max-w-sm">
-          <Label
-            htmlFor={`qb-${collection.slug}-search`}
-            className="qb:block qb:text-xs qb:text-zinc-500"
-          >
-            Search {search.label.toLowerCase()}
-          </Label>
-          <Input
-            id={`qb-${collection.slug}-search`}
-            type="search"
-            name="q"
-            defaultValue={state.q}
-            placeholder="Search…"
-          />
-        </div>
-      ) : null}
-      {filters.map((field) => (
-        <FilterSelect
-          key={field.name}
-          slug={collection.slug}
-          field={field}
-          value={state.filters[field.name]}
-        />
-      ))}
-      {state.sort ? <input type="hidden" name="sort" value={state.sort} /> : null}
-      {state.limit === 20 ? null : <input type="hidden" name="limit" value={state.limit} />}
-      <div className="qb:flex qb:gap-2">
-        <Button type="submit" variant="secondary">
-          Apply
-        </Button>
-        {active ? (
-          <ButtonLink
-            href={listHref(basePath, collection.slug, state, { q: "", filters: {}, page: 1 })}
-            variant="ghost"
-          >
-            Clear
-          </ButtonLink>
-        ) : null}
-      </div>
-    </form>
+      // Per collection: Next.js can keep the lists of other collections mounted but hidden.
+      idPrefix={`qb-${collection.slug}`}
+      search={
+        search
+          ? { label: i18n.t("list.search", { field: i18n.lower(search.label) }), value: state.q }
+          : null
+      }
+      filters={filterFields(collection).map((field) => ({
+        name: `${filterPrefix}${field.name}`,
+        label: field.label,
+        value: state.filters[field.name] ?? "",
+        options: (field.type === "boolean" ? ["true", "false"] : (field.options ?? [])).map(
+          (option) => ({ value: option, label: optionLabel(field, option) }),
+        ),
+      }))}
+      hidden={hidden}
+      clearHref={listHref(basePath, collection.slug, state, { q: "", filters: {}, page: 1 })}
+      i18n={i18n}
+    />
   );
 }
 
 function Pagination(props: Readonly<ListViewProps>) {
-  const { collection, basePath, state, result } = props;
+  const { collection, basePath, state, result, i18n } = props;
   const total = result.totalDocs ?? 0;
   const from = total === 0 ? 0 : (state.page - 1) * state.limit + 1;
   const to = Math.min(state.page * state.limit, total);
   const pages = result.totalPages ?? 1;
-  const linkClass = "qb:rounded-md qb:px-2.5 qb:py-1 qb:hover:bg-zinc-100";
+  const linkClass = "qb:rounded-md qb:px-2.5 qb:py-1 qb:hover:bg-surface-strong";
   return (
     <nav
-      aria-label="Pagination"
-      className="qb:flex qb:flex-wrap qb:items-center qb:justify-between qb:gap-3 qb:px-4 qb:py-3 qb:text-sm qb:text-zinc-600"
+      aria-label={i18n.t("list.pagination")}
+      className="qb:flex qb:flex-wrap qb:items-center qb:justify-between qb:gap-3 qb:px-4 qb:py-3 qb:text-sm qb:text-fg-muted"
     >
-      <p>
-        {total === 0 ? "No results" : `Showing ${String(from)}–${String(to)} of ${String(total)}`}
-      </p>
+      <p>{total === 0 ? i18n.t("list.noResults") : i18n.t("list.showing", { from, to, total })}</p>
       <div className="qb:flex qb:items-center qb:gap-1">
-        <span className="qb:mr-2 qb:text-zinc-500">Per page:</span>
+        <span className="qb:mr-2 qb:text-fg-muted">{i18n.t("list.perPage")}</span>
         {pageSizes.map((size) => (
           <Link
             key={size}
@@ -194,7 +142,7 @@ function Pagination(props: Readonly<ListViewProps>) {
             aria-current={size === state.limit ? "true" : undefined}
             className={
               size === state.limit
-                ? `${linkClass} qb:bg-zinc-100 qb:font-medium qb:text-zinc-900`
+                ? `${linkClass} qb:bg-selected qb:font-medium qb:text-fg`
                 : linkClass
             }
           >
@@ -209,19 +157,17 @@ function Pagination(props: Readonly<ListViewProps>) {
             className={linkClass}
             rel="prev"
           >
-            ← Previous
+            {i18n.t("list.previous")}
           </Link>
         ) : null}
-        <span>
-          Page {state.page} of {Math.max(pages, 1)}
-        </span>
+        <span>{i18n.t("list.page", { page: state.page, pages: Math.max(pages, 1) })}</span>
         {result.hasNextPage ? (
           <Link
             href={listHref(basePath, collection.slug, state, { page: state.page + 1 })}
             className={linkClass}
             rel="next"
           >
-            Next →
+            {i18n.t("list.next")}
           </Link>
         ) : null}
       </div>
@@ -231,7 +177,7 @@ function Pagination(props: Readonly<ListViewProps>) {
 
 /** Table of documents with search, filters, sorting and pagination. */
 export function ListView(props: Readonly<ListViewProps>) {
-  const { collection, basePath, result, metas } = props;
+  const { collection, basePath, result, metas, i18n } = props;
   const columns = columnsOf(collection);
   const editHref = (doc: Record<string, unknown>) =>
     `${basePath}/${collection.slug}/${encodeURIComponent(String(doc.id))}`;
@@ -243,7 +189,7 @@ export function ListView(props: Readonly<ListViewProps>) {
         actions={
           collection.access.create ? (
             <ButtonLink href={`${basePath}/${collection.slug}/new`}>
-              New {collection.labels.singular.toLowerCase()}
+              {i18n.t("list.new", { singular: i18n.lower(collection.labels.singular) })}
             </ButtonLink>
           ) : null
         }
@@ -266,16 +212,22 @@ export function ListView(props: Readonly<ListViewProps>) {
                     {index === 0 ? (
                       <Link
                         href={editHref(doc)}
-                        className="qb:font-medium qb:text-zinc-900 qb:hover:underline"
+                        className="qb:font-medium qb:text-fg qb:hover:underline"
                       >
-                        {formatCell(collection, column, doc, metas).kind === "empty" ? (
+                        {formatCell(collection, column, doc, metas, i18n).kind === "empty" ? (
                           documentTitle(collection, doc)
                         ) : (
-                          <CellContent cell={formatCell(collection, column, doc, metas)} />
+                          <CellContent
+                            cell={formatCell(collection, column, doc, metas, i18n)}
+                            i18n={i18n}
+                          />
                         )}
                       </Link>
                     ) : (
-                      <CellContent cell={formatCell(collection, column, doc, metas)} />
+                      <CellContent
+                        cell={formatCell(collection, column, doc, metas, i18n)}
+                        i18n={i18n}
+                      />
                     )}
                   </Td>
                 ))}
@@ -285,9 +237,9 @@ export function ListView(props: Readonly<ListViewProps>) {
               <tr>
                 <td
                   colSpan={columns.length}
-                  className="qb:px-4 qb:py-12 qb:text-center qb:text-sm qb:text-zinc-500"
+                  className="qb:px-4 qb:py-12 qb:text-center qb:text-sm qb:text-fg-muted"
                 >
-                  No {collection.labels.plural.toLowerCase()} found.
+                  {i18n.t("list.empty", { plural: i18n.lower(collection.labels.plural) })}
                 </td>
               </tr>
             ) : null}

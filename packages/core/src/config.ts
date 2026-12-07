@@ -1,6 +1,10 @@
 import { extendCollection, humanize } from "./collection";
+import { assertEndpoints } from "./endpoints";
 import { ConfigError } from "./errors";
+import { defaultTimeZone, isTimeZone } from "./time";
 
+import type { AnyEndpoint } from "./endpoints";
+import type { FileField } from "./fields";
 import type {
   AnyCollection,
   AnyPlugin,
@@ -26,36 +30,68 @@ export function defineConfig<
 >(input: ConfigInput<C, P>): QuickbenConfig<ConfigRegistry<C[number], P[number]>> {
   let config: PluginConfig = {
     db: input.db,
+    storage: input.storage,
+    email: input.email,
     collections: [...input.collections],
     auth: input.auth,
     admin: input.admin ?? {},
     modules: [...(input.modules ?? [])],
     onInit: [],
     plugins: [],
+    endpoints: [...(input.endpoints ?? [])],
   };
   for (const plugin of input.plugins ?? []) {
     config = plugin(config);
   }
-  const collections = config.collections.map(sanitizeCollection);
+  const timeZone = input.timeZone ?? defaultTimeZone;
+  if (!isTimeZone(timeZone)) throw new ConfigError(`Unknown time zone "${timeZone}"`);
+  const collections = config.collections.map((collection) =>
+    sanitizeCollection(collection, timeZone),
+  );
   assertConfig(collections, config.modules);
+  const endpoints = assertEndpoints(
+    config.endpoints ?? [],
+    new Set(collections.map((collection) => collection.slug)),
+  );
   return {
     db: config.db,
+    storage: config.storage,
+    email: config.email,
     collections,
     auth: config.auth,
-    admin: { title: config.admin.title ?? "Quickben", meta: config.admin.meta ?? {} },
+    admin: {
+      ...config.admin,
+      title: config.admin.title ?? "Quickben",
+      meta: config.admin.meta ?? {},
+    },
     modules: config.modules,
     onInit: config.onInit,
     plugins: config.plugins,
+    endpoints,
+    timeZone,
   };
 }
 
-function sanitizeCollection(collection: AnyCollection): SanitizedCollection {
+/**
+ * Resolve names, labels and time zones. `fields` holds the same sanitized objects as
+ * `fieldList`, so code that looks a field up by name sees its resolved time zone.
+ */
+function sanitizeCollection(collection: AnyCollection, timeZone: string): SanitizedCollection {
   const fieldList = Object.entries(collection.fields).map(([name, field]): SanitizedField => ({
     ...field,
+    ...(field.type === "date" || field.type === "datetime"
+      ? { timeZone: field.timeZone ?? timeZone }
+      : {}),
+    // Fields built without `fields.*` (plain objects in plugins and tests) may omit `access`.
+    access: (field as Partial<typeof field>).access ?? {},
     name,
     label: field.label ?? humanize(name),
   }));
-  return { ...collection, fieldList };
+  return {
+    ...collection,
+    fields: Object.fromEntries(fieldList.map((field) => [field.name, field])),
+    fieldList,
+  };
 }
 
 function assertConfig(collections: readonly SanitizedCollection[], modules: readonly Module[]) {
@@ -66,17 +102,31 @@ function assertConfig(collections: readonly SanitizedCollection[], modules: read
     }
     slugs.add(collection.slug);
   }
-  for (const collection of collections) assertRelations(collection, slugs);
+  for (const collection of collections) assertFields(collection, slugs);
   assertModules(modules, slugs);
 }
 
-function assertRelations(collection: SanitizedCollection, slugs: ReadonlySet<string>) {
+/** Check relation targets and file field options. */
+function assertFields(collection: SanitizedCollection, slugs: ReadonlySet<string>) {
   for (const field of collection.fieldList) {
+    if (field.type === "file") assertFileField(collection.slug, field);
     if (field.type === "relation" && !slugs.has(field.to)) {
       throw new ConfigError(
         `Field "${collection.slug}.${field.name}" relates to unknown collection "${field.to}"`,
       );
     }
+  }
+}
+
+function assertFileField(slug: string, field: FileField & { name: string }) {
+  const name = `${slug}.${field.name}`;
+  if (!Number.isInteger(field.maxBytes) || field.maxBytes <= 0) {
+    throw new ConfigError(`Field "${name}": maxBytes must be a positive integer`);
+  }
+  if (field.accept?.some((type) => !/^[\w.+-]+\/([\w.+-]+|\*)$/.test(type))) {
+    throw new ConfigError(
+      `Field "${name}": accept lists MIME types such as "image/png" or "image/*"`,
+    );
   }
 }
 
@@ -114,6 +164,8 @@ export interface PluginDefinition<
   modules?: readonly Module[];
   /** Runs once after the database is ready. */
   onInit?: InitHook;
+  /** Custom HTTP endpoints, added after the ones already in the config. */
+  endpoints?: readonly AnyEndpoint[];
 }
 
 /**
@@ -140,6 +192,7 @@ export function definePlugin<
       modules: [...config.modules, ...(definition.modules ?? [])],
       onInit: definition.onInit ? [...config.onInit, definition.onInit] : config.onInit,
       plugins: [...config.plugins, definition.name],
+      endpoints: [...(config.endpoints ?? []), ...(definition.endpoints ?? [])],
     };
   };
   return plugin;

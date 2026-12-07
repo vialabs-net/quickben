@@ -1,28 +1,33 @@
-import { accessDenied, checkAccess } from "./access";
+import { accessDenied, checkAccess, checkFieldAccess } from "./access";
 import {
   fetchSelect,
   fillMissing,
   finishRead,
+  hiddenFields,
   normalizeDoc,
   parseSelect,
   relationIds,
 } from "./documents";
-import { NotFoundError, ValidationError } from "./errors";
+import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
+import { isFileRef, queueFileCleanup, storageOf, storeUploads } from "./files";
 import { uuidv7 } from "./id";
 import { cursorWhere, encodeCursor, parsePaging, parseSort } from "./query";
+import { toDatetimeValue } from "./time";
 import { validateData } from "./validation";
 import { andWhere, matchesWhere, normalizeWhere } from "./where";
 
 import type { DatabaseAdapter, DatabaseSchema, DocumentData, WhereNode } from "./adapter";
-import type { OperationScope } from "./documents";
+import type { CommitQueue, OperationScope } from "./documents";
 import type {
   FindResult,
   HookArgs,
+  JoinedTransaction,
   Quickben,
   QuickbenConfig,
   Registry,
   RequestContext,
   SanitizedCollection,
+  StoredFile,
 } from "./types";
 
 const MAX_DEPTH = 3;
@@ -95,17 +100,16 @@ function hookArgs(scope: OperationScope, collection: SanitizedCollection): HookA
 
 async function find(scope: OperationScope, slug: string, query: FindQueryInput) {
   const collection = getCollection(scope.collections, slug);
-  const sort = parseSort(collection, query.sort);
+  const access = await readFilter(scope, collection);
+  const hidden = await hiddenFields(scope, collection);
+  const sort = parseSort(collection, query.sort, hidden);
   const { limit, page } = parsePaging(query.limit, query.page);
-  const select = parseSelect(collection, query.select);
+  const select = parseSelect(collection, query.select, hidden);
   const depth = parseDepth(query.depth);
   if (query.cursor !== undefined && query.page !== undefined) {
     throw new ValidationError([{ path: "cursor", message: "Use either page or cursor, not both" }]);
   }
-  const where = andWhere(
-    normalizeWhere(collection, query.where),
-    await readFilter(scope, collection),
-  );
+  const where = andWhere(normalizeWhere(collection, query.where, hidden), access);
   const loadSelect = fetchSelect(
     collection,
     select,
@@ -140,7 +144,11 @@ async function find(scope: OperationScope, slug: string, query: FindQueryInput) 
   const hasNextPage = rows.length > limit;
   const pageRows = rows.slice(0, limit);
   const last = pageRows.at(-1);
-  const docs = await finishRead(scope, collection, pageRows, { depth, ...selectArg(select) });
+  const docs = await finishRead(scope, collection, pageRows, {
+    depth,
+    hidden,
+    ...selectArg(select),
+  });
   const result: FindResult<DocumentData> = {
     docs,
     limit,
@@ -165,28 +173,30 @@ async function findById(
 ) {
   const collection = getCollection(scope.collections, slug);
   const docId = assertId(id);
-  const select = parseSelect(collection, query.select);
+  const access = await readFilter(scope, collection, docId);
+  const hidden = await hiddenFields(scope, collection);
+  const select = parseSelect(collection, query.select, hidden);
   const depth = parseDepth(query.depth);
-  const where = andWhere(
-    { field: "id", op: "eq", value: docId },
-    await readFilter(scope, collection, docId),
-  );
+  const where = andWhere({ field: "id", op: "eq", value: docId }, access);
   const row = await scope.db.findOne({
     collection: slug,
     where,
     ...selectArg(fetchSelect(collection, select)),
   });
   if (!row) throw new NotFoundError(`Document "${docId}" not found in "${slug}"`);
-  const [doc] = await finishRead(scope, collection, [row], { depth, ...selectArg(select) });
+  const [doc] = await finishRead(scope, collection, [row], {
+    depth,
+    hidden,
+    ...selectArg(select),
+  });
   return doc;
 }
 
 async function count(scope: OperationScope, slug: string, query: { where?: unknown }) {
   const collection = getCollection(scope.collections, slug);
-  const where = andWhere(
-    normalizeWhere(collection, query.where),
-    await readFilter(scope, collection),
-  );
+  const access = await readFilter(scope, collection);
+  const hidden = await hiddenFields(scope, collection);
+  const where = andWhere(normalizeWhere(collection, query.where, hidden), access);
   return scope.db.count({ collection: slug, where });
 }
 
@@ -264,6 +274,75 @@ async function runVoidHooks(
 }
 
 /**
+ * Reject input that sets a field the user may not write. Checked on the input as given, so
+ * defaults and hooks may still set the field.
+ */
+async function assertWritableFields(
+  scope: OperationScope,
+  collection: SanitizedCollection,
+  operation: "create" | "update",
+  data: Record<string, unknown>,
+  id?: string,
+) {
+  const denied = await checkFieldAccess(collection, operation, scope.ctx, {
+    qb: scope.api,
+    data,
+    ...(id === undefined ? {} : { id }),
+  });
+  const fields = Object.keys(data).filter((key) => data[key] !== undefined && denied.has(key));
+  if (fields.length > 0) {
+    const names = fields.map((name) => JSON.stringify(name)).join(", ");
+    throw new ForbiddenError(`Not allowed to ${operation} ${names} in "${collection.slug}"`, {
+      fields,
+    });
+  }
+}
+
+/**
+ * Queue the `afterCommit` hooks of a write. They run after the outermost transaction
+ * commits, with the local API outside the transaction, and their errors are only logged.
+ */
+function queueAfterCommit(
+  scope: OperationScope,
+  collection: SanitizedCollection,
+  args: {
+    operation: "create" | "update" | "delete";
+    doc: DocumentData;
+    original: DocumentData | null;
+  },
+) {
+  const hooks = collection.hooks.afterCommit ?? [];
+  const queue = scope.commit;
+  if (hooks.length === 0 || !queue) return;
+  const hookArgs = {
+    user: scope.ctx.user,
+    req: scope.ctx.req,
+    ctx: scope.ctx,
+    qb: queue.root,
+    collection,
+    ...args,
+  };
+  for (const hook of hooks) {
+    queue.tasks.push(async () => {
+      await (hook as (args: unknown) => unknown)(hookArgs);
+    });
+  }
+}
+
+/** Run queued work in order. A failing task is logged; the rest still run. */
+async function runTasks(tasks: readonly (() => Promise<void>)[], message: string) {
+  for (const task of tasks) {
+    try {
+      await task();
+    } catch (error) {
+      console.error(`[quickben] ${message}`, error);
+    }
+  }
+}
+
+const runCommitTasks = (queue: CommitQueue) => runTasks(queue.tasks, "afterCommit hook failed");
+
+/**
  * Load the document an update or delete targets. Writes need read access: a document the user
  * cannot read is `NOT_FOUND`, as in `findById`, so writes do not reveal which ids exist
  * elsewhere. Without any read access the write is denied before the lookup.
@@ -304,11 +383,47 @@ async function assertWriteAccess(
   return access;
 }
 
+function parseTimestamp(value: unknown): string | null {
+  return typeof value === "string" || value instanceof Date ? toDatetimeValue(value, "UTC") : null;
+}
+
+/**
+ * Split `createdAt` and `updatedAt` off the input when `ctx.preserveTimestamps` and
+ * `ctx.overrideAccess` are set. Otherwise the input is returned as is, and validation rejects
+ * the keys.
+ */
+function takeTimestamps(
+  scope: OperationScope,
+  input: Record<string, unknown>,
+): { data: Record<string, unknown>; createdAt?: string; updatedAt?: string } {
+  if (scope.ctx.preserveTimestamps !== true || scope.ctx.overrideAccess !== true) {
+    return { data: input };
+  }
+  const { createdAt, updatedAt, ...data } = input;
+  const result: { data: Record<string, unknown>; createdAt?: string; updatedAt?: string } = {
+    data,
+  };
+  const issues: { path: string; message: string }[] = [];
+  for (const [key, value] of [
+    ["createdAt", createdAt],
+    ["updatedAt", updatedAt],
+  ] as const) {
+    if (value === undefined) continue;
+    const parsed = parseTimestamp(value);
+    if (parsed === null) issues.push({ path: key, message: "Expected a date and time" });
+    else result[key] = parsed;
+  }
+  if (issues.length > 0) throw new ValidationError(issues);
+  return result;
+}
+
 async function create(scope: OperationScope, slug: string, input: unknown) {
   const collection = getCollection(scope.collections, slug);
-  const data = assertObject(input);
+  const timestamps = takeTimestamps(scope, assertObject(input));
+  const data = timestamps.data;
   const access = await checkAccess(collection, "create", scope.ctx, { data, qb: scope.api });
   if (access === false) throw accessDenied(scope.ctx, "create", slug);
+  await assertWritableFields(scope, collection, "create", data);
   const base = { ...hookArgs(scope, collection), operation: "create", original: null };
   const prepared = await runDataHooks(collection.hooks.beforeValidate, {
     ...base,
@@ -322,21 +437,24 @@ async function create(scope: OperationScope, slug: string, input: unknown) {
     user: scope.ctx.user,
   });
   await assertRelations(scope, collection, parsed);
+  const stored = await storeUploads(scope, collection, "create", parsed, null);
   const changed = await runDataHooks(collection.hooks.beforeChange, {
     ...base,
-    data: fillMissing(collection, parsed),
+    data: fillMissing(collection, stored),
   });
   const now = new Date().toISOString();
+  const createdAt = timestamps.createdAt ?? now;
   const record: DocumentData = {
     id: typeof inputId === "string" ? inputId : uuidv7(),
     ...fillMissing(collection, changed),
-    createdAt: now,
-    updatedAt: now,
+    createdAt,
+    updatedAt: timestamps.updatedAt ?? (timestamps.createdAt === undefined ? now : createdAt),
   };
   if (access !== true && !matchesWhere(record, access))
     throw accessDenied(scope.ctx, "create", slug);
   const doc = normalizeDoc(collection, await scope.db.create({ collection: slug, data: record }));
   await runVoidHooks(collection.hooks.afterChange, { ...base, doc });
+  queueAfterCommit(scope, collection, { operation: "create", doc, original: null });
   const [result] = await finishRead(scope, collection, [doc], { depth: 0 });
   return result;
 }
@@ -344,9 +462,11 @@ async function create(scope: OperationScope, slug: string, input: unknown) {
 async function update(scope: OperationScope, slug: string, id: unknown, input: unknown) {
   const collection = getCollection(scope.collections, slug);
   const docId = assertId(id);
-  const data = assertObject(input);
+  const timestamps = takeTimestamps(scope, assertObject(input));
+  const data = timestamps.data;
   const original = await loadOriginal(scope, "update", collection, docId);
   const access = await assertWriteAccess(scope, collection, "update", original, data);
+  await assertWritableFields(scope, collection, "update", data, docId);
   const base = { ...hookArgs(scope, collection), operation: "update", original };
   const prepared = await runDataHooks(collection.hooks.beforeValidate, {
     ...base,
@@ -360,10 +480,12 @@ async function update(scope: OperationScope, slug: string, id: unknown, input: u
     user: scope.ctx.user,
   });
   await assertRelations(scope, collection, parsed, original);
-  const changed = await runDataHooks(collection.hooks.beforeChange, { ...base, data: parsed });
+  const withFiles = await storeUploads(scope, collection, "update", parsed, original);
+  const changed = await runDataHooks(collection.hooks.beforeChange, { ...base, data: withFiles });
   const fieldData = { ...changed };
   delete fieldData.id;
   delete fieldData.createdAt;
+  delete fieldData.updatedAt;
   // A filter rule also limits where a document can go: the updated document must match it.
   if (access !== true && !matchesWhere({ ...original, ...fieldData }, access)) {
     throw accessDenied(scope.ctx, "update", slug);
@@ -371,11 +493,17 @@ async function update(scope: OperationScope, slug: string, id: unknown, input: u
   const stored = await scope.db.update({
     collection: slug,
     id: docId,
-    data: { ...fieldData, updatedAt: new Date().toISOString() },
+    data: {
+      ...fieldData,
+      ...(timestamps.createdAt === undefined ? {} : { createdAt: timestamps.createdAt }),
+      updatedAt: timestamps.updatedAt ?? new Date().toISOString(),
+    },
   });
   if (!stored) throw new NotFoundError(`Document "${docId}" not found in "${slug}"`);
   const doc = normalizeDoc(collection, stored);
   await runVoidHooks(collection.hooks.afterChange, { ...base, doc });
+  queueAfterCommit(scope, collection, { operation: "update", doc, original });
+  queueFileCleanup(scope, collection, doc, original);
   const [result] = await finishRead(scope, collection, [doc], { depth: 0 });
   return result;
 }
@@ -391,23 +519,86 @@ async function remove(scope: OperationScope, slug: string, id: unknown) {
     throw new NotFoundError(`Document "${docId}" not found in "${slug}"`);
   }
   await runVoidHooks(collection.hooks.afterDelete, args);
+  queueAfterCommit(scope, collection, { operation: "delete", doc: original, original });
+  queueFileCleanup(scope, collection, null, original);
   const [result] = await finishRead(scope, collection, [original], { depth: 0 });
   return result;
 }
 
-function buildApi(config: QuickbenConfig, collections: Collections, db: DatabaseAdapter): Quickben {
-  const scope = (ctx: RequestContext, adapter: DatabaseAdapter = db): OperationScope => {
-    const context = assertContext(ctx);
+async function readFile(
+  scope: OperationScope,
+  slug: string,
+  id: string,
+  name: string,
+): Promise<StoredFile> {
+  const collection = getCollection(scope.collections, slug);
+  const field = Object.hasOwn(collection.fields, name) ? collection.fields[name] : undefined;
+  if (field?.type !== "file") {
+    throw new NotFoundError(`"${slug}.${name}" is not a file field`);
+  }
+  const doc = await findById(scope, slug, id, { select: [name] });
+  const ref = doc?.[name];
+  if (!isFileRef(ref)) throw new NotFoundError(`No file in "${slug}.${name}" of "${id}"`);
+  const object = await storageOf(scope, collection, field, name).get(ref.key);
+  if (!object) throw new NotFoundError(`The file of "${slug}.${name}" of "${id}" is missing`);
+  return { file: ref, body: object.body, size: object.size };
+}
+
+/**
+ * Build the local API over `db`. `commit` is set when `db` is bound to a transaction: writes
+ * join it and queue their `afterCommit` hooks there. Without it, each write (or
+ * `transaction` call) is the outermost transaction and runs the queue after its commit.
+ */
+function buildApi(
+  config: QuickbenConfig,
+  collections: Collections,
+  db: DatabaseAdapter,
+  commit?: CommitQueue,
+): Quickben {
+  const storage = config.storage;
+  const scope = (ctx: RequestContext): OperationScope => ({
+    collections,
+    db,
+    api: qb,
+    ctx: assertContext(ctx),
+    commit,
+    storage,
+  });
+  const inTransaction = async <T>(fn: (tx: Quickben, queue: CommitQueue) => Promise<T>) => {
+    if (commit) {
+      return db.transaction((tx) => fn(buildApi(config, collections, tx, commit), commit));
+    }
+    const queue: CommitQueue = { root: qb, tasks: [], rollback: [] };
+    let result: T;
+    try {
+      result = await db.transaction((tx) => fn(buildApi(config, collections, tx, queue), queue));
+    } catch (error) {
+      await runTasks(queue.rollback, "Removing a stored file failed");
+      throw error;
+    }
+    await runCommitTasks(queue);
+    return result;
+  };
+  /** The local API over an adapter bound to a transaction the host opened and settles. */
+  const joinTransaction = (bound: DatabaseAdapter): JoinedTransaction => {
+    const queue: CommitQueue = { root: commit?.root ?? qb, tasks: [], rollback: [] };
+    let settled = false;
+    const settle = async (tasks: (() => Promise<void>)[], message: string) => {
+      if (settled) return;
+      settled = true;
+      await runTasks(tasks, message);
+    };
     return {
-      collections,
-      db: adapter,
-      api: adapter === db ? qb : buildApi(config, collections, adapter),
-      ctx: context,
+      qb: buildApi(config, collections, bound, queue),
+      committed: () => settle(queue.tasks, "afterCommit hook failed"),
+      rolledBack: () => settle(queue.rollback, "Removing a stored file failed"),
     };
   };
   const write = async <T>(ctx: RequestContext, fn: (scope: OperationScope) => Promise<T>) => {
-    assertContext(ctx);
-    return db.transaction((tx) => fn(scope(ctx, tx)));
+    const context = assertContext(ctx);
+    return inTransaction((tx, queue) =>
+      fn({ collections, db: tx.db, api: tx, ctx: context, commit: queue, storage }),
+    );
   };
   const api = {
     config,
@@ -429,8 +620,10 @@ function buildApi(config: QuickbenConfig, collections: Collections, db: Database
       write(ctx, (s) => update(s, slug, id, data)),
     delete: (slug: string, id: string, ctx: RequestContext) =>
       write(ctx, (s) => remove(s, slug, id)),
-    transaction: <T>(fn: (qb: Quickben) => Promise<T>) =>
-      db.transaction((tx) => fn(buildApi(config, collections, tx))),
+    transaction: <T>(fn: (qb: Quickben) => Promise<T>) => inTransaction((tx) => fn(tx)),
+    withTransaction: (bound: DatabaseAdapter) => joinTransaction(bound),
+    readFile: async (slug: string, id: string, field: string, ctx: RequestContext) =>
+      readFile(scope(ctx), slug, id, field),
   };
   const qb = api as unknown as Quickben;
   return qb;

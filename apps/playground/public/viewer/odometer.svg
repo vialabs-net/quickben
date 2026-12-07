@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800">
+  <rect width="1200" height="800" fill="#12151c"/>
+  <circle cx="600" cy="430" r="300" fill="#1c212b" stroke="#3a4252" stroke-width="6"/>
+  <g stroke="#cfd6e4" stroke-width="6" stroke-linecap="round">
+    <path d="M360 610 388 588M330 470h36M360 300l28 20M470 200l16 32M600 170v36M730 200l-16 32M840 300l-28 20M870 470h-36M840 610l-28-22"/>
+  </g>
+  <g fill="#cfd6e4" font-family="Helvetica, Arial, sans-serif" font-size="34" text-anchor="middle">
+    <text x="420" y="590">0</text><text x="400" y="482">20</text><text x="430" y="352">40</text>
+    <text x="512" y="270">60</text><text x="600" y="246">80</text><text x="690" y="270">100</text>
+    <text x="772" y="352">120</text><text x="800" y="482">140</text><text x="780" y="590">160</text>
+  </g>
+  <path d="M600 430 742 318" stroke="#f2a413" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="600" cy="430" r="22" fill="#f2a413"/>
+  <rect x="470" y="520" width="260" height="70" rx="8" fill="#0b0d12" stroke="#3a4252" stroke-width="3"/>
+  <text x="600" y="570" fill="#e8edf6" font-family="Menlo, Consolas, monospace" font-size="44" text-anchor="middle">048 215 km</text>
+  <text x="600" y="690" fill="#8792a6" font-family="Helvetica, Arial, sans-serif" font-size="26" text-anchor="middle">Sample image for the Quickben viewer</text>
+</svg>

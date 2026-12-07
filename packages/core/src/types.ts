@@ -1,6 +1,10 @@
 import type { DatabaseAdapter } from "./adapter";
 import type { AuthAdapter, QuickbenUser } from "./auth";
-import type { AnyField, Fields, FieldTypes, RelationField } from "./fields";
+import type { EmailAdapter } from "./email";
+import type { AnyEndpoint } from "./endpoints";
+import type { AnyField, Fields, FieldTypes, FileRef, RelationField, TextField } from "./fields";
+import type { LocalizedText } from "./localize";
+import type { StorageAdapter } from "./storage";
 
 type Simplify<T> = { [K in keyof T]: T[K] } & {};
 type MaybePromise<T> = T | Promise<T>;
@@ -131,7 +135,7 @@ export type FieldOperators<F extends AnyField> = F["many"] extends true
         ? EqualityOperators<boolean>
         : F["type"] extends "select" | "relation"
           ? EqualityOperators<Types<F>["value"]>
-          : F["type"] extends "json"
+          : F["type"] extends "json" | "file"
             ? JsonOperators
             : TextOperators;
 
@@ -156,7 +160,11 @@ export interface LooseWhere {
 
 type SortableKey<F extends Fields> =
   | {
-      [K in keyof F]: F[K]["many"] extends true ? never : F[K]["type"] extends "json" ? never : K;
+      [K in keyof F]: F[K]["many"] extends true
+        ? never
+        : F[K]["type"] extends "json" | "file"
+          ? never
+          : K;
     }[keyof F]
   | SystemFieldName;
 
@@ -180,6 +188,20 @@ export interface RequestContext {
   req?: Request;
   /** Skip access checks. Default `false`. Use only for trusted server code. */
   overrideAccess?: boolean;
+  /**
+   * Take `createdAt` and `updatedAt` from the input of `create` and `update`, for imports.
+   * Needs `overrideAccess: true`. Missing values are set as usual. Default `false`.
+   */
+  preserveTimestamps?: boolean;
+}
+
+/**
+ * Timestamps that `create` and `update` accept with `ctx.preserveTimestamps` (and
+ * `overrideAccess`). Without that option they are rejected.
+ */
+export interface TimestampsInput {
+  createdAt?: string | Date;
+  updatedAt?: string | Date;
 }
 
 /** Operations that have access rules. */
@@ -293,6 +315,22 @@ export type AfterDeleteHook<F extends Fields = Fields> = HookFn<
   void
 >;
 
+/**
+ * Runs after the write transaction commits. `qb` is NOT bound to a transaction. Inside an
+ * outer `qb.transaction`, the hook waits for the outermost commit and is dropped on rollback.
+ * Errors are logged and do not undo the write. Use it for side effects on other systems:
+ * queues, emails, another database.
+ */
+export type AfterCommitHook<F extends Fields = Fields> = HookFn<
+  HookArgs &
+    (
+      | { operation: "create"; doc: DocFromFields<F>; original: null }
+      | { operation: "update"; doc: DocFromFields<F>; original: DocFromFields<F> }
+      | { operation: "delete"; doc: DocFromFields<F>; original: DocFromFields<F> }
+    ),
+  void
+>;
+
 /** Hooks per stage. Each stage runs its functions in order. */
 export interface CollectionHooks<F extends Fields = Fields> {
   beforeValidate?: readonly BeforeValidateHook<F>[];
@@ -301,6 +339,8 @@ export interface CollectionHooks<F extends Fields = Fields> {
   afterRead?: readonly AfterReadHook<F>[];
   beforeDelete?: readonly BeforeDeleteHook<F>[];
   afterDelete?: readonly AfterDeleteHook<F>[];
+  /** After the transaction commits. See {@link AfterCommitHook}. */
+  afterCommit?: readonly AfterCommitHook<F>[];
 }
 
 // ---------------------------------------------------------------------------
@@ -314,31 +354,53 @@ export interface CollectionAdmin<F extends Fields = Fields> {
   /** Columns of the list view. */
   defaultColumns?: readonly ((keyof F & string) | SystemFieldName)[];
   /** Sidebar group label. */
-  group?: string;
+  group?: LocalizedText;
   /** Hide the collection from the admin UI. */
   hidden?: boolean;
-  description?: string;
+  description?: LocalizedText;
+}
+
+/** HTTP API options for a collection. */
+export interface CollectionApi {
+  /** List the CRUD routes of the collection in generated OpenAPI documents. Default `false`. */
+  openapi?: boolean;
 }
 
 /** Input of {@link defineCollection}. */
 export interface CollectionConfig<TSlug extends string = string, F extends Fields = Fields> {
   /** Lowercase identifier: letters, digits, `-` and `_`. Used in URLs and table names. */
   slug: TSlug;
-  labels?: { singular?: string; plural?: string };
+  /** Labels in the admin UI. Strings or per-locale records: `{ en: "Posts", es: "Entradas" }`. */
+  labels?: { singular?: LocalizedText; plural?: LocalizedText };
   fields: F;
   access?: CollectionAccess<F>;
   hooks?: CollectionHooks<F>;
   admin?: CollectionAdmin<F>;
+  /**
+   * Add `createdBy` and `updatedBy` text fields, set to `ctx.user.id` on create and update.
+   * Users cannot write them. Trusted code with `overrideAccess` can, for imports. Default `false`.
+   */
+  trackAuthor?: boolean;
+  /** HTTP API options, such as `{ openapi: true }`. */
+  api?: CollectionApi;
 }
+
+/** Fields that `trackAuthor: true` adds. A call without a user stores `null`. */
+export type TrackAuthorFields = {
+  createdBy: TextField<"text", false, false>;
+  updatedBy: TextField<"text", false, false>;
+};
 
 /** A collection returned by `defineCollection`. */
 export interface Collection<TSlug extends string = string, F extends Fields = Fields> {
   readonly slug: TSlug;
-  readonly labels: { readonly singular: string; readonly plural: string };
+  readonly labels: { readonly singular: LocalizedText; readonly plural: LocalizedText };
   readonly fields: F;
   readonly access: CollectionAccess<F>;
   readonly hooks: CollectionHooks<F>;
   readonly admin: CollectionAdmin<F>;
+  /** HTTP API options. Absent when none were given. */
+  readonly api?: CollectionApi;
 }
 
 /** A hook of any stage, with its arguments erased. */
@@ -350,15 +412,16 @@ export type AnyHook = HookFn<never, unknown>;
  */
 export interface AnyCollection {
   readonly slug: string;
-  readonly labels: { readonly singular: string; readonly plural: string };
+  readonly labels: { readonly singular: LocalizedText; readonly plural: LocalizedText };
   readonly fields: Fields;
   readonly access: Partial<Readonly<Record<AccessOperation, AccessFn<object>>>>;
   readonly hooks: { readonly [K in keyof CollectionHooks]?: readonly AnyHook[] };
   readonly admin: Simplify<CollectionAdmin>;
+  readonly api?: CollectionApi;
 }
 
 /** A field with its name and label resolved. */
-export type SanitizedField = AnyField & { readonly name: string; readonly label: string };
+export type SanitizedField = AnyField & { readonly name: string; readonly label: LocalizedText };
 
 /** Collection metadata after `defineConfig`. Fields are listed in declaration order. */
 export interface SanitizedCollection extends AnyCollection {
@@ -388,7 +451,7 @@ export type RegistryOf<C extends AnyCollection> = { [K in C as K["slug"]]: K };
 
 /** Sidebar entry. Link to a collection or to any path. */
 export interface NavItem {
-  label: string;
+  label: LocalizedText;
   collection?: string;
   href?: string;
 }
@@ -399,7 +462,7 @@ export interface NavItem {
  */
 export interface Module {
   key: string;
-  label: string;
+  label: LocalizedText;
   collections: readonly string[];
   nav?: readonly NavItem[];
 }
@@ -407,18 +470,46 @@ export interface Module {
 /** Page metadata of the admin UI (`<title>`, description). */
 export interface AdminMeta {
   /** Document title of admin pages. Default `Admin · <admin.title>`. */
-  title?: string;
+  title?: LocalizedText;
   /** Meta description of admin pages. */
-  description?: string;
+  description?: LocalizedText;
 }
 
 /** Admin UI options. */
 export interface AdminConfig {
   /** Title shown in the admin UI. Default `Quickben`. */
-  title?: string;
+  title?: LocalizedText;
   /** Page metadata, used by `generateAdminMetadata` from `@quickben/admin`. */
   meta?: AdminMeta;
+  /**
+   * Locale of the admin UI, a BCP 47 tag such as `es` or `es-CL`. Default `en`. A function
+   * gets the request, so the locale can come from `Accept-Language` or a cookie.
+   */
+  locale?: AdminLocale;
+  /**
+   * Message overrides and extra locales, by locale and message key:
+   * `{ es: { "admin.nav.dashboard": "Inicio" } }`. Keys are listed in `@quickben/admin`.
+   */
+  messages?: AdminMessageOverrides;
+  /** Time zone for dates and times in the admin UI. Default `UTC`. */
+  timeZone?: string;
 }
+
+/** Locale of the admin UI, or a function of the request that returns it. */
+export type AdminLocale =
+  string | ((req: Request | undefined) => string | undefined | Promise<string | undefined>);
+
+/**
+ * A message of the admin UI: text with `{name}` placeholders, or plural forms chosen with
+ * `Intl.PluralRules` by the `count` value: `{ one: "{count} item", other: "{count} items" }`.
+ */
+export type AdminMessage =
+  string | Readonly<Partial<Record<Intl.LDMLPluralRule, string>> & { other: string }>;
+
+/** Messages by locale, then by key. */
+export type AdminMessageOverrides = Readonly<
+  Record<string, Readonly<Record<string, AdminMessage>>>
+>;
 
 /** Runs once after the database is ready. */
 export type InitHook = (qb: Quickben) => MaybePromise<void>;
@@ -426,6 +517,10 @@ export type InitHook = (qb: Quickben) => MaybePromise<void>;
 /** The config that plugins receive and return. */
 export interface PluginConfig {
   db: DatabaseAdapter;
+  /** Default storage of `file` fields. */
+  storage: StorageAdapter | undefined;
+  /** App email sender. Missing in configs built before email existed. */
+  email?: EmailAdapter;
   collections: readonly AnyCollection[];
   auth: AuthAdapter | undefined;
   admin: AdminConfig;
@@ -433,6 +528,8 @@ export interface PluginConfig {
   onInit: readonly InitHook[];
   /** Names of plugins applied so far, in order. */
   plugins: readonly string[];
+  /** Custom HTTP endpoints. Missing in configs built before endpoints existed. */
+  endpoints?: readonly AnyEndpoint[];
 }
 
 /** Fields a plugin adds to existing collections, keyed by collection slug. */
@@ -509,22 +606,41 @@ export interface ConfigInput<
   P extends readonly AnyPlugin[] = readonly AnyPlugin[],
 > {
   db: DatabaseAdapter;
+  /** Default storage of `file` fields. A field's own `storage` wins. */
+  storage?: StorageAdapter;
+  /** App email sender, read back as `qb.config.email`. */
+  email?: EmailAdapter;
   collections: C;
   plugins?: P;
   auth?: AuthAdapter;
   admin?: AdminConfig;
   modules?: readonly Module[];
+  /** Custom HTTP endpoints made with `defineEndpoint`. */
+  endpoints?: readonly AnyEndpoint[];
+  /**
+   * IANA time zone that resolves `date` and `datetime` inputs given as `Date` objects or with
+   * offsets. Fields can override it. Default `UTC`. The server time zone is never used.
+   */
+  timeZone?: string;
 }
 
 /** The resolved config returned by `defineConfig`. */
 export interface QuickbenConfig<R extends Registry = Registry> {
   readonly db: DatabaseAdapter;
+  /** Default storage of `file` fields. */
+  readonly storage: StorageAdapter | undefined;
+  /** App email sender. `undefined` when the config has none. */
+  readonly email?: EmailAdapter;
   readonly collections: readonly SanitizedCollection[];
   readonly auth: AuthAdapter | undefined;
-  readonly admin: Required<AdminConfig>;
+  readonly admin: AdminConfig & { readonly title: LocalizedText; readonly meta: AdminMeta };
   readonly modules: readonly Module[];
   readonly onInit: readonly InitHook[];
   readonly plugins: readonly string[];
+  /** Custom HTTP endpoints, yours and the ones added by plugins. Always set by `defineConfig`. */
+  readonly endpoints?: readonly AnyEndpoint[];
+  /** Time zone of `date` and `datetime` inputs. Default `UTC`. */
+  readonly timeZone: string;
   /** Type-level only. */
   readonly "~registry"?: R;
 }
@@ -664,7 +780,7 @@ export interface Quickben<R extends Registry = Registry> {
   /** Create a document. Runs validation and hooks in one transaction. */
   create<S extends Slug<R>>(
     slug: S,
-    data: InferCreateInput<R[S]>,
+    data: InferCreateInput<R[S]> & TimestampsInput,
     ctx: RequestContext,
   ): Promise<InferDoc<R[S]>>;
 
@@ -672,7 +788,7 @@ export interface Quickben<R extends Registry = Registry> {
   update<S extends Slug<R>>(
     slug: S,
     id: string,
-    data: InferUpdateInput<R[S]>,
+    data: InferUpdateInput<R[S]> & TimestampsInput,
     ctx: RequestContext,
   ): Promise<InferDoc<R[S]>>;
 
@@ -681,6 +797,64 @@ export interface Quickben<R extends Registry = Registry> {
 
   /** Run several calls in one transaction. */
   transaction<T>(fn: (qb: Quickben<R>) => Promise<T>): Promise<T>;
+
+  /**
+   * The local API on an adapter bound to a transaction your code opened, so Quickben writes
+   * join it (for example `adapter.fromTransaction(tx)` of `@quickben/db-drizzle`). Your code
+   * commits or rolls back; then call `committed()` or `rolledBack()`.
+   *
+   * ```ts
+   * const scope = qb.withTransaction(adapter.fromTransaction(tx));
+   * await scope.qb.create("memberships", data, ctx);
+   * ```
+   */
+  withTransaction(db: DatabaseAdapter): JoinedTransaction<R>;
+
+  /**
+   * Read the file of a `file` field. Needs read access to the document and the field.
+   * Throws `NotFoundError` when the document, the file or the stored object is missing.
+   */
+  readFile<S extends Slug<R>>(
+    slug: S,
+    id: string,
+    field: FileFieldKey<R[S]>,
+    ctx: RequestContext,
+  ): Promise<StoredFile>;
+}
+
+/** What {@link Quickben.withTransaction} returns. */
+export interface JoinedTransaction<R extends Registry = Registry> {
+  /** Local API whose reads and writes run in your transaction. Hooks get it as `qb`. */
+  readonly qb: Quickben<R>;
+  /**
+   * Call after your transaction commits: runs the `afterCommit` hooks of the writes (their
+   * errors are logged). Later calls do nothing.
+   */
+  committed(): Promise<void>;
+  /**
+   * Call after your transaction rolls back: drops the `afterCommit` hooks and removes files
+   * the writes stored. Later calls do nothing.
+   */
+  rolledBack(): Promise<void>;
+}
+
+/** Names of the `file` fields of a collection. */
+export type FileFieldKey<C extends AnyCollection> =
+  IsLoose<C["fields"]> extends true
+    ? string
+    : {
+        [K in keyof C["fields"]]: C["fields"][K]["type"] extends "file" ? K : never;
+      }[keyof C["fields"]] &
+        string;
+
+/** What {@link Quickben.readFile} returns. */
+export interface StoredFile {
+  /** The reference stored in the document. */
+  file: FileRef;
+  /** The bytes. Read it once. */
+  body: ReadableStream<Uint8Array>;
+  /** Size of the stored object in bytes. */
+  size: number;
 }
 
 /** Field type information, re-exported for adapters and UI packages. */

@@ -1,6 +1,6 @@
 {
   "name": "@quickben/admin",
-  "version": "0.0.0",
+  "version": "0.4.3",
   "description": "Admin UI for Quickben, generated from your collections. React Server Components, server actions and Tailwind CSS v4.",
   "keywords": [
     "quickben",
@@ -30,6 +30,18 @@
       "types": "./dist/ui/index.d.ts",
       "default": "./dist/ui/index.js"
     },
+    "./i18n": {
+      "types": "./dist/i18n/index.d.ts",
+      "default": "./dist/i18n/index.js"
+    },
+    "./forms": {
+      "types": "./dist/forms.d.ts",
+      "default": "./dist/forms.js"
+    },
+    "./viewer": {
+      "types": "./dist/viewer/index.d.ts",
+      "default": "./dist/viewer/index.js"
+    },
     "./styles.css": "./dist/styles.css",
     "./package.json": "./package.json"
   },
@@ -56,7 +68,13 @@
     "@quickben/next": "workspace:^",
     "next": ">=15.0.0",
     "react": ">=19.0.0",
-    "react-dom": ">=19.0.0"
+    "react-dom": ">=19.0.0",
+    "unpdf": ">=1.9.0"
+  },
+  "peerDependenciesMeta": {
+    "unpdf": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@quickben/core": "workspace:^",
@@ -81,7 +99,9 @@
     "tailwindcss": "4.3.5",
     "tsdown": "0.23.7",
     "typescript": "6.0.3",
+    "unpdf": "2.1.0",
     "vite": "8.3.8",
-    "vitest": "5.1.0"
+    "vitest": "5.1.0",
+    "zod": "^4.6.7"
   }
 }

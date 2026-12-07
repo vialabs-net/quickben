@@ -16,25 +16,27 @@ import { createRouteHandlers } from "@quickben/next";
 
 import config from "../../../quickben.config";
 
-export const { GET, POST, PATCH, DELETE } = createRouteHandlers(config);
+export const { GET, POST, PATCH, PUT, DELETE } = createRouteHandlers(config);
 ```
 
 No `next.config` wrapper is needed.
 
 ## Routes
 
-| Route                     | Local API call                              | Success |
-| ------------------------- | ------------------------------------------- | ------- |
-| `GET /_meta`              | [Collections the user can read](#get-_meta) | 200     |
-| `GET /:collection`        | `qb.find`                                   | 200     |
-| `GET /:collection/:id`    | `qb.findById`                               | 200     |
-| `POST /:collection`       | `qb.create`                                 | 201     |
-| `PATCH /:collection/:id`  | `qb.update`                                 | 200     |
-| `DELETE /:collection/:id` | `qb.delete` (returns the deleted document)  | 200     |
+| Route                         | Local API call                              | Success |
+| ----------------------------- | ------------------------------------------- | ------- |
+| `GET /_meta`                  | [Collections the user can read](#get-_meta) | 200     |
+| `GET /:collection`            | `qb.find`                                   | 200     |
+| `GET /:collection/:id`        | `qb.findById`                               | 200     |
+| `POST /:collection`           | `qb.create`                                 | 201     |
+| `PATCH /:collection/:id`      | `qb.update`                                 | 200     |
+| `DELETE /:collection/:id`     | `qb.delete` (returns the deleted document)  | 200     |
+| `GET /:collection/:id/:field` | `qb.readFile`: [streams a file](#files)     | 200     |
 
 - The user comes from `config.auth.getUser(req)` on every request. Access rules and hooks run as in the [local API](/docs/concepts/local-api).
-- Bodies must be JSON objects sent with `Content-Type: application/json`. `id`, `createdAt` and `updatedAt` are removed from bodies.
+- Bodies are JSON objects sent with `Content-Type: application/json`, or [multipart forms](#files) with files. `id`, `createdAt` and `updatedAt` are removed from bodies.
 - Responses have `Cache-Control: private, no-store`.
+- [Custom endpoints](/docs/concepts/endpoints) are matched first. `PUT` only serves endpoints; export it when one uses it.
 
 ## Options
 
@@ -43,7 +45,7 @@ import { createRouteHandlers } from "@quickben/next";
 
 import config from "../../../quickben.config";
 
-export const { GET, POST, PATCH, DELETE } = createRouteHandlers(config, {
+export const { GET, POST, PATCH, PUT, DELETE } = createRouteHandlers(config, {
   basePath: "/api",
   maxLimit: 100,
   maxBodyBytes: 1_048_576,
@@ -51,12 +53,40 @@ export const { GET, POST, PATCH, DELETE } = createRouteHandlers(config, {
 });
 ```
 
-| Option         | Default          | Purpose                                                                 |
-| -------------- | ---------------- | ----------------------------------------------------------------------- |
-| `basePath`     | `/api`           | URL path of the catch-all route.                                        |
-| `maxLimit`     | `100`            | Largest `limit` of `GET /:collection`.                                  |
-| `csrf`         | `{}`             | Same-origin check on mutating methods. `{ trustedOrigins }` or `false`. |
-| `maxBodyBytes` | `1048576` (1 MB) | Largest `POST` / `PATCH` body. Larger bodies get `413`.                 |
+| Option           | Default            | Purpose                                                                 |
+| ---------------- | ------------------ | ----------------------------------------------------------------------- |
+| `basePath`       | `/api`             | URL path of the catch-all route.                                        |
+| `maxLimit`       | `100`              | Largest `limit` of `GET /:collection`.                                  |
+| `csrf`           | `{}`               | Same-origin check on mutating methods. `{ trustedOrigins }` or `false`. |
+| `maxBodyBytes`   | `1048576` (1 MB)   | Largest `POST` / `PATCH` body. Larger bodies get `413`.                 |
+| `maxUploadBytes` | `10485760` (10 MB) | Largest multipart body. Larger bodies get `413`.                        |
+| `validateOutput` | not in production  | Validate the results of custom endpoints.                               |
+
+## Files
+
+**Upload.** `POST /:collection` and `PATCH /:collection/:id` accept `multipart/form-data`. The `_payload` part is a JSON object with the other fields. Every other part is one file, named after its [file field](/docs/storage).
+
+```ts
+const form = new FormData();
+form.append("_payload", JSON.stringify({ title: "Lease" }));
+form.append("signed", new File([new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d])], "lease.pdf"));
+await fetch("/api/contracts", { method: "POST", body: form });
+```
+
+A string part other than `_payload`, or two files for one field, is a `400`.
+
+**Download.** `GET /:collection/:id/:field` streams the file through `qb.readFile`, so it needs read access to the document and the field. Unreadable, missing and non-file fields are `404`.
+
+| Header                    | Value                                                                                  |
+| ------------------------- | -------------------------------------------------------------------------------------- |
+| `Content-Type`            | The type found from the bytes (`text/plain; charset=utf-8` for text).                  |
+| `Content-Disposition`     | `inline` for images, PDFs and text; `attachment` for other types and with `?download`. |
+| `X-Content-Type-Options`  | `nosniff`                                                                              |
+| `Content-Security-Policy` | `default-src 'none'; sandbox` (PDFs: `default-src 'none'; object-src 'self'`)          |
+| `ETag`                    | The SHA-256. `If-None-Match` gets `304`.                                               |
+| `Cache-Control`           | `private, no-cache`                                                                    |
+
+Only `download` is allowed in the query string. The route never redirects.
 
 ## Query string
 
@@ -108,17 +138,17 @@ Every error has the same body:
 }
 ```
 
-| Code                     | Status | When                                                                                                                             | `details`                         |
-| ------------------------ | ------ | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| `VALIDATION`             | 400    | Invalid body or query string                                                                                                     | `{ issues: [{ path, message }] }` |
-| `UNAUTHORIZED`           | 401    | Access rule denies and there is no user                                                                                          | `null`                            |
-| `FORBIDDEN`              | 403    | Access rule denies a signed-in user; CSRF check fails                                                                            | `null`                            |
-| `NOT_FOUND`              | 404    | Unknown document, collection or route                                                                                            | `null`                            |
-| `METHOD_NOT_ALLOWED`     | 405    | For example `POST /posts/:id`. Has an `Allow` header.                                                                            | `null`                            |
-| `CONFLICT`               | 409    | Unique field already used                                                                                                        | `{ field }`                       |
-| `PAYLOAD_TOO_LARGE`      | 413    | Body larger than `maxBodyBytes`                                                                                                  | `null`                            |
-| `UNSUPPORTED_MEDIA_TYPE` | 415    | Body without `Content-Type: application/json`                                                                                    | `null`                            |
-| `INTERNAL`               | 500    | Any other error, including `ConfigError` (for example `devAuth()` in production). It is logged, and its message is not returned. | `null`                            |
+| Code                     | Status | When                                                                                                                             | `details`                                 |
+| ------------------------ | ------ | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| `VALIDATION`             | 400    | Invalid body or query string                                                                                                     | `{ issues: [{ path, message }] }`         |
+| `UNAUTHORIZED`           | 401    | Access rule denies and there is no user                                                                                          | `null`                                    |
+| `FORBIDDEN`              | 403    | Access rule denies a signed-in user; a field rule denies a field in the body; CSRF check fails                                   | `{ fields }` for field rules, else `null` |
+| `NOT_FOUND`              | 404    | Unknown document, collection or route                                                                                            | `null`                                    |
+| `METHOD_NOT_ALLOWED`     | 405    | For example `POST /posts/:id`. Has an `Allow` header.                                                                            | `null`                                    |
+| `CONFLICT`               | 409    | Unique field already used                                                                                                        | `{ field }`                               |
+| `PAYLOAD_TOO_LARGE`      | 413    | Body larger than `maxBodyBytes`                                                                                                  | `null`                                    |
+| `UNSUPPORTED_MEDIA_TYPE` | 415    | Body without `Content-Type: application/json`                                                                                    | `null`                                    |
+| `INTERNAL`               | 500    | Any other error, including `ConfigError` (for example `devAuth()` in production). It is logged, and its message is not returned. | `null`                                    |
 
 `errorResponse(error)` builds the same response in your own route handlers.
 
@@ -145,9 +175,13 @@ A rejected request returns `403 FORBIDDEN`. The JSON content type also forces a 
 Returns `{ title, user, collections, modules }`: the admin title, the current user, and the collections and [modules](/docs/concepts/plugins-and-modules#modules) the user can read, with fields, labels, admin options and `access: { create, update, delete }`.
 
 - Collections whose read rule returns `false` are left out. A rule that returns a filter counts as allowed.
+- Fields the user cannot read are left out, also from `admin.defaultColumns`. An unreadable `useAsTitle` becomes `id`.
+- Each field has `access: { create, update }` from its field rules. `date` and `datetime` fields have `timeZone`.
 - Functions (`validate`, function defaults) are not included.
 
 ## Server helpers
+
+The built package imports `next/headers.js` and `next/server.js`, so it loads in plain Node ESM (scripts, workers, tests) as well as under Next.js.
 
 | Export                      | Purpose                                                                      |
 | --------------------------- | ---------------------------------------------------------------------------- |

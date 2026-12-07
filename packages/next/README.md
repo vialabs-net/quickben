@@ -14,27 +14,34 @@ import { createRouteHandlers } from "@quickben/next";
 
 import config from "@/quickben.config";
 
-export const { GET, POST, PATCH, DELETE } = createRouteHandlers(config);
+export const { GET, POST, PATCH, PUT, DELETE } = createRouteHandlers(config);
 ```
 
-| Route                     | Local API call                             | Success |
-| ------------------------- | ------------------------------------------ | ------- |
-| `GET /_meta`              | see below                                  | 200     |
-| `GET /:collection`        | `qb.find`                                  | 200     |
-| `GET /:collection/:id`    | `qb.findById`                              | 200     |
-| `POST /:collection`       | `qb.create`                                | 201     |
-| `PATCH /:collection/:id`  | `qb.update`                                | 200     |
-| `DELETE /:collection/:id` | `qb.delete` (returns the deleted document) | 200     |
+| Route                         | Local API call                             | Success |
+| ----------------------------- | ------------------------------------------ | ------- |
+| `GET /_meta`                  | see below                                  | 200     |
+| `GET /:collection`            | `qb.find`                                  | 200     |
+| `GET /:collection/:id`        | `qb.findById`                              | 200     |
+| `POST /:collection`           | `qb.create`                                | 201     |
+| `PATCH /:collection/:id`      | `qb.update`                                | 200     |
+| `DELETE /:collection/:id`     | `qb.delete` (returns the deleted document) | 200     |
+| `GET /:collection/:id/:field` | `qb.readFile`: streams a file              | 200     |
 
-| Option         | Default          | Purpose                                                                 |
-| -------------- | ---------------- | ----------------------------------------------------------------------- |
-| `basePath`     | `/api`           | URL path of the catch-all route.                                        |
-| `maxLimit`     | `100`            | Largest `limit` of `GET /:collection`.                                  |
-| `csrf`         | `{}`             | Same-origin check on mutating methods. `{ trustedOrigins }` or `false`. |
-| `maxBodyBytes` | `1048576` (1 MB) | Largest `POST` / `PATCH` body. Larger bodies get `413`.                 |
+Custom endpoints (`defineConfig({ endpoints })`) are served first, with `handleEndpointRequest` from `@quickben/core/http`. `PUT` serves only endpoints. See [Endpoints](https://quickben.vialabs.net/docs/concepts/endpoints).
+
+| Option           | Default            | Purpose                                                                 |
+| ---------------- | ------------------ | ----------------------------------------------------------------------- |
+| `basePath`       | `/api`             | URL path of the catch-all route.                                        |
+| `maxLimit`       | `100`              | Largest `limit` of `GET /:collection`.                                  |
+| `csrf`           | `{}`               | Same-origin check on mutating methods. `{ trustedOrigins }` or `false`. |
+| `maxBodyBytes`   | `1048576` (1 MB)   | Largest `POST` / `PATCH` body. Larger bodies get `413`.                 |
+| `maxUploadBytes` | `10485760` (10 MB) | Largest multipart body. Larger bodies get `413`.                        |
+| `validateOutput` | not in production  | Validate the results of custom endpoints.                               |
+| `openapi`        | off                | `{ serve: true, … }` serves `GET /openapi.json` (`@quickben/openapi`).  |
 
 - The user comes from `config.auth.getUser(req)` on every request.
-- Bodies must be JSON objects sent with `Content-Type: application/json`. `id`, `createdAt` and `updatedAt` are removed from bodies.
+- Bodies are JSON objects (`application/json`), or `multipart/form-data` with a `_payload` JSON part and one file part per file field. `id`, `createdAt` and `updatedAt` are removed from bodies.
+- File downloads set `Content-Type` from the stored type, `Content-Disposition` (`inline` for images, PDFs and text; `attachment` otherwise or with `?download`), `X-Content-Type-Options: nosniff`, a `sandbox` CSP (not for PDFs) and an `ETag`. They never redirect.
 - Responses have `Cache-Control: private, no-store`.
 
 ### Query string
@@ -71,7 +78,7 @@ export const { GET, POST, PATCH, DELETE } = createRouteHandlers(config);
 | ------------------------ | ------ | ---------------------------------------------------------------------------------------------- |
 | `VALIDATION`             | 400    | `{ issues: [{ path, message }] }`                                                              |
 | `UNAUTHORIZED`           | 401    | `null`                                                                                         |
-| `FORBIDDEN`              | 403    | `null` (also CSRF)                                                                             |
+| `FORBIDDEN`              | 403    | `{ fields }` when field rules deny fields in the body, else `null` (also CSRF)                 |
 | `NOT_FOUND`              | 404    | `null` (also unknown routes)                                                                   |
 | `METHOD_NOT_ALLOWED`     | 405    | `null`, `Allow` header                                                                         |
 | `CONFLICT`               | 409    | `{ field }`                                                                                    |
@@ -81,7 +88,7 @@ export const { GET, POST, PATCH, DELETE } = createRouteHandlers(config);
 
 ### `GET /_meta`
 
-`{ title, user, collections, modules }`: collections (fields, labels, admin options, `access: { create, update, delete }`) and modules the user can read. Collections whose read rule returns `false` are left out. A rule that returns a filter counts as allowed. Functions (`validate`, function defaults) are not included.
+`{ title, user, collections, modules }`: collections (fields, labels, admin options, `access: { create, update, delete }`) and modules the user can read. Collections whose read rule returns `false` are left out. A rule that returns a filter counts as allowed. Unreadable fields are left out. Each field has `access: { create, update }` from field rules, and date fields have `timeZone`. Functions (`validate`, function defaults) are not included.
 
 ### CSRF
 
@@ -102,6 +109,8 @@ The JSON content type requirement also forces a CORS preflight for cross-site `f
 | `currentRequest()`          | A `Request` built from `headers()` and `cookies()` of `next/headers`.        |
 | `singleton(key, create)`    | One value per process. Use it for database clients created in the config.    |
 | `getMeta(qb, ctx)`          | The `GET /_meta` body.                                                       |
+
+The package imports `next/headers.js` and `next/server.js`, so it also loads in plain Node ESM.
 
 ```tsx
 // app/page.tsx (getQuickben comes from @quickben/core)

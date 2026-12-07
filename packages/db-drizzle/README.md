@@ -29,12 +29,15 @@ drizzleAdapter({ url: "file:./app.db" });
 drizzleAdapter({ url: "libsql://app.turso.io", authToken });
 ```
 
-| Entry point | Driver                 | Options                                                         |
-| ----------- | ---------------------- | --------------------------------------------------------------- |
-| `/postgres` | `pg` (node-postgres)   | `url`, `pool` (extra `pg.Pool` options), or `client` (a `Pool`) |
-| `/pglite`   | `@electric-sql/pglite` | `dataDir` (omit for memory), or `client` (a `PGlite`)           |
-| `/sqlite`   | `@libsql/client`       | `url` (default `:memory:`), `authToken`, or `client`            |
-| all         |                        | `push`: create missing tables at startup (see below)            |
+| Entry point            | Driver                 | Options                                                           |
+| ---------------------- | ---------------------- | ----------------------------------------------------------------- |
+| `/postgres`            | `pg` (node-postgres)   | `url`, `pool` (extra `pg.Pool` options), or `client` (a `Pool`)   |
+| `/pglite`              | `@electric-sql/pglite` | `dataDir` (omit for memory), or `client` (a `PGlite`)             |
+| `/sqlite`              | `@libsql/client`       | `url` (default `:memory:`), `authToken`, or `client`              |
+| `/postgres`, `/pglite` |                        | `schema`: Postgres schema of the tables (default: current)        |
+| all                    |                        | `push`: create missing tables at startup (see below)              |
+| all                    |                        | `verify`: check the tables at startup, `true` (throw) or `"warn"` |
+| `/postgres`, `/pglite` |                        | `integerColumns`: `"bigint"` (default) or `"integer"` (int4)      |
 
 `dialect` is optional; when given it must match the entry point. The main entry (`@quickben/db-drizzle`) has the types and schema tools. In Next.js, add `serverExternalPackages: ["@electric-sql/pglite"]` for PGlite; Postgres and SQLite need nothing.
 
@@ -44,22 +47,23 @@ The adapter closes only clients it created. PGlite and local SQLite have one con
 
 Each collection gets a table named after its slug. Column names are field names.
 
-| Field                              | Postgres / PGlite             | SQLite                            |
-| ---------------------------------- | ----------------------------- | --------------------------------- |
-| `id`                               | `text` primary key            | `text` primary key                |
-| `createdAt`, `updatedAt`, datetime | `timestamp(3) with time zone` | `text` (ISO 8601)                 |
-| `date`                             | `date`                        | `text`                            |
-| text, textarea, email, url, select | `text`                        | `text`                            |
-| relation (one)                     | `text`                        | `text`                            |
-| select / relation with `many`      | `text[]`, default `'{}'`      | `text` JSON array, default `'[]'` |
-| number                             | `double precision`            | `real`                            |
-| number with `integer`              | `bigint`                      | `integer`                         |
-| boolean                            | `boolean`                     | `integer` (0/1)                   |
-| json                               | `jsonb`                       | `text` (JSON)                     |
+| Field                              | Postgres / PGlite                                     | SQLite                            |
+| ---------------------------------- | ----------------------------------------------------- | --------------------------------- |
+| `id`                               | `text` primary key                                    | `text` primary key                |
+| `createdAt`, `updatedAt`, datetime | `timestamp(3) with time zone`                         | `text` (ISO 8601)                 |
+| `date`                             | `date`                                                | `text`                            |
+| text, textarea, email, url, select | `text`                                                | `text`                            |
+| relation (one)                     | `text`                                                | `text`                            |
+| select / relation with `many`      | `text[]`, default `'{}'`                              | `text` JSON array, default `'[]'` |
+| number                             | `double precision`                                    | `real`                            |
+| number with `integer`              | `bigint` (`integer` with `integerColumns: "integer"`) | `integer`                         |
+| boolean                            | `boolean`                                             | `integer` (0/1)                   |
+| json                               | `jsonb`                                               | `text` (JSON)                     |
 
 - `required` fields are `not null`. `many` fields are always `not null`.
 - `unique` creates the unique index `<slug>_<field>_unique`. `index` creates `<slug>_<field>_idx` (GIN for Postgres arrays). `createdAt` is always indexed.
 - Ids are `text`, because core accepts custom ids that are not UUIDs.
+- `integerColumns: "integer"` makes integer fields `integer` (int4) instead of `bigint` (int8), for databases whose tables already use `INTEGER`. `push`, `verify`, `generate`, `sql` and `--format prisma` (`Int` instead of `BigInt`) follow it. The CLI reads it from the config's adapter, or from `--integer-columns`. Values outside ±2,147,483,647 fail on insert.
 
 ## Queries
 
@@ -77,6 +81,39 @@ The adapter follows the query model of `@quickben/core` and passes `@quickben/ad
 On SQLite, `contains` and `startsWith` ignore case for ASCII letters only. `{ title: { contains: "émile" } }` finds `émile` but not `Émile`. Postgres and the memory adapter find both.
 
 Sorting and filters use the same collation, so cursors work with any database collation.
+
+## Transactions of your app
+
+When your app and Quickben share one database, run Quickben writes inside your own transaction. Your rows and Quickben's commit or roll back together.
+
+```ts nocheck
+import { drizzle } from "drizzle-orm/node-postgres";
+
+const adapter = drizzleAdapter({ client: pool }); // also config.db
+const db = drizzle({ client: pool });
+
+let scope;
+try {
+  await db.transaction(async (tx) => {
+    await tx.insert(accounts).values(account);
+    scope = qb.withTransaction(adapter.fromTransaction(tx));
+    await scope.qb.create("memberships", membership, ctx);
+  });
+  await scope?.committed();
+} catch (error) {
+  await scope?.rolledBack();
+  throw error;
+}
+```
+
+| Call                          | What it does                                                                                                                          |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `adapter.fromTransaction(tx)` | An adapter on your Drizzle transaction, or on a Drizzle database over a `pg` client that ran `BEGIN`. Call it after `createQuickben`. |
+| `qb.withTransaction(db)`      | `{ qb, committed, rolledBack }`. `qb` reads and writes in your transaction; hooks get it too.                                         |
+| `committed()`                 | Runs the `afterCommit` hooks of the writes. Call it after your commit.                                                                |
+| `rolledBack()`                | Removes files the writes stored. Call it after your rollback.                                                                         |
+
+Quickben writes join your transaction without a savepoint. On Postgres, a failed write aborts the whole transaction, so roll back. Works on node-postgres and PGlite; on PGlite, pass the same `PGlite` as `client` to both.
 
 ## Custom queries
 
@@ -131,6 +168,25 @@ Run step 1 and 3 again after you change collections. Commit the schema file and 
 
 From code, `generateDrizzleSchema(config, { out })` writes the same file and returns its source.
 
+## Another tool owns the DDL
+
+Run the adapter with `push: false` and give the SQL to your migration tool (Prisma Migrate, plain SQL files, …).
+
+| Command                                   | Output                                                   |
+| ----------------------------------------- | -------------------------------------------------------- |
+| `quickben-drizzle sql`                    | SQL DDL: `create table` and indexes for every collection |
+| `quickben-drizzle sql --format prisma`    | Prisma models with `@@map`, `@db.*` and index names      |
+| `quickben-drizzle sql --diff --url <url>` | Only the statements the database is missing              |
+| `quickben-drizzle verify --url <url>`     | One line per mismatch; exit code 1 if any                |
+
+Options: `--config`, `--dialect`, `--schema`, `--out`. For PGlite, `--url` is the data directory.
+
+`verify: true` on the adapter runs the same check in `init` and throws a `ConfigError` with every mismatch. `"warn"` logs them. It checks tables, columns, types, nullability, the primary key, unique indexes and indexes. Extra tables and columns are allowed. Index names may differ.
+
+From code: `generateSql(config, { dialect, schema, format })` and `adapter.checkSchema()` (`{ issues, statements }`).
+
+`schema: "quickben"` (Postgres and PGlite) puts the tables in that Postgres schema. `push`, `generate`, `sql` and `verify` use it.
+
 ## Tests
 
 The contract suite runs against PGlite and SQLite in memory. To also run it against a Postgres server:
@@ -139,4 +195,4 @@ The contract suite runs against PGlite and SQLite in memory. To also run it agai
 QUICKBEN_TEST_POSTGRES_URL=postgres://postgres:postgres@localhost:5432/postgres pnpm test
 ```
 
-The suite drops and recreates the `public` schema of that database. Use a throwaway database.
+The suite drops and recreates the `public` and `quickben` schemas of that database. Use a throwaway database.

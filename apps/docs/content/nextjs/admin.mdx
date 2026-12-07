@@ -102,27 +102,66 @@ Relation columns show the title of the related document.
 
 ![Edit form](/screens/admin-edit.webp)
 
-| Field type                 | Input                                             |
-| -------------------------- | ------------------------------------------------- |
-| text, email, url           | `<input>` of that type, with length limits        |
-| textarea                   | `<textarea>`                                      |
-| number                     | `<input type="number">`, `step` 1 for integers    |
-| boolean                    | Checkbox                                          |
-| date / datetime            | `date` / `datetime-local` input (UTC)             |
-| select / select `many`     | `<select>` / checkbox group                       |
-| relation / relation `many` | Search box with keyboard support, chips for many  |
-| json                       | Textarea with live syntax check and Format button |
+| Field type                 | Input                                                               |
+| -------------------------- | ------------------------------------------------------------------- |
+| text, email, url           | `<input>` of that type, with length limits                          |
+| textarea                   | `<textarea>`                                                        |
+| number                     | `<input type="number">`, `step` 1 for integers                      |
+| boolean                    | Checkbox                                                            |
+| date / datetime            | `date` / `datetime-local` input in the admin time zone              |
+| select / select `many`     | `<select>` / checkbox group                                         |
+| relation / relation `many` | Search box with keyboard support, chips for many                    |
+| json                       | Textarea with live syntax check and Format button                   |
+| json with a list schema    | Row editor: add, remove, reorder rows; raw JSON toggle              |
+| file                       | File input with `accept`, size check, preview and a remove checkbox |
 
-| Field option      | Effect                                                  |
-| ----------------- | ------------------------------------------------------- |
-| `label`           | Label text.                                             |
-| `description`     | Hint text under the input.                              |
-| `admin.hidden`    | Not rendered, not sent.                                 |
-| `admin.readOnly`  | Shown disabled, not sent.                               |
-| `admin.width`     | `full`, `half` or `third` of the row.                   |
-| `admin.component` | Name of a [custom component](#custom-field-components). |
+| Field option                             | Effect                                                  |
+| ---------------------------------------- | ------------------------------------------------------- |
+| `label`                                  | Label text.                                             |
+| `description`                            | Hint text under the input.                              |
+| `admin.hidden`                           | Not rendered, not sent.                                 |
+| `admin.readOnly`                         | Shown disabled, not sent.                               |
+| `access.read` denies                     | Not in lists, filters or forms.                         |
+| `access.create` / `access.update` denies | Shown disabled, not sent.                               |
+| `admin.width`                            | `full`, `half` or `third` of the row.                   |
+| `admin.component`                        | Name of a [custom component](#custom-field-components). |
 
 Validation errors from the local API are shown next to their field. The first invalid field gets focus.
+
+**File fields.** The form shows the stored file (an image, or a PDF in a `<details>` preview) with a download link, and previews a chosen file before saving. Files larger than `maxBytes` block submit. Without a new file the stored one is kept; the "Remove file" checkbox clears a field that is not required. Previews and links use `GET <apiBasePath>/:collection/:id/:field` of the [route handlers](/docs/nextjs/route-handlers#files). Uploads go through the server function, whose body is limited to 1 MB by default: raise `experimental.serverActions.bodySizeLimit` in `next.config` for larger files.
+
+### List of objects in a json field
+
+A `json` field whose `schema` is an array of objects with string, number, boolean or enum properties gets a row editor instead of JSON text. `FieldMeta.rows` (from `jsonRowColumns`) lists the columns.
+
+```ts
+import { defineCollection, fields as f } from "@quickben/core";
+import { z } from "zod";
+
+export const llms = defineCollection({
+  slug: "llms",
+  fields: {
+    models: f.json({
+      schema: z.array(
+        z.object({
+          id: z.string().min(1),
+          inputPerMTokUsd: z.number().min(0).default(0).meta({ title: "Input USD / 1M" }),
+          vision: z.boolean().default(false),
+        }),
+      ),
+    }),
+  },
+});
+```
+
+| Feature     | Behavior                                                                   |
+| ----------- | -------------------------------------------------------------------------- |
+| Columns     | One input per property; the label is `.meta({ title })`, else the key.     |
+| Rows        | Add, remove, move up and down. Keyboard focus follows the row.             |
+| Empty cells | Optional cells are left out, so schema defaults apply.                     |
+| Errors      | Issues like `models.1.id` show on the cell and focus it.                   |
+| Raw JSON    | "Edit as JSON" toggles a JSON editor; values that are not rows open in it. |
+| Other keys  | Properties without a column are kept.                                      |
 
 ## Config the admin reads
 
@@ -130,7 +169,10 @@ Validation errors from the local API are shown next to their field. The first in
 | ---------------------- | ------------------ | -------------------------------------------------------------------------- |
 | `admin.title`          | `defineConfig`     | Title in the sidebar and dashboard.                                        |
 | `admin.meta`           | `defineConfig`     | `title` and `description` for `generateAdminMetadata`.                     |
-| `labels`               | `defineCollection` | Singular and plural names.                                                 |
+| `admin.locale`         | `defineConfig`     | Locale, or a function of the request. See [Languages](#languages).         |
+| `admin.messages`       | `defineConfig`     | Message overrides by locale and key.                                       |
+| `admin.timeZone`       | `defineConfig`     | Time zone of dates and times. Default `UTC`.                               |
+| `labels`               | `defineCollection` | Singular and plural names. Strings or per-locale records.                  |
 | `admin.useAsTitle`     | `defineCollection` | Document title, search field, relation labels.                             |
 | `admin.defaultColumns` | `defineCollection` | List columns.                                                              |
 | `admin.description`    | `defineCollection` | Text under the list title.                                                 |
@@ -140,17 +182,26 @@ Validation errors from the local API are shown next to their field. The first in
 
 ## `createAdminPage` options
 
-| Option           | Default  | Purpose                                                                   |
-| ---------------- | -------- | ------------------------------------------------------------------------- |
-| `serverFunction` | built-in | Server function for saves, deletes and relation searches.                 |
-| `basePath`       | `/admin` | URL path of the admin route.                                              |
-| `signInHref`     | none     | Link shown to anonymous users who cannot read anything.                   |
-| `components`     | `{}`     | Custom field components by name.                                          |
-| `views`          | `{}`     | Replace the list or edit view of a collection, by slug.                   |
-| `pages`          | `[]`     | Custom pages inside the admin shell.                                      |
-| `nav`            | `[]`     | Extra sidebar links.                                                      |
-| `sidebar`        | `[]`     | Components at the top of the sidebar. Props: `user`, `basePath`.          |
-| `extensions`     | `[]`     | `{ components, views, pages, nav, sidebar }` from plugins. Applied first. |
+| Option           | Default  | Purpose                                                                        |
+| ---------------- | -------- | ------------------------------------------------------------------------------ |
+| `serverFunction` | built-in | Server function for saves, deletes and relation searches.                      |
+| `basePath`       | `/admin` | URL path of the admin route.                                                   |
+| `apiBasePath`    | `/api`   | URL path of the route handlers, for file previews and downloads.               |
+| `signInHref`     | none     | Link shown to anonymous users who cannot read anything.                        |
+| `components`     | `{}`     | Custom field components by name.                                               |
+| `views`          | `{}`     | Replace the list or edit view of a collection, by slug.                        |
+| `pages`          | `[]`     | Custom pages inside the admin shell.                                           |
+| `nav`            | `[]`     | Extra sidebar links.                                                           |
+| `sidebar`        | `[]`     | Components at the top of the sidebar. Props: `user`, `basePath`.               |
+| `extensions`     | `[]`     | `{ components, views, pages, nav, sidebar }` from plugins. Applied first.      |
+| `catalogs`       | `[]`     | Message bundles from `defineMessages`.                                         |
+| `locale`         | config   | Wins over `admin.locale`.                                                      |
+| `messages`       | none     | Merged over `admin.messages`.                                                  |
+| `timeZone`       | config   | Wins over `admin.timeZone`.                                                    |
+| `chrome`         | `full`   | `none` renders only the page. See [Embedded mode](#embedded-mode).             |
+| `pageTitle`      | `render` | `none` hides page titles and breadcrumbs. See [Embedded mode](#embedded-mode). |
+| `theme`          | none     | Values for the `--qb-*` tokens. See [Theme tokens](#theme-tokens).             |
+| `logo`           | none     | Element shown before the title in the sidebar.                                 |
 
 ## Extensions
 
@@ -183,7 +234,7 @@ export default createAdminPage(config, {
 | ------------ | -------------------------------------------------------------------------------------------- |
 | `components` | `FieldComponentProps`: `field`, `name`, `id`, `value`, `required`, `disabled`, `describedBy` |
 | `views`      | `ViewProps`: `collection`, `user`, `basePath`, `searchParams`, `id?`                         |
-| `pages`      | `PageProps`: `user`, `basePath`, `segments`, `searchParams`                                  |
+| `pages`      | `PageProps`: `user`, `basePath`, `segments`, `searchParams`, `i18n`, `serverFunction`        |
 
 Props are plain data, so components can be server or client components.
 
@@ -245,6 +296,19 @@ export function Reports({ user, segments }: PageProps) {
 }
 ```
 
+### Collection fields in your own forms
+
+`@quickben/admin/forms` exports the generic field inputs for custom pages that save with their own server actions.
+
+| Export             | Purpose                                                                      |
+| ------------------ | ---------------------------------------------------------------------------- |
+| `FieldInput`       | Label, input, hint of one `FieldMeta` (from `collectionMeta`).               |
+| `loadFieldContext` | What `FieldInput` needs: relation labels, ids, i18n, `serverFunction`.       |
+| `parseFormData`    | Read submitted values like the edit form; skips fields the user may not set. |
+| `formScope`        | Unique control ids per form.                                                 |
+
+Pass `PageProps.serverFunction` to `loadFieldContext` so relation inputs can search.
+
 `pages[].path` is the first URL segment: lowercase letters, digits and `-`. It must not be a collection slug.
 
 ### Sidebar order
@@ -253,6 +317,238 @@ export function Reports({ user, segments }: PageProps) {
 2. Other collections, by `admin.group`.
 3. Custom pages, by `group` (default "Pages").
 4. `nav` links.
+
+## Languages
+
+English is the default. A complete Spanish catalog (`es`) ships with the admin and every plugin.
+
+```ts
+import { defineConfig } from "@quickben/core";
+import { memoryAdapter } from "@quickben/db-memory";
+
+defineConfig({
+  db: memoryAdapter(),
+  collections: [],
+  admin: {
+    locale: "es", // or a function of the request, see below
+    messages: { es: { "admin.nav.dashboard": "Inicio" } }, // overrides by locale and key
+    timeZone: "America/Santiago", // dates and times; default: the config `timeZone`
+  },
+});
+```
+
+| Setting    | Where                                       | Default                       |
+| ---------- | ------------------------------------------- | ----------------------------- |
+| `locale`   | `admin.locale` or `createAdminPage` options | `en`                          |
+| `messages` | same                                        | none                          |
+| `timeZone` | same                                        | config `timeZone`, then `UTC` |
+
+- `locale` is a BCP 47 tag or `(req) => tag`. `localeFromRequest({ supported: ["en", "es"], cookie: "locale" })` from `@quickben/core` reads the cookie, then `Accept-Language`.
+- Messages fall back from `es-CL` to `es` to English. Unknown keys show the key.
+- Dates, numbers, lists and relative times use `Intl` with the active locale.
+- Labels of collections, fields, modules and nav items can be per-locale records: `labels: { plural: { en: "Posts", es: "Entradas" } }`.
+- `?toast=` and `?error=` codes in URLs map to catalog keys.
+- `.qb-root` gets `lang`. For `<html lang>`, call `await getAdminLocale(config)` in a dynamic root layout, or set it from the same setting you pass to `admin.locale`.
+- `handleAdminRequest(config, request, { locale, messages, timeZone })` takes the same options for error messages of saves.
+
+**Your own messages** (custom pages, plugins):
+
+```ts
+import { defineMessages, missingMessages, useAdminI18n } from "@quickben/admin/i18n";
+
+export const messages = defineMessages("reports", {
+  en: { title: "Reports", count: { one: "{count} report", other: "{count} reports" } },
+  es: { title: "Informes", count: { one: "{count} informe", other: "{count} informes" } },
+});
+
+// Server component: props.i18n.scope(messages).t("count", { count: 3 })
+// Client component: useAdminI18n().scope(messages).t("title")
+// Test: expect(missingMessages(messages)).toEqual([])
+```
+
+Every locale in `defineMessages` must have all English keys; the type checks it. Register the bundle with `catalogs: [messages]`. Admin keys are listed in `adminMessages` (`@quickben/admin/i18n`), namespace `admin`.
+
+| Translator method                    | Output                                 |
+| ------------------------------------ | -------------------------------------- |
+| `t(key, values)`                     | message with `{name}` and plural forms |
+| `text(label)`                        | a string or per-locale label           |
+| `number`, `date`, `dateTime`, `list` | `Intl` formats                         |
+| `relativeTime(value, now?)`          | `yesterday`, `in 2 hours`              |
+
+## Embedded mode
+
+`chrome: "none"` renders only the page, without sidebar and header, so admin and plugin pages sit inside your own layout at any `basePath`.
+
+```tsx filename="app/(app)/data/[[...segments]]/page.tsx"
+import { createAdminPage, handleAdminRequest } from "@quickben/admin";
+
+import type { AdminRequest } from "@quickben/admin";
+
+async function serverFunction(request: AdminRequest) {
+  "use server";
+  return handleAdminRequest(config, request);
+}
+
+export default createAdminPage(config, { basePath: "/data", chrome: "none", serverFunction });
+```
+
+```tsx filename="app/(app)/layout.tsx"
+import { getAdminNav } from "@quickben/admin";
+import { headers } from "next/headers";
+
+import type { ReactNode } from "react";
+
+export default async function Layout({ children }: { children: ReactNode }) {
+  // Your proxy (middleware) sets x-pathname; omit it and mark the active link on the client.
+  const pathname = (await headers()).get("x-pathname") ?? undefined;
+  const nav = await getAdminNav(config, { basePath: "/data" }, { pathname });
+  return (
+    <>
+      <nav aria-label={nav.title}>{/* your links from nav.groups */}</nav>
+      {children}
+    </>
+  );
+}
+```
+
+`getAdminNav` returns `{ title, basePath, dashboard, groups, current }`. Each link has `label`, `href`, `key`, `external` and `active`. Pass the same options as to `createAdminPage` so custom and plugin pages appear. Without `pathname`, mark the active link on the client (`usePathname()`). The organization switcher is `createOrganizationSwitcher` from `@quickben/plugin-tenancy/admin`.
+
+### Page title in the host
+
+With `pageTitle: "none"` the admin hides its own `<h1>` and breadcrumb (dashboard, collection pages, plugin pages). Descriptions and actions stay. Show the title in your layout from `getAdminNav(…, { pathname }).page`:
+
+```ts
+import { getAdminNav } from "@quickben/admin";
+
+import config from "../quickben.config";
+
+export async function currentPage() {
+  const { page } = await getAdminNav(
+    config,
+    { basePath: "/data" },
+    { pathname: "/data/posts/new" },
+  );
+  // { title: "New post", crumbs: [{ label: "Posts", href: "/data/posts" }, { label: "New" }] }
+  return page;
+}
+```
+
+| Path                  | `page.title`     | `page.crumbs`            |
+| --------------------- | ---------------- | ------------------------ |
+| dashboard             | `admin.title`    | `[]`                     |
+| `/:collection`        | plural label     | `[plural]`               |
+| `/:collection/new`    | `New <singular>` | `[plural (link), New]`   |
+| `/:collection/:id`    | document title   | `[plural (link), title]` |
+| custom or plugin page | its nav label    | `[label]`                |
+| unknown or outside    | `page` is `null` |                          |
+
+Without `pathname`, `page` is absent. The playground's `app/embedded` renders it in the page file, where `params` give the path.
+
+## Theme tokens
+
+The admin and plugin pages read only these custom properties. Set them with the `theme` option of `createAdminPage` (see [Example: a custom brand](#example-a-custom-brand)), or override them on `.qb-root` from unlayered CSS:
+
+```css
+.qb-root {
+  --qb-accent: var(--brand-600);
+  --qb-radius: 0.5rem;
+  --qb-font-sans: "Inter", sans-serif;
+}
+```
+
+| Token                       | `theme` key          | Use                                 | Default                         |
+| --------------------------- | -------------------- | ----------------------------------- | ------------------------------- |
+| `--qb-surface`              | `surface`            | cards, inputs, sidebar              | white                           |
+| `--qb-surface-muted`        | `surfaceMuted`       | page background, table headers      | near white                      |
+| `--qb-text`                 | `text`               | body text                           | near black                      |
+| `--qb-text-muted`           | `textMuted`          | secondary text                      | gray                            |
+| `--qb-heading-text`         | `headingText`        | page and card titles, sidebar title | `--qb-text`                     |
+| `--qb-border`               | `border`             | borders, dividers                   | light gray                      |
+| `--qb-border-strong`        | `borderStrong`       | input and secondary button borders  | mixed from border and text      |
+| `--qb-accent`               | `accent`             | primary buttons, toasts             | near black                      |
+| `--qb-accent-hover`         | `accentHover`        | primary buttons on hover            | mixed from accent               |
+| `--qb-accent-text`          | `accentText`         | text on accent                      | white                           |
+| `--qb-selected`             | `selected`           | current sidebar link, active option | `--qb-text` at 6%               |
+| `--qb-danger`               | `danger`             | errors, delete buttons              | red                             |
+| `--qb-danger-strong`        | `dangerStrong`       | error text on soft backgrounds      | mixed from danger and text      |
+| `--qb-danger-text`          | `dangerText`         | text on danger                      | white                           |
+| `--qb-success`              | `success`            | success fills                       | green                           |
+| `--qb-success-strong`       | `successStrong`      | success text on soft backgrounds    | `--qb-success`                  |
+| `--qb-warning`              | `warning`            | badges and notices                  | amber                           |
+| `--qb-info`                 | `info`               | badges and notices                  | blue                            |
+| `--qb-focus-ring`           | `focusRing`          | focus outline                       | blue                            |
+| `--qb-radius`               | `radius`             | control radius                      | `0.375rem`                      |
+| `--qb-button-radius`        | `buttonRadius`       | button radius; `9999px` for pills   | `--qb-radius`                   |
+| `--qb-card-radius`          | `cardRadius`         | card radius                         | radius + 2px                    |
+| `--qb-card-padding`         | `cardPadding`        | card and form padding               | `1.25rem`                       |
+| `--qb-card-shadow`          | `cardShadow`         | card `box-shadow`                   | `0 1px 2px 0 rgb(0 0 0 / 0.05)` |
+| `--qb-title-size`           | `titleSize`          | page titles                         | `1.5rem`                        |
+| `--qb-title-weight`         | `titleWeight`        | page titles                         | `600`                           |
+| `--qb-heading-size`         | `headingSize`        | card titles                         | `0.875rem`                      |
+| `--qb-heading-weight`       | `headingWeight`      | card titles                         | `600`                           |
+| `--qb-table-row-height`     | `tableRowHeight`     | smallest table row                  | `2.5rem`                        |
+| `--qb-select-chevron`       | `selectChevron`      | chevron of selects                  | select text at 60%              |
+| `--qb-select-chevron-inset` | `selectChevronInset` | chevron to end edge                 | `0.75rem`                       |
+| `--qb-select-chevron-space` | `selectChevronSpace` | end padding kept for the chevron    | `2rem`                          |
+| `--qb-font-sans`            | `fontSans`           | text font                           | system UI font                  |
+| `--qb-font-mono`            | `fontMono`           | code font                           | system monospace font           |
+
+Tables scroll inside their own box, with shadows at the edges that can scroll, and never widen the page. Selects and relation chips fit their column; a cut label shows in full in the open list or as a tooltip.
+
+Every single-line `<select>` inside `.qb-root` hides the browser's arrow and draws its own chevron at the inline end, in `--qb-select-chevron`, so the space before the text and after the chevron is the same in every browser and in right-to-left text. `multiple` and `size` > 1 selects keep the native look. The rule is in the base layer: a `px-*` utility on a raw select also replaces the end padding, so add `pe-(--qb-select-chevron-space)`. `Select` from `@quickben/admin/ui` does this, and `<Select inline>` is a borderless select for a pill with its own padding. To keep your own arrow, set `background-image: none` on your selects from unlayered CSS.
+
+Hover and soft shades are mixed from these with `color-mix()`. Defaults use `light-dark()`. `.qb-root` does not set `color-scheme`: it inherits the page's, so `:root { color-scheme: light dark }` follows the system.
+
+### Example: a custom brand
+
+These values are only an example. The logo and the tokens are options of `createAdminPage`, so no CSS file is needed. The product name is `admin.title` in `defineConfig`.
+
+```tsx filename="app/admin/[[...segments]]/brand.tsx"
+import { Inter } from "next/font/google";
+
+import type { AdminOptions } from "@quickben/admin";
+
+const inter = Inter({ subsets: ["latin"] });
+
+export const brand = {
+  logo: <img src="/logo.svg" alt="" width={28} height={28} />,
+  theme: {
+    fontSans: inter.style.fontFamily,
+    surfaceMuted: "#F6F9FC", // page background
+    surface: "#FFFFFF", // cards and the sidebar
+    border: "#DBE6F0",
+    borderStrong: "#C3D4E3",
+    headingText: "#0A3256",
+    text: "#33465A",
+    textMuted: "#69809A",
+    accent: "#045EA0",
+    accentHover: "#085084",
+    accentText: "#FFFFFF",
+    selected: "#E0F0FE",
+    focusRing: "#045EA0",
+    success: "#00BB6C",
+    successStrong: "#00875C",
+    warning: "#B54708",
+    danger: "#E02424",
+    dangerStrong: "#9C1818",
+    cardRadius: "16px",
+    cardShadow: "0 3px 14px rgba(10,50,86,.08)",
+    buttonRadius: "9999px",
+  },
+} satisfies AdminOptions;
+```
+
+In the page file: `createAdminPage(config, { serverFunction, ...brand })`.
+
+| Part         | Where                                                                 |
+| ------------ | --------------------------------------------------------------------- |
+| Product name | `admin.title` in `defineConfig`. Shown in the sidebar and dashboard.  |
+| Logo         | `logo`: any element, shown before the title. Use `alt=""` next to it. |
+| Sidebar      | `surface`, with a right border in `border`.                           |
+| Buttons      | `buttonRadius: "9999px"` gives pill buttons.                          |
+| Font         | Load it yourself (`next/font`) and pass its family to `fontSans`.     |
+
+Plain colors apply in light and dark mode. To keep a dark mode, pass `light-dark(<light>, <dark>)` values.
 
 ## Styles
 
@@ -267,11 +563,87 @@ export function Reports({ user, segments }: PageProps) {
 
 The `qb:` utilities are not in a cascade layer, so a global reset in your app such as `* { margin: 0; padding: 0 }` does not remove the admin's spacing. The base styles inside `.qb-root` are in `@layer base`, so your own Tailwind classes still apply in custom components.
 
-`@quickben/admin/ui` exports the component kit: `Button`, `ButtonLink`, `Input`, `Textarea`, `Select`, `Checkbox`, `Label` (requires `htmlFor`), `Card`, `CardHeader`, `CardBody`, `Badge`, `Table`, `Toast`. Use it in custom components to match the admin.
+`@quickben/admin/ui` exports the component kit: `Button`, `ButtonLink`, `Input`, `Textarea`, `Select`, `Checkbox`, `Label` (requires `htmlFor`), `Card`, `CardHeader`, `CardBody`, `Badge`, `Table`, `Toast`, `ListToolbar`, `RowsEditor`. Use it in custom components to match the admin.
+
+| Component     | Use                                                                                                          |
+| ------------- | ------------------------------------------------------------------------------------------------------------ |
+| `ListToolbar` | Search box and filter selects of a list page, as a `GET` form. Read `q` and the filters from `searchParams`. |
+| `RowsEditor`  | Row editor for a JSON list of objects. Columns from `FieldMeta.rows` or `jsonRowColumns` (`@quickben/core`). |
+
+## Viewer
+
+`@quickben/admin/viewer` shows files in the page: PDFs, images and text files. It needs [`unpdf`](https://github.com/unjs/unpdf) installed. `unpdf` is an optional peer dependency because only this entry uses it; the browser downloads it when the first PDF opens.
+
+```sh
+pnpm add unpdf
+```
+
+```tsx filename="app/vehicles/documents.tsx"
+"use client";
+
+import { Badge } from "@quickben/admin/ui";
+import { MediaViewer } from "@quickben/admin/viewer";
+
+export function Documents({ photo }: Readonly<{ photo: Blob }>) {
+  return (
+    <div className="qb-root">
+      <MediaViewer
+        items={[
+          {
+            id: "registration",
+            title: "Registration certificate",
+            meta: <Badge tone="green">Valid</Badge>,
+            file: { src: "/api/files/registration", name: "registration.pdf" },
+            properties: [{ label: "Valid until", value: "31 March 2027" }],
+          },
+          { id: "photo", title: "Odometer", file: { src: photo, name: "odometer.jpg" } },
+        ]}
+      />
+    </div>
+  );
+}
+```
+
+The header has the title, the download and the move between entries. The document is under it. The properties are in a side panel, which goes under the document when the viewer is narrower than 48rem.
+
+| Component      | Use                                                                |
+| -------------- | ------------------------------------------------------------------ |
+| `MediaViewer`  | A set of files read one at a time, with a header and a side panel. |
+| `DocumentView` | One file with its toolbar. `MediaViewer` uses it for the document. |
+
+| File                                 | Shown as                                                                                                                              |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| PDF                                  | Pages drawn by pdf.js as they come near the view. The text of a drawn page can be selected, copied and found by the browser's search. |
+| PNG, JPEG, GIF, WebP, AVIF, BMP, SVG | An image, fitted to the space and never enlarged.                                                                                     |
+| Text, JSON, XML up to 200 kB         | Text.                                                                                                                                 |
+| Anything else                        | A notice. The download still works.                                                                                                   |
+
+| Prop                           | Purpose                                                                                    |
+| ------------------------------ | ------------------------------------------------------------------------------------------ |
+| `file.src`                     | A URL or a `Blob`. A URL is loaded with `fetch` and same-origin credentials.               |
+| `load`                         | Loads a URL yourself: `(src, signal) => Promise<Blob>`. Use it for another origin or auth. |
+| `current`, `onCurrentChange`   | The entry shown, by id. Omit `current` and the viewer keeps it.                            |
+| `marks`                        | Highlighted areas of a page. Corners are fractions of the page from its top left.          |
+| `selectedMark`, `onSelectMark` | The selected mark; the document scrolls to it. With `onSelectMark` the marks are buttons.  |
+| `item.panel`, `item.actions`   | Your content in the side panel and your controls in the header.                            |
+| `maxPages`                     | Most PDF pages drawn. Default 50; the viewer says how many are left out.                   |
+| `onClose`                      | Adds a close button.                                                                       |
+| `defaultDetailsOpen`           | `false` starts with the side panel hidden.                                                 |
+| `label`                        | The accessible name of the viewer.                                                         |
+
+| Variable                  | Default             | Purpose                                                  |
+| ------------------------- | ------------------- | -------------------------------------------------------- |
+| `--qb-viewer-height`      | `min(80dvh, 56rem)` | Height of the document area and of the panel next to it. |
+| `--qb-viewer-panel-width` | `17rem`             | Width of the side panel.                                 |
+
+Set them, the border or the radius from one class of yours on the viewer: `<MediaViewer className="docs" />`.
+
+Keys in the document area: `+` and `-` zoom, `0` fits. The labels follow the admin locale; outside the admin, wrap the viewer in `AdminI18nProvider` (`@quickben/admin/i18n`).
 
 ## Limits
 
 | Limit             | Effect                                                         |
 | ----------------- | -------------------------------------------------------------- |
 | Document id `new` | Cannot be opened. `/admin/:collection/new` is the create form. |
-| Datetimes         | Edited in UTC.                                                 |
+| Datetimes         | Edited in UTC. `timeZone` changes how they are shown.          |
+| Validation text   | Messages from core and from `validate` are not translated.     |

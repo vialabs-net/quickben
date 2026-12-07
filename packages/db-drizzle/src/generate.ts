@@ -1,16 +1,34 @@
 import { ConfigError } from "@quickben/core";
 
-import { arrayDefault, familyOf, indexName, tableSpecs, uniqueIndexName } from "./columns";
+import {
+  arrayDefault,
+  familyOf,
+  indexName,
+  isIntegerColumns,
+  tableSpecs,
+  uniqueIndexName,
+} from "./columns";
 
-import type { ColumnSpec, Dialect, Family, TableSpec } from "./columns";
+import type {
+  ColumnOptions,
+  ColumnSpec,
+  Dialect,
+  Family,
+  IntegerColumns,
+  TableSpec,
+} from "./columns";
 import type { DatabaseSchema, QuickbenConfig } from "@quickben/core";
 
 /** Options of {@link generateDrizzleSchema}. */
 export interface GenerateSchemaOptions {
   /** Defaults to the dialect of `config.db` when it is a Drizzle adapter. */
   dialect?: Dialect;
+  /** Postgres schema of the tables. Defaults to the `schema` of `config.db`. */
+  schema?: string;
   /** Write the file to this path. Directories are created. */
   out?: string;
+  /** Column type of integer fields. Defaults to the `integerColumns` of `config.db`, else `bigint`. */
+  integerColumns?: IntegerColumns;
 }
 
 /** Schema passed to `DatabaseAdapter.init`, built from a config like `createQuickben` does. */
@@ -48,6 +66,7 @@ const pgBuilders: Record<ColumnSpec["kind"], (name: string) => string> = {
   id: (name) => `pg.text(${JSON.stringify(name)}).primaryKey()`,
   text: (name) => `pg.text(${JSON.stringify(name)})`,
   integer: (name) => `pg.bigint(${JSON.stringify(name)}, { mode: "number" })`,
+  integer32: (name) => `pg.integer(${JSON.stringify(name)})`,
   float: (name) => `pg.doublePrecision(${JSON.stringify(name)})`,
   boolean: (name) => `pg.boolean(${JSON.stringify(name)})`,
   date: (name) => `pg.date(${JSON.stringify(name)}, { mode: "string" })`,
@@ -61,6 +80,7 @@ const sqliteBuilders: Record<ColumnSpec["kind"], (name: string) => string> = {
   id: (name) => `sqlite.text(${JSON.stringify(name)}).primaryKey()`,
   text: (name) => `sqlite.text(${JSON.stringify(name)})`,
   integer: (name) => `sqlite.integer(${JSON.stringify(name)})`,
+  integer32: (name) => `sqlite.integer(${JSON.stringify(name)})`,
   float: (name) => `sqlite.real(${JSON.stringify(name)})`,
   boolean: (name) => `sqlite.integer(${JSON.stringify(name)}, { mode: "boolean" })`,
   date: (name) => `sqlite.text(${JSON.stringify(name)})`,
@@ -98,15 +118,16 @@ function indexCode(table: TableSpec, family: Family): string[] {
   return lines;
 }
 
-function tableCode(table: TableSpec, family: Family): string {
+function tableCode(table: TableSpec, family: Family, schema: string | undefined): string {
   const ns = family === "pg" ? "pg" : "sqlite";
   const fn = family === "pg" ? "pgTable" : "sqliteTable";
+  const define = schema === undefined ? `${ns}.${fn}` : "dbSchema.table";
   const columns = table.columns.map(
     (column) => `    ${column.name}: ${columnCode(column, family)},`,
   );
   const indexes = indexCode(table, family).map((line) => `    ${line},`);
   return [
-    `export const ${tableExportName(table.slug)} = ${ns}.${fn}(`,
+    `export const ${tableExportName(table.slug)} = ${define}(`,
     `  ${JSON.stringify(table.slug)},`,
     "  {",
     ...columns,
@@ -118,10 +139,17 @@ function tableCode(table: TableSpec, family: Family): string {
   ].join("\n");
 }
 
-/** TypeScript source of the Drizzle schema for `schema`. */
-export function schemaSource(schema: DatabaseSchema, dialect: Dialect): string {
+/** TypeScript source of the Drizzle schema for `schema`, in a Postgres `pgSchema` if given. */
+export function schemaSource(
+  schema: DatabaseSchema,
+  dialect: Dialect,
+  pgSchema?: string,
+  options: ColumnOptions = {},
+): string {
   const family = familyOf(dialect);
-  const tables = tableSpecs(schema);
+  // Drizzle uses `public` when there is no schema, and rejects `pgSchema("public")`.
+  const named = family === "pg" && pgSchema !== "public" ? pgSchema : undefined;
+  const tables = tableSpecs(schema, options);
   const usesSql = tables.some((table) => table.columns.some((column) => column.kind === "array"));
   const imports = [
     ...(usesSql ? ['import { sql } from "drizzle-orm";'] : []),
@@ -134,16 +162,71 @@ export function schemaSource(schema: DatabaseSchema, dialect: Dialect): string {
     "// Run `quickben-drizzle generate` again after you change collections.",
     ...imports,
     "",
-    ...tables.map((table) => `${tableCode(table, family)}\n`),
+    ...(named === undefined
+      ? []
+      : [`export const dbSchema = pg.pgSchema(${JSON.stringify(named)});`, ""]),
+    ...tables.map((table) => `${tableCode(table, family, named)}\n`),
   ].join("\n");
 }
 
-function dialectOf(config: QuickbenConfig): Dialect | undefined {
-  const db = config.db as { name?: unknown; dialect?: unknown };
-  const dialect = db.name === "drizzle" ? db.dialect : undefined;
-  return dialect === "postgres" || dialect === "pglite" || dialect === "sqlite"
-    ? dialect
-    : undefined;
+/** The dialect, Postgres schema and integer columns of `config.db` when it is a Drizzle adapter. */
+export function drizzleOptionsOf(config: QuickbenConfig): {
+  dialect: Dialect | undefined;
+  schema: string | undefined;
+  integerColumns: IntegerColumns | undefined;
+} {
+  const db = config.db as {
+    name?: unknown;
+    dialect?: unknown;
+    schema?: unknown;
+    integerColumns?: unknown;
+  };
+  if (db.name !== "drizzle") {
+    return { dialect: undefined, schema: undefined, integerColumns: undefined };
+  }
+  const { dialect, schema, integerColumns } = db;
+  return {
+    dialect:
+      dialect === "postgres" || dialect === "pglite" || dialect === "sqlite" ? dialect : undefined,
+    schema: typeof schema === "string" ? schema : undefined,
+    integerColumns: isIntegerColumns(integerColumns) ? integerColumns : undefined,
+  };
+}
+
+/** Where generated code or SQL goes: dialect, Postgres schema and integer columns. */
+export interface Target {
+  dialect: Dialect;
+  schema: string | undefined;
+  integerColumns: IntegerColumns;
+}
+
+/** Dialect, schema and integer columns from the options, else from the config. Throws without a dialect. */
+export function resolveTarget(
+  caller: string,
+  config: QuickbenConfig,
+  options: { dialect?: Dialect; schema?: string; integerColumns?: IntegerColumns },
+): Target {
+  const fromConfig = drizzleOptionsOf(config);
+  const dialect = options.dialect ?? fromConfig.dialect;
+  if (!dialect) {
+    throw new ConfigError(
+      `${caller}: pass \`dialect\` when the config does not use drizzleAdapter`,
+    );
+  }
+  const schema = familyOf(dialect) === "pg" ? (options.schema ?? fromConfig.schema) : undefined;
+  const integerColumns = options.integerColumns ?? fromConfig.integerColumns ?? "bigint";
+  if (!isIntegerColumns(integerColumns)) {
+    throw new ConfigError(`${caller}: integerColumns is "bigint" or "integer"`);
+  }
+  return { dialect, schema, integerColumns };
+}
+
+/** Write `source` to `out`, creating directories. */
+export async function writeOut(out: string, source: string): Promise<void> {
+  const fs = await import("node:fs/promises");
+  const path = await import("node:path");
+  await fs.mkdir(path.dirname(out), { recursive: true });
+  await fs.writeFile(out, source, "utf8");
 }
 
 /**
@@ -155,18 +238,12 @@ export async function generateDrizzleSchema(
   config: QuickbenConfig,
   options: GenerateSchemaOptions = {},
 ): Promise<string> {
-  const dialect = options.dialect ?? dialectOf(config);
-  if (!dialect) {
-    throw new ConfigError(
-      "generateDrizzleSchema: pass `dialect` when the config does not use drizzleAdapter",
-    );
-  }
-  const source = schemaSource(schemaOf(config), dialect);
-  if (options.out) {
-    const fs = await import("node:fs/promises");
-    const path = await import("node:path");
-    await fs.mkdir(path.dirname(options.out), { recursive: true });
-    await fs.writeFile(options.out, source, "utf8");
-  }
+  const { dialect, schema, integerColumns } = resolveTarget(
+    "generateDrizzleSchema",
+    config,
+    options,
+  );
+  const source = schemaSource(schemaOf(config), dialect, schema, { integerColumns });
+  if (options.out) await writeOut(options.out, source);
   return source;
 }
