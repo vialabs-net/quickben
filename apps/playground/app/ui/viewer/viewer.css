@@ -1,0 +1,65 @@
+/*
+ * `color-scheme` is set here, not inline: Next.js lowers `light-dark()` for older browsers and
+ * that only follows `color-scheme` set in CSS.
+ */
+.viewer-page {
+  color-scheme: light;
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 4rem;
+}
+
+.viewer-page > h1 {
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.viewer-page > p {
+  max-width: 44rem;
+  margin: 0.5rem 0 1.5rem;
+  color: #52525b;
+}
+
+.viewer-page h2 {
+  margin: 2.5rem 0 0.75rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.viewer-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+}
+
+.viewer-fields button {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.375rem 0.5rem;
+  border-radius: 0.375rem;
+  text-align: start;
+}
+
+.viewer-fields button:hover {
+  background: var(--qb-surface-muted);
+}
+
+.viewer-fields button[aria-pressed="true"] {
+  background: var(--qb-selected);
+}
+
+.viewer-fields span:first-child {
+  color: var(--qb-text-muted);
+}
+
+.viewer-fields span:last-child {
+  min-width: 0;
+  text-align: end;
+}
+
+.viewer-narrow {
+  max-width: 30rem;
+}
