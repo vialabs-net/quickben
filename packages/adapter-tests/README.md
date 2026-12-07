@@ -11,6 +11,8 @@ runAdapterContractTests(() => myAdapter());
 
 `createAdapter` must return a new, empty adapter for each test. The suite covers CRUD, every `where` operator, sorting with nulls, page and cursor pagination, `select`, `count`, unique conflicts, transaction rollback, and relation loading through core.
 
+Pass `{ asciiCaseOnly: true }` as the second argument when `contains` and `startsWith` ignore case for ASCII letters only (SQLite). The non-ASCII case test is then expected to fail.
+
 ## Storage and email
 
 `runStorageContractTests(() => fooStorage())` checks a `StorageAdapter`.
