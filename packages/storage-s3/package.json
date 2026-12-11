@@ -50,8 +50,8 @@
     "@quickben/core": "workspace:^"
   },
   "devDependencies": {
-    "@aws-sdk/client-s3": "3.1184.0",
-    "@aws-sdk/s3-request-presigner": "3.1184.0",
+    "@aws-sdk/client-s3": "3.1186.0",
+    "@aws-sdk/s3-request-presigner": "3.1186.0",
     "@quickben/adapter-tests": "workspace:*",
     "@quickben/core": "workspace:^",
     "@quickben/eslint-config": "workspace:*",
