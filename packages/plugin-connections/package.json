@@ -99,10 +99,10 @@
     }
   },
   "devDependencies": {
-    "@ai-sdk/anthropic": "4.0.114",
-    "@ai-sdk/google": "4.0.132",
-    "@ai-sdk/google-vertex": "5.0.154",
-    "@ai-sdk/openai": "4.0.129",
+    "@ai-sdk/anthropic": "4.0.115",
+    "@ai-sdk/google": "4.0.133",
+    "@ai-sdk/google-vertex": "5.0.155",
+    "@ai-sdk/openai": "4.0.130",
     "@quickben/admin": "workspace:^",
     "@quickben/core": "workspace:^",
     "@quickben/db-memory": "workspace:^",

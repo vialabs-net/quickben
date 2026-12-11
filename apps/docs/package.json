@@ -25,7 +25,7 @@
     "shiki": "4.6.0"
   },
   "devDependencies": {
-    "@next/eslint-plugin-next": "16.5.0",
+    "@next/eslint-plugin-next": "16.5.1",
     "@quickben/admin": "workspace:^",
     "@quickben/api-access": "workspace:^",
     "@quickben/auth-better-auth": "workspace:^",
