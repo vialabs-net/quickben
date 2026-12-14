@@ -295,6 +295,44 @@ The component kit is exported from `@quickben/admin/ui`: `Button`, `ButtonLink`,
 
 `@quickben/admin/forms` exports the generic field inputs for your own forms: `FieldInput`, `loadFieldContext`, `parseFormData`, `editableFields`, `formScope`. Custom pages get the admin `serverFunction` in `PageProps`; pass it to `loadFieldContext` for relation searches.
 
+## Kanban
+
+Install `@dnd-kit/core@^6.3.1` to use `@quickben/admin/kanban`. Import `@quickben/admin/styles.css` once. Render the board inside `.qb-root`.
+
+```tsx
+"use client";
+
+import { Kanban } from "@quickben/admin/kanban";
+import { useState } from "react";
+
+export function Tasks() {
+  const [tasks, setTasks] = useState([{ id: "1", title: "Review copy", stage: "Draft" }]);
+  return (
+    <div className="qb-root">
+      <Kanban
+        label="Tasks"
+        columns={["Draft", "Ready"].map((id) => ({
+          id,
+          title: id,
+          items: tasks.filter((task) => task.stage === id),
+        }))}
+        getItemId={(task) => task.id}
+        getItemLabel={(task) => task.title}
+        onMove={({ item, to }) =>
+          setTasks((list) =>
+            list.map((task) => (task.id === item.id ? { ...task, stage: to } : task)),
+          )
+        }
+      />
+    </div>
+  );
+}
+```
+
+Each item needs a stable ID unique across the board. The application updates the columns after `onMove`. Omit `onMove` for read-only boards. Use `canMove` to restrict both drag and menu destinations. Set `destinations` to include columns outside the current view in the menu.
+
+Cards are the default. Use `variant="dividers"` for compact rows. Pass `renderCard` for custom content and `onOpen` to open a card. With `onOpen`, the content goes inside a button. Keep links and other controls outside that button. Set a column's `total` and use `renderColumnFooter` for pagination.
+
 ## Viewer
 
 `@quickben/admin/viewer` shows files in the page: PDFs, images and text files. It needs [`unpdf`](https://github.com/unjs/unpdf) installed. `unpdf` is an optional peer dependency because only this entry uses it; the browser downloads it when the first PDF opens.

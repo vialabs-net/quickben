@@ -24,6 +24,7 @@
     "dev:doc-reader": "QUICKBEN_DOC_READER=1 next dev --port 3000"
   },
   "dependencies": {
+    "@dnd-kit/core": "6.3.1",
     "@electric-sql/pglite": "0.5.16",
     "@quickben/admin": "workspace:*",
     "@quickben/auth-better-auth": "workspace:*",

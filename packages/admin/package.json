@@ -38,6 +38,10 @@
       "types": "./dist/forms.d.ts",
       "default": "./dist/forms.js"
     },
+    "./kanban": {
+      "types": "./dist/kanban/index.d.ts",
+      "default": "./dist/kanban/index.js"
+    },
     "./viewer": {
       "types": "./dist/viewer/index.d.ts",
       "default": "./dist/viewer/index.js"
@@ -64,6 +68,7 @@
     "clean": "rm -rf dist coverage .turbo"
   },
   "peerDependencies": {
+    "@dnd-kit/core": "^6.3.1",
     "@quickben/core": "workspace:^",
     "@quickben/next": "workspace:^",
     "next": ">=15.0.0",
@@ -72,11 +77,15 @@
     "unpdf": ">=1.9.0"
   },
   "peerDependenciesMeta": {
+    "@dnd-kit/core": {
+      "optional": true
+    },
     "unpdf": {
       "optional": true
     }
   },
   "devDependencies": {
+    "@dnd-kit/core": "6.3.1",
     "@quickben/core": "workspace:^",
     "@quickben/db-memory": "workspace:^",
     "@quickben/eslint-config": "workspace:*",
