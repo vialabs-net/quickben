@@ -114,12 +114,12 @@
     "@quickben/plugin-tenancy": "workspace:^",
     "@quickben/tsconfig": "workspace:*",
     "@testing-library/react": "16.3.3",
-    "@types/node": "22.20.7",
+    "@types/node": "22.20.8",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitest/coverage-v8": "5.1.2",
     "ai": "7.0.170",
-    "bullmq": "6.7.12",
+    "bullmq": "6.7.13",
     "eslint": "10.16.0",
     "happy-dom": "21.0.4",
     "next": "16.4.6",
@@ -127,9 +127,9 @@
     "publint": "0.3.25",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "tsdown": "0.23.8",
+    "tsdown": "0.23.10",
     "typescript": "6.0.3",
-    "vite": "8.4.1",
+    "vite": "8.4.2",
     "vitest": "5.1.2"
   }
 }
