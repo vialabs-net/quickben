@@ -14,64 +14,24 @@ const stages = [
 type Stage = (typeof stages)[number]["id"];
 type Story = { id: string; title: string; section: string; author: string; stage: Stage };
 
-const stories: Story[] = [
-  {
-    id: "01",
-    title: "Getting around Lisbon by tram",
-    section: "City guide",
-    author: "Leo Chen",
-    stage: "planned",
-  },
-  {
-    id: "02",
-    title: "A weekend on the Atlantic coast",
-    section: "Travel",
-    author: "Rosa Vidal",
-    stage: "planned",
-  },
-  {
-    id: "03",
-    title: "Five walks along the river",
-    section: "Outdoors",
-    author: "Mia Cruz",
-    stage: "planned",
-  },
-  {
-    id: "04",
-    title: "The last bookbinders of Porto",
-    section: "People",
-    author: "Nina Park",
-    stage: "draft",
-  },
-  {
-    id: "05",
-    title: "A local guide to the fish market",
-    section: "Food",
-    author: "Rosa Vidal",
-    stage: "draft",
-  },
-  {
-    id: "06",
-    title: "Inside the tile workshops",
-    section: "Culture",
-    author: "Leo Chen",
-    stage: "review",
-  },
-  {
-    id: "07",
-    title: "The baker on Rua do Sol",
-    section: "People",
-    author: "Mia Cruz",
-    stage: "live",
-  },
-  {
-    id: "08",
-    title: "Where to hear live fado",
-    section: "City guide",
-    author: "Nina Park",
-    stage: "live",
-  },
+const storyDetails: [title: string, section: string, author: string, stage: Stage][] = [
+  ["Getting around Lisbon by tram", "City guide", "Leo Chen", "planned"],
+  ["A weekend on the Atlantic coast", "Travel", "Rosa Vidal", "planned"],
+  ["Five walks along the river", "Outdoors", "Mia Cruz", "planned"],
+  ["The last bookbinders of Porto", "People", "Nina Park", "draft"],
+  ["A local guide to the fish market", "Food", "Rosa Vidal", "draft"],
+  ["Inside the tile workshops", "Culture", "Leo Chen", "review"],
+  ["The baker on Rua do Sol", "People", "Mia Cruz", "live"],
+  ["Where to hear live fado", "City guide", "Nina Park", "live"],
 ];
+
+const stories = storyDetails.map(([title, section, author, stage], index): Story => ({
+  id: String(index + 1).padStart(2, "0"),
+  title,
+  section,
+  author,
+  stage,
+}));
 
 export function KanbanDemo() {
   const [items, setItems] = useState(stories);
