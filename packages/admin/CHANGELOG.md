@@ -1,5 +1,11 @@
 # @quickben/admin
 
+## 0.4.4
+
+### Patch Changes
+
+- f5c3cb1: Add a Kanban board to `@quickben/admin/kanban`. Users can move cards by dragging or choosing a destination. Applications control the columns, card content and permitted moves.
+
 ## 0.4.3
 
 ### Patch Changes
