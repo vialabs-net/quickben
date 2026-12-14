@@ -44,6 +44,7 @@
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme) prefix(qb);
 @import "tailwindcss/utilities.css";
+@import "./kanban/kanban.css";
 @source "./";
 
 /* Every semantic utility, so plugin pages can use them even where the admin does not. */

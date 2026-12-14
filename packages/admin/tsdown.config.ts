@@ -8,6 +8,7 @@ export default defineConfig({
     "src/ui/index.ts",
     "src/i18n/index.ts",
     "src/forms.ts",
+    "src/kanban/index.ts",
     "src/viewer/index.ts",
   ],
   unbundle: true,
