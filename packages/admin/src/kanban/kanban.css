@@ -113,11 +113,6 @@
   border-radius: inherit;
   overflow-wrap: anywhere;
 }
-.qb-kanban-card[data-movable="true"] .qb-kanban-body {
-  cursor: grab;
-  user-select: none;
-  -webkit-touch-callout: none;
-}
 .qb-kanban-card[data-dragging="true"] {
   pointer-events: none;
   z-index: 3;
@@ -131,6 +126,12 @@
 }
 .qb-kanban[data-variant="dividers"] .qb-kanban-body {
   padding-inline: 0.25rem;
+}
+.qb-kanban-card[data-movable="true"] .qb-kanban-body {
+  padding-inline-end: 2.75rem;
+  cursor: grab;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 .qb-kanban[data-variant="dividers"] .qb-kanban-card:hover {
   --_qb-tile: var(--qb-surface-muted);
@@ -171,9 +172,6 @@
 @media (hover: none) {
   .qb-kanban-move {
     opacity: 1;
-  }
-  .qb-kanban-card[data-movable="true"] .qb-kanban-body {
-    padding-inline-end: 2.75rem;
   }
 }
 @container (max-width: 40rem) {

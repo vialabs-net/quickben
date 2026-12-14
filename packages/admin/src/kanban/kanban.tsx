@@ -10,11 +10,13 @@ import {
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { useAdminI18n } from "../i18n/context";
 import { cn } from "../ui/cn";
 
+import type { AdminMessageKey } from "../i18n/translator";
+import type { CollisionDetection, UniqueIdentifier } from "@dnd-kit/core";
 import type { ReactNode } from "react";
 
 export interface KanbanDestination<Id extends string = string> {
@@ -80,7 +82,7 @@ function Tile<Id extends string>({
   label: string;
   choices: readonly KanbanDestination<Id>[];
   open?: () => void;
-  move: (to: Id) => void;
+  move: (to: Id, control: HTMLSelectElement) => void;
   children: ReactNode;
 }>) {
   const { t } = useAdminI18n();
@@ -92,6 +94,7 @@ function Tile<Id extends string>({
       ref={setNodeRef}
       className="qb-kanban-card"
       aria-label={label}
+      data-item-id={id}
       data-dragging={isDragging}
       data-movable={movable}
       style={
@@ -123,7 +126,7 @@ function Tile<Id extends string>({
             value=""
             onChange={(event) => {
               const choice = choices.find((option) => option.id === event.currentTarget.value);
-              if (choice) move(choice.id);
+              if (choice) move(choice.id, event.currentTarget);
             }}
           >
             <option value="" disabled>
@@ -160,7 +163,9 @@ export function Kanban<Item, Id extends string = string>({
 }: Readonly<KanbanProps<Item, Id>>) {
   const { t } = useAdminI18n();
   const id = useId();
+  const board = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
+  const focusAfterMove = useRef<{ itemId: string; control: HTMLSelectElement } | null>(null);
   const [targets, setTargets] = useState<Set<Id> | null>(null);
   const [overflow, setOverflow] = useState(false);
   const sensors = useSensors(
@@ -179,6 +184,24 @@ export function Kanban<Item, Id extends string = string>({
     };
   }, [columns.length, variant]);
 
+  useLayoutEffect(() => {
+    const pending = focusAfterMove.current;
+    const grid = viewport.current;
+    if (!pending || !grid || pending.control.isConnected) return;
+
+    focusAfterMove.current = null;
+    if (grid.ownerDocument.activeElement !== grid.ownerDocument.body) return;
+
+    const card = Array.from(grid.querySelectorAll<HTMLElement>(".qb-kanban-card")).find(
+      (entry) => entry.dataset.itemId === pending.itemId,
+    );
+    const target =
+      card?.querySelector<HTMLElement>(".qb-kanban-move select") ??
+      card?.querySelector<HTMLElement>("button.qb-kanban-body") ??
+      board.current;
+    target?.focus();
+  });
+
   function findCard(key: string | number) {
     for (const column of columns) {
       const item = column.items.find((entry) => getItemId(entry) === key);
@@ -191,14 +214,41 @@ export function Kanban<Item, Id extends string = string>({
     return onMove && from !== to && (canMove?.({ item, from, to }) ?? true);
   }
 
-  function move(item: Item, from: Id, to: Id) {
-    if (allowed(item, from, to)) onMove?.({ item, from, to });
+  function move(item: Item, from: Id, to: Id, control?: HTMLSelectElement) {
+    if (!allowed(item, from, to)) return;
+    const focusedControl = control?.ownerDocument.activeElement;
+    if (focusedControl && focusedControl === control) {
+      focusAfterMove.current = { itemId: getItemId(item), control };
+    }
+    onMove?.({ item, from, to });
   }
+
+  function dragMessage(
+    key: AdminMessageKey,
+    activeId: UniqueIdentifier,
+    targetId?: UniqueIdentifier,
+  ) {
+    const card = findCard(activeId);
+    if (!card) return undefined;
+    const column = columns.find((entry) => entry.id === targetId);
+    return t(key, { item: getItemLabel(card.item), column: column?.title ?? "" });
+  }
+
+  const visiblePointerWithin: CollisionDetection = (args) => {
+    const grid = viewport.current;
+    const point = args.pointerCoordinates;
+    if (!grid || !point || !grid.contains(grid.ownerDocument.elementFromPoint(point.x, point.y))) {
+      return [];
+    }
+    return pointerWithin(args);
+  };
 
   return (
     <div
+      ref={board}
       role="region"
       aria-label={label}
+      tabIndex={-1}
       className={cn("qb-kanban", className)}
       data-variant={variant}
     >
@@ -223,7 +273,19 @@ export function Kanban<Item, Id extends string = string>({
       <DndContext
         id={id}
         sensors={sensors}
-        collisionDetection={pointerWithin}
+        collisionDetection={visiblePointerWithin}
+        accessibility={{
+          announcements: {
+            onDragStart: ({ active }) => dragMessage("kanban.dragStart", active.id),
+            onDragOver: ({ active, over }) =>
+              over ? dragMessage("kanban.dragOver", active.id, over.id) : t("kanban.dragOutside"),
+            onDragEnd: ({ active, over }) =>
+              over
+                ? dragMessage("kanban.dragEnd", active.id, over.id)
+                : dragMessage("kanban.dragCancel", active.id),
+            onDragCancel: ({ active }) => dragMessage("kanban.dragCancel", active.id),
+          },
+        }}
         onDragStart={({ active }) => {
           const card = findCard(active.id);
           if (card)
@@ -279,8 +341,8 @@ export function Kanban<Item, Id extends string = string>({
                           }
                         : undefined
                     }
-                    move={(to) => {
-                      move(item, column.id, to);
+                    move={(to, control) => {
+                      move(item, column.id, to, control);
                     }}
                   >
                     {renderCard ? renderCard(item, column) : name}

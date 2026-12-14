@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AdminI18nProvider } from "../src/i18n/context";
 import { Kanban } from "../src/kanban";
@@ -22,6 +22,10 @@ const props: KanbanProps<Item, Stage> = {
 };
 
 describe("Kanban", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("renders cards by default and leaves read-only items static", () => {
     render(<Kanban {...props} />);
     expect(screen.getByRole("region", { name: "Work" }).getAttribute("data-variant")).toBe("cards");
@@ -74,22 +78,67 @@ describe("Kanban", () => {
     ).toBeDefined();
   });
 
-  it("drops onto an empty column and ignores drops outside the board", () => {
+  it.each(["review", "done"] as const)("restores menu focus after a move to %s", (to) => {
     const onMove = vi.fn();
-    render(<Kanban {...props} onMove={onMove} onOpen={vi.fn()} />);
+    const destinations = [...props.columns, { id: "done" as const, title: "Done" }];
+    const { rerender } = render(<Kanban {...props} onMove={onMove} destinations={destinations} />);
+    const select = screen.getByRole("combobox", { name: "Move Invoice to" });
+    select.focus();
+    fireEvent.change(select, { target: { value: to } });
+    expect(document.activeElement).toBe(select);
+
+    rerender(
+      <Kanban
+        {...props}
+        columns={props.columns.map((column) => ({
+          ...column,
+          items: column.id === to ? [item] : [],
+        }))}
+        destinations={destinations}
+        onMove={onMove}
+      />,
+    );
+    expect(document.activeElement).toBe(
+      to === "review"
+        ? within(screen.getByRole("region", { name: "Review" })).getByRole("combobox")
+        : screen.getByRole("region", { name: "Work" }),
+    );
+  });
+
+  it("accepts only visible and allowed drops and announces their labels", () => {
+    const onMove = vi.fn();
+    render(
+      <AdminI18nProvider value={{ locale: "es-CL", timeZone: "America/Santiago", overrides: {} }}>
+        <Kanban
+          {...props}
+          columns={[...props.columns, { id: "done", title: "Done", items: [] }]}
+          canMove={({ to }) => to !== "done"}
+          onMove={onMove}
+          onOpen={vi.fn()}
+        />
+      </AdminI18nProvider>,
+    );
     const target = screen.getByRole("region", { name: "Review" });
+    const blocked = screen.getByRole("region", { name: "Done" });
     vi.spyOn(target, "getBoundingClientRect").mockReturnValue(new DOMRect(120, 0, 100, 250));
-    const card = screen.getByRole("button", { name: "Open Invoice" });
+    vi.spyOn(blocked, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 0, 100, 250));
+    vi.spyOn(document, "elementFromPoint").mockImplementation((x) => {
+      if (x >= 160) return null;
+      return x >= 120 ? target : blocked;
+    });
+    const card = screen.getByRole("button", { name: "Abrir Invoice" });
     function drag(x: number) {
       fireEvent.mouseDown(card, { button: 0, clientX: 10, clientY: 10 });
       fireEvent.mouseMove(document, { clientX: 20, clientY: 10 });
       fireEvent.mouseMove(document, { clientX: x, clientY: 30 });
       fireEvent.mouseUp(document, { clientX: x, clientY: 30 });
     }
-    drag(400);
+    drag(180);
+    drag(60);
     expect(onMove).not.toHaveBeenCalled();
     drag(140);
     expect(onMove).toHaveBeenCalledExactlyOnceWith({ item, from: "pending", to: "review" });
+    expect(screen.getByText("Soltaste Invoice en Review.")).toBeDefined();
   });
 
   it("disables dragging when all moves are blocked", () => {

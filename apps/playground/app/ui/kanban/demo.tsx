@@ -37,12 +37,13 @@ export function KanbanDemo() {
   const [items, setItems] = useState(stories);
   const [flat, setFlat] = useState(false);
   const [current, setCurrent] = useState<Story>();
+  const [draft, setDraft] = useState({ title: "", stage: "planned" });
   const [notice, setNotice] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
 
   function open(story?: Story) {
-    dialog.current?.querySelector("form")?.reset();
     setCurrent(story);
+    setDraft(story ?? { title: "", stage: "planned" });
     dialog.current?.showModal();
   }
 
@@ -119,18 +120,14 @@ export function KanbanDemo() {
       <p>Changes are local to this demo. Reload to reset the board.</p>
       <dialog ref={dialog} aria-labelledby="story-title">
         <form
-          key={current?.id ?? items.length}
           method="dialog"
-          onSubmit={(event) => {
-            const data = new FormData(event.currentTarget);
-            const title = data.get("title");
-            if (typeof title !== "string") return;
+          onSubmit={() => {
             const story: Story = {
               id: current?.id ?? String(items.length + 1),
-              title: title.trim(),
+              title: draft.title.trim(),
               section: current?.section ?? "Travel",
               author: current?.author ?? "Editorial team",
-              stage: stages.find((stage) => stage.id === data.get("stage"))?.id ?? "planned",
+              stage: stages.find((stage) => stage.id === draft.stage)?.id ?? "planned",
             };
             setItems(
               current
@@ -142,9 +139,25 @@ export function KanbanDemo() {
         >
           <h2 id="story-title">{current ? "Edit story" : "New story"}</h2>
           <Label htmlFor="title">Title</Label>
-          <Input name="title" id="title" required pattern=".*\S.*" defaultValue={current?.title} />
+          <Input
+            name="title"
+            id="title"
+            required
+            pattern=".*\S.*"
+            value={draft.title}
+            onChange={(event) => {
+              setDraft({ ...draft, title: event.currentTarget.value });
+            }}
+          />
           <Label htmlFor="stage">Status</Label>
-          <Select name="stage" id="stage" defaultValue={current?.stage ?? "planned"}>
+          <Select
+            name="stage"
+            id="stage"
+            value={draft.stage}
+            onChange={(event) => {
+              setDraft({ ...draft, stage: event.currentTarget.value });
+            }}
+          >
             {stages.map((stage) => (
               <option key={stage.id} value={stage.id}>
                 {stage.title}
