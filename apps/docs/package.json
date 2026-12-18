@@ -30,6 +30,7 @@
     "@quickben/api-access": "workspace:^",
     "@quickben/auth-better-auth": "workspace:^",
     "@quickben/auth-firebase": "workspace:^",
+    "@quickben/auth-session": "workspace:^",
     "@quickben/core": "workspace:^",
     "@quickben/db-drizzle": "workspace:^",
     "@quickben/db-memory": "workspace:^",

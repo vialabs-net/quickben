@@ -39,6 +39,7 @@ This file describes what exists. Sections marked **Planned** describe agreed des
 | `packages/email-resend`      | `@quickben/email-resend`                    | Exists |
 | `packages/email-sendgrid`    | `@quickben/email-sendgrid`                  | Exists |
 | `packages/api-access`        | `@quickben/api-access`                      | Exists |
+| `packages/auth-session`      | `@quickben/auth-session`                    | Exists |
 | `packages/create-quickben`   | `create-quickben`                           | Exists |
 | `apps/docs`                  | Nextra site at https://quickben.vialabs.net | Exists |
 | `apps/playground`            | Next.js app using everything (PGlite)       | Exists |
@@ -330,7 +331,7 @@ interface QuickbenUser {
 }
 ```
 
-Extend `QuickbenUser` with declaration merging. Auth adapters should set `emailVerified`; `false` stops email-based features such as accepting tenancy invitations by email. `customAuth({ getUser })` wraps one function (it may return `undefined`). `chainAuth(...adapters)` tries adapters in order: the first user wins; `null` or `UnauthorizedError` moves to the next; other errors are thrown. `devAuth()` reads the user from the `x-quickben-user` header or the `QUICKBEN_DEV_USER` variable (an id or JSON). It throws when `NODE_ENV` is `production` unless `allowInProduction: true`. Core stores no passwords. `@quickben/auth-firebase` (Firebase session cookies, or the host's own session through `session: { read(req) → uid }`, plus Bearer ID tokens) and `@quickben/auth-better-auth` (Better Auth sessions, organization bridge to tenancy) are adapters for real auth.
+Extend `QuickbenUser` with declaration merging. Auth adapters should set `emailVerified`; `false` stops email-based features such as accepting tenancy invitations by email. `customAuth({ getUser })` wraps one function (it may return `undefined`). `chainAuth(...adapters)` tries adapters in order: the first user wins; `null` or `UnauthorizedError` moves to the next; other errors are thrown. `devAuth()` reads the user from the `x-quickben-user` header or the `QUICKBEN_DEV_USER` variable (an id or JSON). It throws when `NODE_ENV` is `production` unless `allowInProduction: true`. Core stores no passwords. `@quickben/auth-firebase` (Firebase session cookies, or the host's own session through `session: { read(req) → uid }`, plus Bearer ID tokens) and `@quickben/auth-better-auth` (Better Auth sessions, organization bridge to tenancy) are adapters for real auth. `@quickben/auth-session` is for apps that verify credentials themselves: `createSession` after the app's own check, `sessionAuth` reads the cookie (only the token's SHA-256 is stored; idle and absolute expiry), plus login challenges and TOTP with per-key replay refusal.
 
 ### Errors
 
