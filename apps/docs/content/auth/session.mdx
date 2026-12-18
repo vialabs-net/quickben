@@ -1,0 +1,243 @@
+---
+title: Server sessions and TOTP
+description: Server sessions, two-step login challenges and TOTP codes for apps that check credentials themselves, with @quickben/auth-session.
+---
+
+# Server sessions and TOTP
+
+`@quickben/auth-session` creates a session after your app has verified the user by any means: a password checked by your own database, an OIDC identity provider, or anything else. The package stores no passwords and no users. It stores sessions, short-lived login challenges and the last TOTP time step accepted per key.
+
+```sh
+pnpm add @quickben/auth-session
+```
+
+| Part       | Functions                                                                                                                                                      |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Plugin     | `sessionPlugin(options)`, `sessionAuth({ plugin })`                                                                                                            |
+| Sessions   | `createSession`, `getSession`, `updateSessionUser`, `revokeSession`, `revokeUserSessions`, `listUserSessions`, `clearSessionCookie`, `deleteExpiredSessions`   |
+| Challenges | `createChallenge`, `reserveChallengeAttempt`, `readChallenge`, `recordChallengeFailure`, `consumeChallenge`, `clearChallengeCookie`, `deleteExpiredChallenges` |
+| TOTP       | `newTotpSecret`, `totpUri`, `verifyTotp`                                                                                                                       |
+
+## Setup
+
+```ts filename="lib/sessions.ts"
+import { sessionPlugin } from "@quickben/auth-session";
+
+export const sessions = sessionPlugin({ idleTimeoutSeconds: 15 * 60 });
+```
+
+```ts filename="quickben.config.ts"
+import { sessionAuth } from "@quickben/auth-session";
+import { defineConfig } from "@quickben/core";
+import { memoryAdapter } from "@quickben/db-memory";
+
+import { sessions } from "./lib/sessions";
+
+export default defineConfig({
+  db: memoryAdapter(),
+  collections: [],
+  plugins: [sessions],
+  auth: sessionAuth({ plugin: sessions }),
+});
+```
+
+The plugin adds four collections: `auth_sessions`, `auth_challenges`, `auth_challenge_attempts` and `auth_totp_steps`. Their access rules deny every user, so only server code with `overrideAccess` reads them, and the admin hides them. Pass the same plugin object to `sessionAuth`.
+
+The in-memory adapter is for tests in one process. In production, use a persistent database shared by all app instances for sessions, challenges and TOTP replay protection.
+
+## Options
+
+| Option                   | Default        | Purpose                                                                                                                                                             |
+| ------------------------ | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `idleTimeoutSeconds`     | `900` (15 min) | A session ends after this time without a request.                                                                                                                   |
+| `absoluteTimeoutSeconds` | `43200` (12 h) | A session ends this long after sign-in, used or not.                                                                                                                |
+| `touchIntervalSeconds`   | `60`           | `sessionAuth` writes the new idle expiry at most once per interval. Must be less than `idleTimeoutSeconds`; the default drops to half of it when that is under 120. |
+| `cookie.name`            | `qb_session`   | Session cookie.                                                                                                                                                     |
+| `cookie.challengeName`   | `qb_challenge` | Challenge cookie.                                                                                                                                                   |
+| `cookie.secure`          | see below      | `Secure` attribute. Default: set when `NODE_ENV` is `production`. `true` forces it.                                                                                 |
+| `cookie.sameSite`        | `lax`          | `lax` or `strict`.                                                                                                                                                  |
+| `cookie.path`            | `/`            |                                                                                                                                                                     |
+| `cookie.domain`          | host only      | Share the cookie with subdomains.                                                                                                                                   |
+| `now`                    | `new Date()`   | Clock, for tests.                                                                                                                                                   |
+
+Both cookies are always `HttpOnly`.
+
+## Sessions
+
+`createSession(qb, { user, provider, ip?, userAgent? })` returns `{ token, cookie, session }`.
+
+- `token` is 32 random bytes in base64url. Send it only in the cookie (`cookie` is the `Set-Cookie` value). The collection stores its SHA-256 hash.
+- `user` is a `QuickbenUser`, extra fields included. `sessionAuth` returns this snapshot on every request; call `updateSessionUser(qb, user)` when roles or other fields change.
+- `provider` is a free string such as `legacy` or `oidc`.
+- Each call makes a new token. Call it after every sign-in.
+
+`sessionAuth` returns `null` for a missing, unknown, expired or revoked session. It never accepts a challenge id.
+
+| Function                                        | Returns                                                                     |
+| ----------------------------------------------- | --------------------------------------------------------------------------- |
+| `getSession(qb, req \| token, { touch })`       | The live session, or `null`. Extends the idle expiry unless `touch: false`. |
+| `listUserSessions(qb, userId)`                  | Live sessions, most recently used first. No token or hash.                  |
+| `revokeSession(qb, req \| { token } \| { id })` | `true` when a live session was revoked.                                     |
+| `revokeUserSessions(qb, userId, { exceptId })`  | How many sessions were revoked.                                             |
+| `updateSessionUser(qb, user)`                   | How many live sessions of `user.id` changed.                                |
+| `clearSessionCookie(qb?)`                       | A `Set-Cookie` value that deletes the cookie. Pass `qb` for a custom name.  |
+| `deleteExpiredSessions(qb)`                     | How many ended sessions were deleted. Call it from a scheduled job.         |
+
+## Challenges
+
+A challenge holds the state between the first and the second step of a login. It is not a session.
+
+| Function                                                          | Does                                                                                                                                                                           |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `createChallenge(qb, { subject, data, ttlSeconds, maxAttempts })` | Returns `{ id, cookie, expiresAt }`. Defaults: 300 s, 5 attempts. `data` is your JSON.                                                                                         |
+| `reserveChallengeAttempt(qb, req \| id)`                          | Counts an attempt, then returns the challenge (`subject`, `data`, `attempts`, `remaining`). `null` when missing, expired or out of attempts. Call it before checking the code. |
+| `readChallenge(qb, req \| id)`                                    | The live challenge, or `null`. Counts no attempt.                                                                                                                              |
+| `recordChallengeFailure(qb, req \| id)`                           | Counts a failure after a check: `{ remaining }`. At `0` the challenge is deleted. Do not combine with `reserveChallengeAttempt`.                                               |
+| `consumeChallenge(qb, req \| id)`                                 | Reads and deletes the challenge. A second call returns `null`.                                                                                                                 |
+
+## TOTP
+
+| Function                                        | Does                                                                                           |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `newTotpSecret()`                               | A random base32 secret (20 bytes).                                                             |
+| `totpUri({ issuer, account, secret })`          | An `otpauth://totp/…` URI. Render it as a QR code in your app.                                 |
+| `verifyTotp(qb, { secret, code, key, window })` | `true` for a valid code. 6 digits, 30 s steps, SHA-1. Default window: 2 steps before, 1 after. |
+
+`verifyTotp` accepts a time step for a `key` (for example the user id) only when it is later than the last step accepted for that key. A code works once.
+
+## Example: password and TOTP in Next.js
+
+The app checks the password with its own function. Here `lib/legacy.ts` stands for the app's database calls.
+
+```ts filename="lib/legacy.ts"
+export interface LegacyUser {
+  id: string;
+  email: string;
+  roles: string[];
+  totpSecret: string | null;
+}
+
+/** Calls the app's own password check, for example a stored procedure. */
+export declare function verifyPassword(email: string, password: string): Promise<LegacyUser | null>;
+export declare function findUser(id: string): Promise<LegacyUser | null>;
+/** Atomically reserve a check against a persistent rate limit per user id. */
+export declare function reserveTotpCheck(id: string): Promise<boolean>;
+/** Set the secret only if it is still null, and return whether the update succeeded. */
+export declare function enrollTotpSecretIfMissing(id: string, secret: string): Promise<boolean>;
+```
+
+Keep `reserveTotpCheck` across challenges and app instances. In SQL Server, implement `enrollTotpSecretIfMissing` with an `UPDATE` that includes `totp_secret IS NULL` in its filter and checks the affected row count.
+
+Step 1 checks the password and starts a challenge. A user without a TOTP secret gets a new one to enroll.
+
+```ts filename="app/api/login/route.ts"
+import { createChallenge, newTotpSecret, totpUri } from "@quickben/auth-session";
+import { getQuickben } from "@quickben/core";
+
+import config from "../../../quickben.config";
+import { verifyPassword } from "../../../lib/legacy";
+
+export async function POST(req: Request): Promise<Response> {
+  const { email, password } = (await req.json()) as { email: string; password: string };
+  const user = await verifyPassword(email, password);
+  if (!user) return Response.json({ error: "invalid_credentials" }, { status: 401 });
+
+  const qb = await getQuickben(config);
+  const enrollSecret = user.totpSecret ? null : newTotpSecret();
+  const challenge = await createChallenge(qb, { subject: user.id, data: { enrollSecret } });
+  const headers = { "set-cookie": challenge.cookie };
+  if (enrollSecret) {
+    const uri = totpUri({ issuer: "Portal", account: user.email, secret: enrollSecret });
+    return Response.json({ step: "enroll", uri }, { headers });
+  }
+  return Response.json({ step: "totp" }, { headers });
+}
+```
+
+Step 2 checks the code, consumes the challenge and creates the session.
+
+```ts filename="app/api/login/totp/route.ts"
+import {
+  clearChallengeCookie,
+  consumeChallenge,
+  createSession,
+  reserveChallengeAttempt,
+  verifyTotp,
+} from "@quickben/auth-session";
+import { getQuickben } from "@quickben/core";
+
+import config from "../../../../quickben.config";
+import { enrollTotpSecretIfMissing, findUser, reserveTotpCheck } from "../../../../lib/legacy";
+
+interface LoginChallenge {
+  enrollSecret: string | null;
+}
+
+export async function POST(req: Request): Promise<Response> {
+  const body: unknown = await req.json().catch(() => null);
+  const code = typeof body === "object" && body && "code" in body ? body.code : null;
+  if (typeof code !== "string" || !/^\d{6}$/.test(code)) {
+    return Response.json({ error: "invalid_input" }, { status: 400 });
+  }
+  const qb = await getQuickben(config);
+  // Counts this attempt before the code is checked, so parallel guesses share the limit.
+  const challenge = await reserveChallengeAttempt<LoginChallenge>(qb, req);
+  const user = challenge ? await findUser(challenge.subject) : null;
+  const secret = challenge?.data.enrollSecret ?? user?.totpSecret;
+  if (!challenge || !user || !secret) {
+    return Response.json({ error: "login_expired" }, { status: 401 });
+  }
+  if (!(await reserveTotpCheck(user.id))) {
+    return Response.json({ error: "too_many_attempts" }, { status: 429 });
+  }
+
+  if (!(await verifyTotp(qb, { secret, code, key: user.id }))) {
+    return Response.json(
+      { error: "invalid_code", remaining: challenge.remaining },
+      { status: 401 },
+    );
+  }
+  if (!(await consumeChallenge(qb, req))) {
+    return Response.json({ error: "login_expired" }, { status: 401 });
+  }
+  if (challenge.data.enrollSecret && !(await enrollTotpSecretIfMissing(user.id, secret))) {
+    return Response.json({ error: "login_expired" }, { status: 401 });
+  }
+
+  const { cookie } = await createSession(qb, {
+    user: { id: user.id, email: user.email, emailVerified: false, roles: user.roles },
+    provider: "legacy",
+    ip: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
+    userAgent: req.headers.get("user-agent"),
+  });
+  const headers = new Headers();
+  headers.append("set-cookie", cookie);
+  headers.append("set-cookie", clearChallengeCookie(qb));
+  return Response.json({ ok: true }, { headers });
+}
+```
+
+Sign-out revokes the session and deletes the cookie.
+
+```ts filename="app/api/logout/route.ts"
+import { clearSessionCookie, revokeSession } from "@quickben/auth-session";
+import { getQuickben } from "@quickben/core";
+
+import config from "../../../quickben.config";
+
+export async function POST(req: Request): Promise<Response> {
+  const qb = await getQuickben(config);
+  await revokeSession(qb, req);
+  return new Response(null, { status: 204, headers: { "set-cookie": clearSessionCookie(qb) } });
+}
+```
+
+The [route handlers](/docs/nextjs/route-handlers) and the [admin UI](/docs/nextjs/admin) then get the user from `sessionAuth`.
+
+## Several sign-in methods
+
+Create the session the same way after an OIDC callback, with `provider: "oidc"`. To accept API clients as well, chain adapters:
+
+```ts nocheck
+auth: chainAuth(sessionAuth({ plugin: sessions }), bearerAuth),
+```

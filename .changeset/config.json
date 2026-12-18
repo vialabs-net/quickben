@@ -13,6 +13,7 @@
       "@quickben/api-access",
       "@quickben/auth-better-auth",
       "@quickben/auth-firebase",
+      "@quickben/auth-session",
       "@quickben/core",
       "@quickben/db-drizzle",
       "@quickben/db-memory",

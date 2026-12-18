@@ -58,7 +58,7 @@ export function createOpenApiHandler(
           allow: "GET",
         });
       }
-      const user = config.auth ? await config.auth.getUser(req) : null;
+      const user = config.auth ? await config.auth.getUser(req, config) : null;
       if (!(await allowed(options, user, req))) {
         const message = "Not allowed to read the API document";
         throw user ? new ForbiddenError(message) : new UnauthorizedError(message);

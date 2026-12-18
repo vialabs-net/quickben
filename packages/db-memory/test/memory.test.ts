@@ -73,6 +73,17 @@ describe("memoryAdapter", () => {
     expect(await db.count({ collection: "users" })).toBe(2);
   });
 
+  it("merges concurrent updates to different fields of the same document", async () => {
+    await db.transaction(async (tx) => {
+      await tx.update({ collection: "users", id: "u0", data: { updatedAt: "updated" } });
+      await db.update({ collection: "users", id: "u0", data: { email: "new@example.com" } });
+    });
+    expect(await db.findOne({ collection: "users" })).toMatchObject({
+      email: "new@example.com",
+      updatedAt: "updated",
+    });
+  });
+
   it("detects ids taken by a concurrent commit", async () => {
     await expect(
       db.transaction(async (tx) => {

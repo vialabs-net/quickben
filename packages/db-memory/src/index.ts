@@ -1,4 +1,4 @@
-import { compareBySort, ConflictError, matchesWhere } from "@quickben/core";
+import { compareBySort, ConflictError, matchesWhere, NotFoundError } from "@quickben/core";
 
 import type {
   CollectionSchema,
@@ -34,6 +34,7 @@ interface Shared {
 interface Change {
   doc: DocumentData | null;
   create: boolean;
+  patch?: DocumentData;
 }
 
 /** A transaction: a copy-on-write view of the data plus the changes to apply on commit. */
@@ -96,14 +97,19 @@ function applyChanges(
   const docs = new Map(current ?? []);
   const written: DocumentData[] = [];
   for (const [id, change] of changes) {
-    if (change.create && docs.has(id)) {
+    const currentDoc = docs.get(id);
+    if (change.create && currentDoc) {
       throw new ConflictError(`Id "${id}" is already taken in "${slug}"`, "id");
     }
     if (!change.doc) {
+      if (!change.create && !currentDoc) {
+        throw new NotFoundError(`Document "${id}" not found in "${slug}"`);
+      }
       docs.delete(id);
-    } else if (change.create || docs.has(id)) {
-      docs.set(id, change.doc);
-      written.push(change.doc);
+    } else if (change.create || currentDoc) {
+      const doc = change.patch ? { ...currentDoc, ...change.patch, id } : change.doc;
+      docs.set(id, doc);
+      written.push(doc);
     }
     // Else the document was updated here but deleted by a concurrent commit: the delete wins.
   }
@@ -145,7 +151,12 @@ function record(state: TxState, slug: string, id: string, change: Change): void 
   }
   // `create` means "the id did not exist when the transaction started": the first change decides.
   const previous = changes.get(id);
-  changes.set(id, { doc: change.doc, create: previous ? previous.create : change.create });
+  const next = { doc: change.doc, create: previous ? previous.create : change.create };
+  const patch =
+    change.patch && (!previous || previous.patch)
+      ? { ...previous?.patch, ...change.patch }
+      : undefined;
+  changes.set(id, patch ? { ...next, patch } : next);
 }
 
 function query(data: Data, args: FindArgs): DocumentData[] {
@@ -212,10 +223,11 @@ function createAdapter(shared: Shared, tx: TxState | undefined): DatabaseAdapter
         const docs = writable(state, collection);
         const current = docs.get(id);
         if (!current) return null;
-        const doc = { ...current, ...clone(data), id };
+        const patch = clone(data);
+        const doc = { ...current, ...patch, id };
         assertUnique(shared, collection, docs, doc);
         docs.set(id, doc);
-        record(state, collection, id, { doc, create: false });
+        record(state, collection, id, { doc, patch, create: false });
         return clone(doc);
       });
     },
