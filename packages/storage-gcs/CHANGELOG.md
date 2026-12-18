@@ -1,5 +1,9 @@
 # @quickben/storage-gcs
 
+## 0.4.5
+
+No changes in this release.
+
 ## 0.4.4
 
 No changes in this release.
