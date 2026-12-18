@@ -43,6 +43,8 @@ export default defineConfig({
 
 The plugin adds four collections: `auth_sessions`, `auth_challenges`, `auth_challenge_attempts` and `auth_totp_steps`. Their access rules deny every user, so only server code with `overrideAccess` reads them, and the admin hides them. Pass the same plugin object to `sessionAuth`.
 
+The in-memory adapter is for tests in one process. In production, use a persistent database shared by all app instances for sessions, challenges and TOTP replay protection.
+
 ## Options
 
 | Option                   | Default        | Purpose                                                                                                                                                             |
@@ -118,8 +120,13 @@ export interface LegacyUser {
 /** Calls the app's own password check, for example a stored procedure. */
 export declare function verifyPassword(email: string, password: string): Promise<LegacyUser | null>;
 export declare function findUser(id: string): Promise<LegacyUser | null>;
-export declare function saveTotpSecret(id: string, secret: string): Promise<void>;
+/** Atomically reserve a check against a persistent rate limit per user id. */
+export declare function reserveTotpCheck(id: string): Promise<boolean>;
+/** Set the secret only if it is still null, and return whether the update succeeded. */
+export declare function enrollTotpSecretIfMissing(id: string, secret: string): Promise<boolean>;
 ```
+
+Keep `reserveTotpCheck` across challenges and app instances. In SQL Server, implement `enrollTotpSecretIfMissing` with an `UPDATE` that includes `totp_secret IS NULL` in its filter and checks the affected row count.
 
 Step 1 checks the password and starts a challenge. A user without a TOTP secret gets a new one to enroll.
 
@@ -160,14 +167,18 @@ import {
 import { getQuickben } from "@quickben/core";
 
 import config from "../../../../quickben.config";
-import { findUser, saveTotpSecret } from "../../../../lib/legacy";
+import { enrollTotpSecretIfMissing, findUser, reserveTotpCheck } from "../../../../lib/legacy";
 
 interface LoginChallenge {
   enrollSecret: string | null;
 }
 
 export async function POST(req: Request): Promise<Response> {
-  const { code } = (await req.json()) as { code: string };
+  const body: unknown = await req.json().catch(() => null);
+  const code = typeof body === "object" && body && "code" in body ? body.code : null;
+  if (typeof code !== "string" || !/^\d{6}$/.test(code)) {
+    return Response.json({ error: "invalid_input" }, { status: 400 });
+  }
   const qb = await getQuickben(config);
   // Counts this attempt before the code is checked, so parallel guesses share the limit.
   const challenge = await reserveChallengeAttempt<LoginChallenge>(qb, req);
@@ -175,6 +186,9 @@ export async function POST(req: Request): Promise<Response> {
   const secret = challenge?.data.enrollSecret ?? user?.totpSecret;
   if (!challenge || !user || !secret) {
     return Response.json({ error: "login_expired" }, { status: 401 });
+  }
+  if (!(await reserveTotpCheck(user.id))) {
+    return Response.json({ error: "too_many_attempts" }, { status: 429 });
   }
 
   if (!(await verifyTotp(qb, { secret, code, key: user.id }))) {
@@ -186,10 +200,12 @@ export async function POST(req: Request): Promise<Response> {
   if (!(await consumeChallenge(qb, req))) {
     return Response.json({ error: "login_expired" }, { status: 401 });
   }
-  if (challenge.data.enrollSecret) await saveTotpSecret(user.id, challenge.data.enrollSecret);
+  if (challenge.data.enrollSecret && !(await enrollTotpSecretIfMissing(user.id, secret))) {
+    return Response.json({ error: "login_expired" }, { status: 401 });
+  }
 
   const { cookie } = await createSession(qb, {
-    user: { id: user.id, email: user.email, emailVerified: true, roles: user.roles },
+    user: { id: user.id, email: user.email, emailVerified: false, roles: user.roles },
     provider: "legacy",
     ip: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
     userAgent: req.headers.get("user-agent"),

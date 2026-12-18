@@ -78,7 +78,7 @@ describe.each(adapters)("challenges on %s", (_name, db) => {
     expect(granted.map((r) => r.attempts).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5]);
     expect(granted[0]?.data).toBe("d");
     expect(await reserveChallengeAttempt(qb, id)).toBeNull();
-    expect(await readChallenge(qb, id)).toBeNull();
+    expect(await consumeChallenge(qb, id)).toMatchObject({ attempts: 5, remaining: 0 });
     expect(await qb.count(CHALLENGE_ATTEMPTS, {}, system)).toBe(0);
   });
 
@@ -96,6 +96,22 @@ describe.each(adapters)("challenges on %s", (_name, db) => {
     const { id } = await createChallenge(qb, { subject: "u1", data: 7, maxAttempts: 2 });
     expect(await consumeChallenge<number>(qb, id)).toMatchObject({ subject: "u1", data: 7 });
     expect(await consumeChallenge(qb, id)).toBeNull();
+  });
+
+  it("grants only one consumption across concurrent calls", async () => {
+    const { qb } = await setup(db);
+    const { id } = await createChallenge(qb, { subject: "u1" });
+    const outcomes = await Promise.all([consumeChallenge(qb, id), consumeChallenge(qb, id)]);
+    expect(outcomes.filter(Boolean)).toHaveLength(1);
+  });
+
+  it("clears all attempt records when the challenge ends", async () => {
+    const { qb } = await setup(db);
+    const { id } = await createChallenge(qb, { subject: "u1", maxAttempts: 101 });
+    for (let attempt = 0; attempt < 101; attempt++) await reserveChallengeAttempt(qb, id);
+    expect(await qb.count(CHALLENGE_ATTEMPTS, {}, system)).toBe(101);
+    await consumeChallenge(qb, id);
+    expect(await qb.count(CHALLENGE_ATTEMPTS, {}, system)).toBe(0);
   });
 
   it("deletes expired challenges", async () => {

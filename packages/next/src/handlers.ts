@@ -263,7 +263,7 @@ export function createRouteHandlers(
         }
         if (method !== "GET" && csrf !== false) assertSameOrigin(req, csrf);
         const qb = await getQuickben(config);
-        const user = config.auth ? await config.auth.getUser(req) : null;
+        const user = config.auth ? await config.auth.getUser(req, config) : null;
         return await dispatch[method]({
           qb,
           ctx: { user, req },

@@ -52,6 +52,7 @@ export const challengeAttemptsCollection = defineCollection({
   fields: {
     challenge: f.text({ required: true, index: true, maxLength: 100 }),
     slot: f.text({ required: true, unique: true, maxLength: 120 }),
+    expiresAt: f.datetime({ required: true, index: true }),
   },
   access,
   admin: { hidden: true },

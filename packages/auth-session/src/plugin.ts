@@ -1,4 +1,4 @@
-import { ConfigError, definePlugin } from "@quickben/core";
+import { ConfigError, definePlugin, getQuickben } from "@quickben/core";
 
 import {
   challengeAttemptsCollection,
@@ -46,6 +46,9 @@ export function sessionPlugin(options: SessionPluginOptions = {}): SessionPlugin
       totpStepsCollection,
     ],
     onInit: (qb) => {
+      if (current && current.config !== qb.config) {
+        throw new ConfigError("sessionPlugin: create a separate plugin for each Quickben config");
+      }
       registerSettings(qb, settings);
       current = qb;
     },
@@ -77,9 +80,10 @@ export function sessionAuth(options: SessionAuthOptions): AuthAdapter {
         description: "Session cookie.",
       },
     },
-    async getUser(req) {
+    async getUser(req, config) {
+      if (config && link.qb()?.config !== config) await getQuickben(config);
       const qb = link.qb();
-      if (!qb) {
+      if (!qb || (config && qb.config !== config)) {
         throw new ConfigError(
           "sessionAuth: the session plugin is not initialized. List it in the config's plugins.",
         );

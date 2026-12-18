@@ -97,7 +97,7 @@ export async function getRequestContext(config: QuickbenConfig): Promise<Request
   // then never run while prerendering (also not in runtime prefetches).
   await connection();
   const req = await currentRequest();
-  const user = config.auth ? await config.auth.getUser(req) : null;
+  const user = config.auth ? await config.auth.getUser(req, config) : null;
   return { user, req };
 }
 

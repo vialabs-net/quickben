@@ -307,7 +307,7 @@ async function run(
   const { endpoint } = match;
   const csrf = options.csrf ?? {};
   const qb = await getQuickben(config);
-  const user = config.auth ? await config.auth.getUser(req) : null;
+  const user = config.auth ? await config.auth.getUser(req, config) : null;
   if (endpoint.method !== "GET" && csrf !== false && user !== null && req.headers.has("cookie")) {
     assertSameOrigin(req, csrf);
   }

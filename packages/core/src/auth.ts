@@ -1,5 +1,7 @@
 import { ConfigError, UnauthorizedError } from "./errors";
 
+import type { QuickbenConfig } from "./types";
+
 /**
  * The authenticated user. Extend it with declaration merging:
  *
@@ -30,7 +32,7 @@ export type AuthSecurityScheme =
 
 /** Resolves the user of an incoming request. Return `null` for anonymous requests. */
 export interface AuthAdapter {
-  getUser(req: Request): Promise<QuickbenUser | null>;
+  getUser(req: Request, config?: QuickbenConfig): Promise<QuickbenUser | null>;
   /** Credentials the adapter accepts, keyed by scheme name. Used by OpenAPI generators. */
   readonly securitySchemes?: Readonly<Record<string, AuthSecurityScheme>>;
 }
@@ -135,11 +137,11 @@ export function customAuth(options: CustomAuthOptions): AuthAdapter {
 export function chainAuth(...adapters: readonly AuthAdapter[]): AuthAdapter {
   if (adapters.length === 0) throw new ConfigError("chainAuth() needs at least one adapter");
   return {
-    async getUser(req) {
+    async getUser(req, config) {
       for (const adapter of adapters) {
         let user: QuickbenUser | null;
         try {
-          user = await adapter.getUser(req);
+          user = await adapter.getUser(req, config);
         } catch (error) {
           if (error instanceof UnauthorizedError) continue;
           throw error;

@@ -108,19 +108,31 @@ async function remove(qb: Quickben, doc: DocumentData): Promise<boolean> {
     if (!(error instanceof NotFoundError)) throw error;
     removed = false;
   }
-  const { docs } = await qb.find(
-    CHALLENGE_ATTEMPTS,
-    { where: { challenge: { eq: doc.id as string } }, limit: 100, select: ["id"] },
-    system,
-  );
-  for (const attempt of docs) {
-    try {
-      await qb.delete(CHALLENGE_ATTEMPTS, attempt.id, system);
-    } catch (error) {
-      if (!(error instanceof NotFoundError)) throw error;
-    }
-  }
+  await deleteAttempts(qb, { challenge: { eq: doc.id as string } });
   return removed;
+}
+
+async function deleteAttempts(
+  qb: Quickben,
+  where: { challenge: { eq: string } } | { expiresAt: { lte: Date } },
+): Promise<void> {
+  for (;;) {
+    const { docs } = await qb.find(
+      CHALLENGE_ATTEMPTS,
+      { where, limit: 100, select: ["id"] },
+      system,
+    );
+    for (const attempt of docs) await deleteAttempt(qb, attempt.id);
+    if (docs.length < 100) return;
+  }
+}
+
+async function deleteAttempt(qb: Quickben, id: string): Promise<void> {
+  try {
+    await qb.delete(CHALLENGE_ATTEMPTS, id, system);
+  } catch (error) {
+    if (!(error instanceof NotFoundError)) throw error;
+  }
 }
 
 function countAttempts(qb: Quickben, doc: DocumentData): Promise<number> {
@@ -134,13 +146,27 @@ function countAttempts(qb: Quickben, doc: DocumentData): Promise<number> {
 async function takeSlot(qb: Quickben, doc: DocumentData): Promise<number | null> {
   const max = doc.maxAttempts as number;
   const id = doc.id as string;
+  const expiresAt = doc.expiresAt as string;
   for (let n = (await countAttempts(qb, doc)) + 1; n <= max; n++) {
+    let attempt: DocumentData;
     try {
-      await qb.create(CHALLENGE_ATTEMPTS, { challenge: id, slot: `${id}:${String(n)}` }, system);
-      return n;
+      attempt = await qb.create(
+        CHALLENGE_ATTEMPTS,
+        { challenge: id, slot: `${id}:${String(n)}`, expiresAt },
+        system,
+      );
     } catch (error) {
       if (!(error instanceof ConflictError)) throw error;
+      continue;
     }
+    const { now } = getSettings(qb);
+    if (
+      now().getTime() < Date.parse(expiresAt) &&
+      (await qb.count(CHALLENGES, { where: { id: { eq: id } } }, system)) > 0
+    )
+      return n;
+    await deleteAttempt(qb, attempt.id as string);
+    return null;
   }
   return null;
 }
@@ -166,9 +192,8 @@ export async function readChallenge<T = unknown>(
 
 /**
  * Count an attempt before checking the user's code, and return the challenge. Returns `null`
- * when the challenge is missing, expired or has no attempts left (it is then deleted). The
- * limit holds for any number of parallel requests, which `readChallenge` followed by
- * `recordChallengeFailure` does not guarantee.
+ * when the challenge is missing, expired or has no attempts left. Granted attempts can
+ * complete until the challenge expires or is consumed.
  */
 export async function reserveChallengeAttempt<T = unknown>(
   qb: Quickben,
@@ -177,11 +202,7 @@ export async function reserveChallengeAttempt<T = unknown>(
   const doc = await load(qb, source);
   if (!doc) return null;
   const attempt = await takeSlot(qb, doc);
-  if (attempt === null) {
-    await remove(qb, doc);
-    return null;
-  }
-  return toChallenge<T>(doc, attempt);
+  return attempt === null ? null : toChallenge<T>(doc, attempt);
 }
 
 /**
@@ -238,6 +259,8 @@ export async function deleteExpiredChallenges(qb: Quickben): Promise<number> {
       system,
     );
     for (const doc of docs) if (await remove(qb, doc)) deleted++;
-    if (docs.length < 100) return deleted;
+    if (docs.length < 100) break;
   }
+  await deleteAttempts(qb, { expiresAt: { lte: now } });
+  return deleted;
 }

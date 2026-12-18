@@ -9,6 +9,7 @@ import type { Quickben } from "@quickben/core";
 const DIGITS = 6;
 const PERIOD = 30;
 const ALGORITHM = "SHA1";
+const MAX_WINDOW = 10;
 
 /** A new random secret (20 bytes) in base32, the format authenticator apps read. */
 export function newTotpSecret(): string {
@@ -64,7 +65,7 @@ export interface VerifyTotpInput {
 }
 
 function windowSize(path: string, value: number): number {
-  if (!Number.isInteger(value) || value < 0 || value > 10) {
+  if (!Number.isInteger(value) || value < 0 || value > MAX_WINDOW) {
     throw new ValidationError([{ path, message: "Must be an integer from 0 to 10" }]);
   }
   return value;
@@ -78,7 +79,7 @@ function matchingStep(
   before: number,
   after: number,
 ): number | null {
-  const current = Math.floor(now / 1000 / PERIOD);
+  const current = timeStep(now);
   let match: number | null = null;
   for (let step = current - before; step <= current + after; step++) {
     const expected = TOTP.generate({
@@ -93,6 +94,19 @@ function matchingStep(
   return match;
 }
 
+function timeStep(now: number): number {
+  return Math.floor(now / 1000 / PERIOD);
+}
+
+async function latestStep(qb: Quickben, key: string): Promise<number | undefined> {
+  const { docs } = await qb.find(
+    TOTP_STEPS,
+    { where: { key: { eq: key } }, sort: "-step", limit: 1 },
+    system,
+  );
+  return docs[0]?.step as number | undefined;
+}
+
 /**
  * Check a 6-digit TOTP code. Returns `true` once per time step and key: the same code, or an
  * older one, is refused after a code was accepted for that key.
@@ -104,15 +118,11 @@ export async function verifyTotp(qb: Quickben, input: VerifyTotpInput): Promise<
   const secret = parseSecret(input.secret);
   const code = input.code.replaceAll(/\s/g, "");
   if (!/^\d{6}$/.test(code)) return false;
-  const step = matchingStep(secret, code, getSettings(qb).now().getTime(), before, after);
+  const { now } = getSettings(qb);
+  const step = matchingStep(secret, code, now().getTime(), before, after);
   if (step === null) return false;
 
-  const { docs } = await qb.find(
-    TOTP_STEPS,
-    { where: { key: { eq: input.key } }, sort: "-step", limit: 1 },
-    system,
-  );
-  const last = docs[0]?.step as number | undefined;
+  const last = await latestStep(qb, input.key);
   if (last !== undefined && step <= last) return false;
   try {
     await qb.create(
@@ -125,7 +135,11 @@ export async function verifyTotp(qb: Quickben, input: VerifyTotpInput): Promise<
     if (error instanceof ConflictError) return false;
     throw error;
   }
-  await deleteOlderSteps(qb, input.key, step);
+  const current = timeStep(now().getTime());
+  if (step < current - before || step > current + after) return false;
+  if ((await latestStep(qb, input.key)) !== step) return false;
+  // Keep unique claims for any step that a verifier could still accept.
+  await deleteOlderSteps(qb, input.key, Math.min(step, current - MAX_WINDOW));
   return true;
 }
 

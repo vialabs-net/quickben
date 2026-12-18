@@ -7,6 +7,7 @@ export {
   listUserSessions,
   revokeSession,
   revokeUserSessions,
+  sessionCookie,
   updateSessionUser,
 } from "./sessions";
 export {

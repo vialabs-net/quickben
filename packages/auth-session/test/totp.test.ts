@@ -49,7 +49,10 @@ describe.each(adapters)("verifyTotp on %s", (_name, db) => {
     expect(await verifyTotp(qb, { secret: SECRET, code: current, key: "u1" })).toBe(false);
     expect(await verifyTotp(qb, { secret: SECRET, code: code(1), key: "u1" })).toBe(true);
     const steps = await qb.find(TOTP_STEPS, { where: { key: { eq: "u1" } } }, system);
-    expect(steps.docs.map((d) => d.step)).toEqual([Math.floor(START / 30_000) + 1]);
+    expect(steps.docs.map((d) => d.step).sort((a, b) => a - b)).toEqual([
+      Math.floor(START / 30_000),
+      Math.floor(START / 30_000) + 1,
+    ]);
   });
 
   it("refuses wrong or malformed codes", async () => {
@@ -62,6 +65,13 @@ describe.each(adapters)("verifyTotp on %s", (_name, db) => {
     expect(await verifyTotp(qb, { secret: "jbsw y3dp ehpk 3pxp", code: spaced, key: "u1" })).toBe(
       true,
     );
+  });
+
+  it("accepts only one verification of a time step across concurrent calls", async () => {
+    const { qb } = await setup(db);
+    const input = { secret: SECRET, code: code(0), key: "u1" };
+    const results = await Promise.all([verifyTotp(qb, input), verifyTotp(qb, input)]);
+    expect(results.filter(Boolean)).toHaveLength(1);
   });
 });
 

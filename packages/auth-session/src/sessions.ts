@@ -109,14 +109,16 @@ export async function createSession(
   );
   return {
     token,
-    cookie: serializeCookie(
-      settings.cookieName,
-      token,
-      settings.cookie,
-      settings.absoluteMs / 1000,
-    ),
+    cookie: sessionCookie(qb, token),
     session: toRecord(doc),
   };
+}
+
+/** A `Set-Cookie` value for a token returned by {@link createSession}. */
+export function sessionCookie(qb: Quickben, token: string): string {
+  if (!isToken(token)) throw new ValidationError([{ path: "token", message: "Invalid token" }]);
+  const settings = getSettings(qb);
+  return serializeCookie(settings.cookieName, token, settings.cookie, settings.absoluteMs / 1000);
 }
 
 async function findByToken(qb: Quickben, token: string): Promise<DocumentData | null> {
@@ -179,14 +181,10 @@ export async function getSession(
 /** Replace the user snapshot of every live session of `user.id`. Returns how many changed. */
 export async function updateSessionUser(qb: Quickben, user: QuickbenUser): Promise<number> {
   checkUser(user);
-  const sessions = await liveSessions(qb, user.id);
-  for (const session of sessions) {
-    await qb.update(SESSIONS, session.id as string, { user }, system);
-  }
-  return sessions.length;
+  return updateLiveSessions(qb, user.id, { user });
 }
 
-async function liveSessions(qb: Quickben, userId: string): Promise<DocumentData[]> {
+async function liveSessions(qb: Quickben, userId: string, sort = "id"): Promise<DocumentData[]> {
   const now = getSettings(qb).now();
   const found: DocumentData[] = [];
   let cursor: string | undefined;
@@ -200,7 +198,7 @@ async function liveSessions(qb: Quickben, userId: string): Promise<DocumentData[
           idleExpiresAt: { gt: now },
           absoluteExpiresAt: { gt: now },
         },
-        sort: "-lastSeenAt",
+        sort,
         limit: 100,
         ...(cursor ? { cursor } : {}),
       },
@@ -214,10 +212,10 @@ async function liveSessions(qb: Quickben, userId: string): Promise<DocumentData[
 
 /** The live sessions of a user, most recently used first. */
 export async function listUserSessions(qb: Quickben, userId: string): Promise<SessionRecord[]> {
-  return (await liveSessions(qb, userId)).map((doc) => toRecord(doc));
+  return (await liveSessions(qb, userId, "-lastSeenAt")).map((doc) => toRecord(doc));
 }
 
-/** Revoke one session. Returns `false` when it is missing or already revoked. */
+/** Revoke one live session. Returns `false` when it has already ended or is missing. */
 export async function revokeSession(qb: Quickben, target: SessionTarget): Promise<boolean> {
   const settings = getSettings(qb);
   let doc: DocumentData | null;
@@ -232,7 +230,7 @@ export async function revokeSession(qb: Quickben, target: SessionTarget): Promis
     const token = tokenOf(settings, "token" in target ? target.token : target);
     doc = token ? await findByToken(qb, token) : null;
   }
-  if (doc?.revokedAt !== null) return false;
+  if (!doc || !isLive(doc, settings.now().getTime())) return false;
   try {
     await qb.update(SESSIONS, doc.id as string, { revokedAt: settings.now() }, system);
     return true;
@@ -255,11 +253,27 @@ export async function revokeUserSessions(
   options: RevokeUserSessionsOptions = {},
 ): Promise<number> {
   const now = getSettings(qb).now();
-  const sessions = (await liveSessions(qb, userId)).filter((doc) => doc.id !== options.exceptId);
+  return updateLiveSessions(qb, userId, { revokedAt: now }, options.exceptId);
+}
+
+async function updateLiveSessions(
+  qb: Quickben,
+  userId: string,
+  data: Record<string, unknown>,
+  exceptId?: string,
+): Promise<number> {
+  const sessions = await liveSessions(qb, userId);
+  let changed = 0;
   for (const session of sessions) {
-    await qb.update(SESSIONS, session.id as string, { revokedAt: now }, system);
+    if (session.id === exceptId) continue;
+    try {
+      await qb.update(SESSIONS, session.id as string, data, system);
+      changed++;
+    } catch (error) {
+      if (!(error instanceof NotFoundError)) throw error;
+    }
   }
-  return sessions.length;
+  return changed;
 }
 
 /** A `Set-Cookie` value that deletes the session cookie. Pass `qb` when you renamed it. */
