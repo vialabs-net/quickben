@@ -1,0 +1,71 @@
+{
+  "name": "@quickben/auth-session",
+  "version": "0.4.4",
+  "description": "Server sessions, two-step login challenges and TOTP for Quickben apps that verify credentials themselves. Stores no passwords.",
+  "keywords": [
+    "quickben",
+    "auth",
+    "sessions",
+    "totp",
+    "2fa",
+    "cookies"
+  ],
+  "homepage": "https://quickben.vialabs.net",
+  "bugs": "https://github.com/vialabs-net/quickben/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vialabs-net/quickben.git",
+    "directory": "packages/auth-session"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "scripts": {
+    "build": "tsdown",
+    "lint": "eslint .",
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "clean": "rm -rf dist coverage .turbo"
+  },
+  "dependencies": {
+    "otpauth": "^9.6.0"
+  },
+  "peerDependencies": {
+    "@quickben/core": "workspace:^"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.5.16",
+    "@quickben/core": "workspace:^",
+    "@quickben/db-drizzle": "workspace:^",
+    "@quickben/db-memory": "workspace:^",
+    "@quickben/eslint-config": "workspace:*",
+    "@quickben/tsconfig": "workspace:*",
+    "@types/node": "22.20.7",
+    "@vitest/coverage-v8": "5.1.2",
+    "drizzle-orm": "0.45.4",
+    "eslint": "10.16.0",
+    "publint": "0.3.25",
+    "tsdown": "0.23.8",
+    "typescript": "6.0.3",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  }
+}
