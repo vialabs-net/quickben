@@ -45,18 +45,18 @@ The plugin adds three collections: `auth_sessions`, `auth_challenges` and `auth_
 
 ## Options
 
-| Option                   | Default        | Purpose                                                                             |
-| ------------------------ | -------------- | ----------------------------------------------------------------------------------- |
-| `idleTimeoutSeconds`     | `900` (15 min) | A session ends after this time without a request.                                   |
-| `absoluteTimeoutSeconds` | `43200` (12 h) | A session ends this long after sign-in, used or not.                                |
-| `touchIntervalSeconds`   | `60`           | `sessionAuth` writes the new idle expiry at most once per interval.                 |
-| `cookie.name`            | `qb_session`   | Session cookie.                                                                     |
-| `cookie.challengeName`   | `qb_challenge` | Challenge cookie.                                                                   |
-| `cookie.secure`          | see below      | `Secure` attribute. Default: set when `NODE_ENV` is `production`. `true` forces it. |
-| `cookie.sameSite`        | `lax`          | `lax` or `strict`.                                                                  |
-| `cookie.path`            | `/`            |                                                                                     |
-| `cookie.domain`          | host only      | Share the cookie with subdomains.                                                   |
-| `now`                    | `new Date()`   | Clock, for tests.                                                                   |
+| Option                   | Default        | Purpose                                                                                                                                                             |
+| ------------------------ | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `idleTimeoutSeconds`     | `900` (15 min) | A session ends after this time without a request.                                                                                                                   |
+| `absoluteTimeoutSeconds` | `43200` (12 h) | A session ends this long after sign-in, used or not.                                                                                                                |
+| `touchIntervalSeconds`   | `60`           | `sessionAuth` writes the new idle expiry at most once per interval. Must be less than `idleTimeoutSeconds`; the default drops to half of it when that is under 120. |
+| `cookie.name`            | `qb_session`   | Session cookie.                                                                                                                                                     |
+| `cookie.challengeName`   | `qb_challenge` | Challenge cookie.                                                                                                                                                   |
+| `cookie.secure`          | see below      | `Secure` attribute. Default: set when `NODE_ENV` is `production`. `true` forces it.                                                                                 |
+| `cookie.sameSite`        | `lax`          | `lax` or `strict`.                                                                                                                                                  |
+| `cookie.path`            | `/`            |                                                                                                                                                                     |
+| `cookie.domain`          | host only      | Share the cookie with subdomains.                                                                                                                                   |
+| `now`                    | `new Date()`   | Clock, for tests.                                                                                                                                                   |
 
 Both cookies are always `HttpOnly`.
 

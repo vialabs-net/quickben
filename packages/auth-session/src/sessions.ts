@@ -168,7 +168,7 @@ export async function getSession(
       },
       system,
     );
-    return toRecord(updated);
+    return isLive(updated, now) ? toRecord(updated) : null;
   } catch (error) {
     // Deleted by another request between the read and the write.
     if (error instanceof NotFoundError) return null;
@@ -229,12 +229,17 @@ export async function revokeSession(qb: Quickben, target: SessionTarget): Promis
     );
     doc = docs[0] ?? null;
   } else {
-    const token = tokenOf(settings, target instanceof Request ? target : target.token);
+    const token = tokenOf(settings, "token" in target ? target.token : target);
     doc = token ? await findByToken(qb, token) : null;
   }
   if (doc?.revokedAt !== null) return false;
-  await qb.update(SESSIONS, doc.id as string, { revokedAt: settings.now() }, system);
-  return true;
+  try {
+    await qb.update(SESSIONS, doc.id as string, { revokedAt: settings.now() }, system);
+    return true;
+  } catch (error) {
+    if (error instanceof NotFoundError) return false;
+    throw error;
+  }
 }
 
 /** Options of {@link revokeUserSessions}. */
@@ -284,8 +289,12 @@ export async function deleteExpiredSessions(qb: Quickben): Promise<number> {
       system,
     );
     for (const doc of docs) {
-      await qb.delete(SESSIONS, doc.id, system);
-      deleted++;
+      try {
+        await qb.delete(SESSIONS, doc.id, system);
+        deleted++;
+      } catch (error) {
+        if (!(error instanceof NotFoundError)) throw error;
+      }
     }
     if (docs.length < 100) return deleted;
   }

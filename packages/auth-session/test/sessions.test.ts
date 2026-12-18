@@ -229,6 +229,10 @@ describe("configuration", () => {
     expect(() => sessionPlugin({ idleTimeoutSeconds: 100, absoluteTimeoutSeconds: 50 })).toThrow(
       ConfigError,
     );
+    expect(() => sessionPlugin({ idleTimeoutSeconds: 60, touchIntervalSeconds: 60 })).toThrow(
+      ConfigError,
+    );
+    expect(() => sessionPlugin({ idleTimeoutSeconds: 30 })).not.toThrow();
     expect(() => sessionPlugin({ cookie: { name: "a b" } })).toThrow(ConfigError);
     expect(() => sessionPlugin({ cookie: { name: "x", challengeName: "x" } })).toThrow(ConfigError);
   });

@@ -19,7 +19,10 @@ export interface SessionPluginOptions {
   idleTimeoutSeconds?: number;
   /** Seconds after sign-in when a session ends, used or not. Default 43 200 (12 hours). */
   absoluteTimeoutSeconds?: number;
-  /** Minimum seconds between two writes that extend the idle expiry. Default 60. */
+  /**
+   * Minimum seconds between two writes that extend the idle expiry. Must be less than
+   * `idleTimeoutSeconds`. Default 60, or half of `idleTimeoutSeconds` when that is shorter.
+   */
   touchIntervalSeconds?: number;
   /** Cookie names and attributes. */
   cookie?: CookieOptions;
@@ -62,6 +65,16 @@ export function resolveSettings(options: SessionPluginOptions = {}): SessionSett
   if (idleMs > absoluteMs) {
     throw new ConfigError("sessionPlugin: idleTimeoutSeconds cannot exceed absoluteTimeoutSeconds");
   }
+  const touchMs = seconds(
+    "touchIntervalSeconds",
+    options.touchIntervalSeconds,
+    Math.min(60, idleMs / 2000),
+  );
+  if (touchMs >= idleMs) {
+    throw new ConfigError(
+      "sessionPlugin: touchIntervalSeconds must be less than idleTimeoutSeconds",
+    );
+  }
   const cookie = options.cookie ?? {};
   const name = cookieName(cookie.name, "qb_session");
   const challengeName = cookieName(cookie.challengeName, "qb_challenge");
@@ -71,7 +84,7 @@ export function resolveSettings(options: SessionPluginOptions = {}): SessionSett
   return {
     idleMs,
     absoluteMs,
-    touchMs: seconds("touchIntervalSeconds", options.touchIntervalSeconds, 60),
+    touchMs,
     cookie,
     cookieName: name,
     challengeCookieName: challengeName,
