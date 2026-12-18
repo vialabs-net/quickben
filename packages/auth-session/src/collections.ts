@@ -1,6 +1,6 @@
 import { defineCollection, fields as f } from "@quickben/core";
 
-import { CHALLENGES, SESSIONS, TOTP_STEPS } from "./options";
+import { CHALLENGE_ATTEMPTS, CHALLENGES, SESSIONS, TOTP_STEPS } from "./options";
 
 const deny = () => false;
 /** Only trusted server code (`overrideAccess`) reads or writes these collections. */
@@ -36,8 +36,22 @@ export const challengesCollection = defineCollection({
     subject: f.text({ required: true, maxLength: 200 }),
     data: f.json(),
     expiresAt: f.datetime({ required: true, index: true }),
-    attempts: f.number({ required: true, integer: true, min: 0, default: 0 }),
     maxAttempts: f.number({ required: true, integer: true, min: 1 }),
+  },
+  access,
+  admin: { hidden: true },
+});
+
+/**
+ * One document per counted attempt of a challenge. `slot` (`<challenge id>:<n>`) is unique, so
+ * parallel requests cannot count more than `maxAttempts` attempts.
+ */
+export const challengeAttemptsCollection = defineCollection({
+  slug: CHALLENGE_ATTEMPTS,
+  labels: { singular: "Login challenge attempt", plural: "Login challenge attempts" },
+  fields: {
+    challenge: f.text({ required: true, index: true, maxLength: 100 }),
+    slot: f.text({ required: true, unique: true, maxLength: 120 }),
   },
   access,
   admin: { hidden: true },

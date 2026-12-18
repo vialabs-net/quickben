@@ -16,10 +16,16 @@ export {
   deleteExpiredChallenges,
   readChallenge,
   recordChallengeFailure,
+  reserveChallengeAttempt,
 } from "./challenges";
 export { newTotpSecret, totpUri, verifyTotp } from "./totp";
-export { challengesCollection, sessionsCollection, totpStepsCollection } from "./collections";
-export { CHALLENGES, SESSIONS, TOTP_STEPS } from "./options";
+export {
+  challengeAttemptsCollection,
+  challengesCollection,
+  sessionsCollection,
+  totpStepsCollection,
+} from "./collections";
+export { CHALLENGE_ATTEMPTS, CHALLENGES, SESSIONS, TOTP_STEPS } from "./options";
 
 export type { SessionAuthOptions, SessionPlugin } from "./plugin";
 export type {

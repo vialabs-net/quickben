@@ -6,6 +6,7 @@ import type { Quickben, RequestContext } from "@quickben/core";
 /** Slugs of the collections the plugin adds. */
 export const SESSIONS = "auth_sessions";
 export const CHALLENGES = "auth_challenges";
+export const CHALLENGE_ATTEMPTS = "auth_challenge_attempts";
 export const TOTP_STEPS = "auth_totp_steps";
 
 export const PLUGIN_NAME = "auth-session";

@@ -3,6 +3,7 @@ import { memoryAdapter } from "@quickben/db-memory";
 import { describe, expect, it } from "vitest";
 
 import {
+  CHALLENGE_ATTEMPTS,
   CHALLENGES,
   clearChallengeCookie,
   consumeChallenge,
@@ -10,6 +11,7 @@ import {
   deleteExpiredChallenges,
   readChallenge,
   recordChallengeFailure,
+  reserveChallengeAttempt,
 } from "../src";
 import { sha256 } from "../src/crypto";
 
@@ -64,6 +66,29 @@ describe.each(adapters)("challenges on %s", (_name, db) => {
     expect(await recordChallengeFailure(qb, id)).toEqual({ remaining: 0 });
     expect(await readChallenge(qb, id)).toBeNull();
     expect(await recordChallengeFailure(qb, id)).toBeNull();
+  });
+
+  it("counts at most maxAttempts parallel reservations", async () => {
+    const { qb } = await setup(db);
+    const { id } = await createChallenge(qb, { subject: "u1", data: "d" });
+    const results = await Promise.all(
+      Array.from({ length: 20 }, () => reserveChallengeAttempt<string>(qb, id)),
+    );
+    const granted = results.filter((r) => r !== null);
+    expect(granted.map((r) => r.attempts).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5]);
+    expect(granted[0]?.data).toBe("d");
+    expect(await reserveChallengeAttempt(qb, id)).toBeNull();
+    expect(await readChallenge(qb, id)).toBeNull();
+    expect(await qb.count(CHALLENGE_ATTEMPTS, {}, system)).toBe(0);
+  });
+
+  it("counts reserved attempts and frees them on consume", async () => {
+    const { qb } = await setup(db);
+    const { id } = await createChallenge(qb, { subject: "u1", maxAttempts: 3 });
+    expect(await reserveChallengeAttempt(qb, id)).toMatchObject({ attempts: 1, remaining: 2 });
+    expect(await recordChallengeFailure(qb, id)).toEqual({ remaining: 1 });
+    expect(await consumeChallenge(qb, id)).toMatchObject({ attempts: 2, remaining: 1 });
+    expect(await qb.count(CHALLENGE_ATTEMPTS, {}, system)).toBe(0);
   });
 
   it("is consumed once", async () => {

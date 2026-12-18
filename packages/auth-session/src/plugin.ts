@@ -1,6 +1,11 @@
 import { ConfigError, definePlugin } from "@quickben/core";
 
-import { challengesCollection, sessionsCollection, totpStepsCollection } from "./collections";
+import {
+  challengeAttemptsCollection,
+  challengesCollection,
+  sessionsCollection,
+  totpStepsCollection,
+} from "./collections";
 import { PLUGIN_NAME, registerSettings, resolveSettings } from "./options";
 import { getSession } from "./sessions";
 
@@ -11,13 +16,17 @@ const instance = Symbol("quickben.auth-session.instance");
 
 /** The plugin returned by {@link sessionPlugin}. Pass it to {@link sessionAuth}. */
 export type SessionPlugin = Plugin<
-  typeof sessionsCollection | typeof challengesCollection | typeof totpStepsCollection
+  | typeof sessionsCollection
+  | typeof challengesCollection
+  | typeof challengeAttemptsCollection
+  | typeof totpStepsCollection
 > & {
   readonly [instance]: { readonly qb: () => Quickben | undefined; readonly cookieName: string };
 };
 
 /**
- * Adds the `auth_sessions`, `auth_challenges` and `auth_totp_steps` collections. Only trusted
+ * Adds the `auth_sessions`, `auth_challenges`, `auth_challenge_attempts` and `auth_totp_steps`
+ * collections. Only trusted
  * server code reads or writes them.
  *
  * ```ts
@@ -30,7 +39,12 @@ export function sessionPlugin(options: SessionPluginOptions = {}): SessionPlugin
   let current: Quickben | undefined;
   const plugin = definePlugin({
     name: PLUGIN_NAME,
-    collections: [sessionsCollection, challengesCollection, totpStepsCollection],
+    collections: [
+      sessionsCollection,
+      challengesCollection,
+      challengeAttemptsCollection,
+      totpStepsCollection,
+    ],
     onInit: (qb) => {
       registerSettings(qb, settings);
       current = qb;

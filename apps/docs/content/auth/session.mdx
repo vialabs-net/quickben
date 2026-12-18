@@ -11,12 +11,12 @@ description: Server sessions, two-step login challenges and TOTP codes for apps 
 pnpm add @quickben/auth-session
 ```
 
-| Part       | Functions                                                                                                                                                    |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Plugin     | `sessionPlugin(options)`, `sessionAuth({ plugin })`                                                                                                          |
-| Sessions   | `createSession`, `getSession`, `updateSessionUser`, `revokeSession`, `revokeUserSessions`, `listUserSessions`, `clearSessionCookie`, `deleteExpiredSessions` |
-| Challenges | `createChallenge`, `readChallenge`, `recordChallengeFailure`, `consumeChallenge`, `clearChallengeCookie`, `deleteExpiredChallenges`                          |
-| TOTP       | `newTotpSecret`, `totpUri`, `verifyTotp`                                                                                                                     |
+| Part       | Functions                                                                                                                                                      |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Plugin     | `sessionPlugin(options)`, `sessionAuth({ plugin })`                                                                                                            |
+| Sessions   | `createSession`, `getSession`, `updateSessionUser`, `revokeSession`, `revokeUserSessions`, `listUserSessions`, `clearSessionCookie`, `deleteExpiredSessions`   |
+| Challenges | `createChallenge`, `reserveChallengeAttempt`, `readChallenge`, `recordChallengeFailure`, `consumeChallenge`, `clearChallengeCookie`, `deleteExpiredChallenges` |
+| TOTP       | `newTotpSecret`, `totpUri`, `verifyTotp`                                                                                                                       |
 
 ## Setup
 
@@ -41,7 +41,7 @@ export default defineConfig({
 });
 ```
 
-The plugin adds three collections: `auth_sessions`, `auth_challenges` and `auth_totp_steps`. Their access rules deny every user, so only server code with `overrideAccess` reads them, and the admin hides them. Pass the same plugin object to `sessionAuth`.
+The plugin adds four collections: `auth_sessions`, `auth_challenges`, `auth_challenge_attempts` and `auth_totp_steps`. Their access rules deny every user, so only server code with `overrideAccess` reads them, and the admin hides them. Pass the same plugin object to `sessionAuth`.
 
 ## Options
 
@@ -85,12 +85,13 @@ Both cookies are always `HttpOnly`.
 
 A challenge holds the state between the first and the second step of a login. It is not a session.
 
-| Function                                                          | Does                                                                                   |
-| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `createChallenge(qb, { subject, data, ttlSeconds, maxAttempts })` | Returns `{ id, cookie, expiresAt }`. Defaults: 300 s, 5 attempts. `data` is your JSON. |
-| `readChallenge(qb, req \| id)`                                    | The live challenge (`subject`, `data`, `attempts`, `remaining`), or `null`.            |
-| `recordChallengeFailure(qb, req \| id)`                           | `{ remaining }`. At `0` the challenge is deleted.                                      |
-| `consumeChallenge(qb, req \| id)`                                 | Reads and deletes the challenge. A second call returns `null`.                         |
+| Function                                                          | Does                                                                                                                                                                           |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `createChallenge(qb, { subject, data, ttlSeconds, maxAttempts })` | Returns `{ id, cookie, expiresAt }`. Defaults: 300 s, 5 attempts. `data` is your JSON.                                                                                         |
+| `reserveChallengeAttempt(qb, req \| id)`                          | Counts an attempt, then returns the challenge (`subject`, `data`, `attempts`, `remaining`). `null` when missing, expired or out of attempts. Call it before checking the code. |
+| `readChallenge(qb, req \| id)`                                    | The live challenge, or `null`. Counts no attempt.                                                                                                                              |
+| `recordChallengeFailure(qb, req \| id)`                           | Counts a failure after a check: `{ remaining }`. At `0` the challenge is deleted. Do not combine with `reserveChallengeAttempt`.                                               |
+| `consumeChallenge(qb, req \| id)`                                 | Reads and deletes the challenge. A second call returns `null`.                                                                                                                 |
 
 ## TOTP
 
@@ -153,8 +154,7 @@ import {
   clearChallengeCookie,
   consumeChallenge,
   createSession,
-  readChallenge,
-  recordChallengeFailure,
+  reserveChallengeAttempt,
   verifyTotp,
 } from "@quickben/auth-session";
 import { getQuickben } from "@quickben/core";
@@ -169,7 +169,8 @@ interface LoginChallenge {
 export async function POST(req: Request): Promise<Response> {
   const { code } = (await req.json()) as { code: string };
   const qb = await getQuickben(config);
-  const challenge = await readChallenge<LoginChallenge>(qb, req);
+  // Counts this attempt before the code is checked, so parallel guesses share the limit.
+  const challenge = await reserveChallengeAttempt<LoginChallenge>(qb, req);
   const user = challenge ? await findUser(challenge.subject) : null;
   const secret = challenge?.data.enrollSecret ?? user?.totpSecret;
   if (!challenge || !user || !secret) {
@@ -177,9 +178,8 @@ export async function POST(req: Request): Promise<Response> {
   }
 
   if (!(await verifyTotp(qb, { secret, code, key: user.id }))) {
-    const failure = await recordChallengeFailure(qb, req);
     return Response.json(
-      { error: "invalid_code", remaining: failure?.remaining ?? 0 },
+      { error: "invalid_code", remaining: challenge.remaining },
       { status: 401 },
     );
   }

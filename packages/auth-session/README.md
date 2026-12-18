@@ -28,11 +28,11 @@ const { cookie } = await createSession(qb, {
 // Send `cookie` as the Set-Cookie header.
 ```
 
-| Part       | Functions                                                                                                                                                    |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Sessions   | `createSession`, `getSession`, `updateSessionUser`, `revokeSession`, `revokeUserSessions`, `listUserSessions`, `clearSessionCookie`, `deleteExpiredSessions` |
-| Challenges | `createChallenge`, `readChallenge`, `recordChallengeFailure`, `consumeChallenge`, `clearChallengeCookie`, `deleteExpiredChallenges`                          |
-| TOTP       | `newTotpSecret`, `totpUri`, `verifyTotp` (uses [`otpauth`](https://github.com/hectorm/otpauth))                                                              |
+| Part       | Functions                                                                                                                                                      |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sessions   | `createSession`, `getSession`, `updateSessionUser`, `revokeSession`, `revokeUserSessions`, `listUserSessions`, `clearSessionCookie`, `deleteExpiredSessions`   |
+| Challenges | `createChallenge`, `reserveChallengeAttempt`, `readChallenge`, `recordChallengeFailure`, `consumeChallenge`, `clearChallengeCookie`, `deleteExpiredChallenges` |
+| TOTP       | `newTotpSecret`, `totpUri`, `verifyTotp` (uses [`otpauth`](https://github.com/hectorm/otpauth))                                                                |
 
 - The session token is 32 random bytes in base64url, sent only in an `HttpOnly` cookie. The `auth_sessions` collection stores its SHA-256 hash.
 - `sessionAuth` refuses expired and revoked sessions and challenge ids, and extends the idle expiry at most once per minute.
