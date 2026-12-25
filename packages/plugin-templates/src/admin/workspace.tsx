@@ -259,7 +259,7 @@ function WorkspaceHeader({
         <ButtonLink href={back} variant="ghost" size="sm" className="qbt:-ml-3 qbt:mb-1">
           {t(email ? "workspace.backToEmails" : "workspace.back")}
         </ButtonLink>
-        <h1 className="qb-page-title qbt:tracking-tight qbt:text-fg">{label}</h1>
+        <h1 className="qb-page-title qbt-record-title qbt:tracking-tight qbt:text-fg">{label}</h1>
         <StateBadges {...{ draft, published, dirty, email }} />
       </div>
       <div className="qbt:flex qbt:flex-wrap qbt:items-center qbt:gap-2">
@@ -597,7 +597,7 @@ export function TemplateWorkspace(props: Readonly<WorkspaceProps>) {
         onSave={() => void save()}
         onConfirm={setConfirm}
       />
-      <p aria-live="polite" className="qbt:min-h-5 qbt:text-sm">
+      <p aria-live="polite" className="qbt:mb-2 qbt:min-h-5 qbt:text-sm">
         {notice ? <NoticeText notice={notice} /> : null}
       </p>
       {confirm ? (

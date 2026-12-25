@@ -61,7 +61,7 @@ export const templatesMessages = defineMessages("templates", {
     "editor.text": "Template text",
 
     "workspace.back": "← Templates",
-    "workspace.backToEmails": "← Emails",
+    "workspace.backToEmails": "← All emails",
     "workspace.reset": "Back to the original text",
     "workspace.test": "Send me a test",
     "workspace.downloadPdf": "Download PDF",
@@ -308,7 +308,7 @@ export const templatesMessages = defineMessages("templates", {
     "editor.text": "Texto de la plantilla",
 
     "workspace.back": "← Plantillas",
-    "workspace.backToEmails": "← Correos",
+    "workspace.backToEmails": "← Todos los correos",
     "workspace.reset": "Volver al texto original",
     "workspace.test": "Enviarme una prueba",
     "workspace.downloadPdf": "Descargar PDF",

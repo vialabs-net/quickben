@@ -69,7 +69,7 @@ function TemplateList({
   const { t } = i18n.scope(templatesMessages);
   if (summaries.length === 0) return <Notice>{t("list.empty")}</Notice>;
   return (
-    <Card>
+    <Card className="qbt:overflow-hidden">
       <Table>
         <thead>
           <tr>

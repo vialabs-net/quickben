@@ -58,6 +58,11 @@
   --font-mono: var(--qb-font-mono);
 }
 
+/* A host that shows the title of the page does not know which template is open. */
+.qb-root[data-qb-page-title="none"] .qb-page-title.qbt-record-title {
+  display: block;
+}
+
 /*
  * Email: the page to write on and the preview. It grows with the message. Not in a layer: the
  * same `qbs-` rules can also come from plugin-support, without one.
@@ -96,6 +101,19 @@
 
   .qbt-email .qbs-preview {
     border-block-start: 1px solid var(--qb-border);
+    border-inline-start: 0;
+  }
+}
+
+/* The side column is too narrow to show the email as on a computer: it goes above, full width. */
+@container qbs (760px < width < 1600px) {
+  .qbt-email-panes:has([data-device="computer"]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .qbt-email .qbs-preview:has([data-device="computer"]) {
+    order: -1;
+    border-block-end: 1px solid var(--qb-border);
     border-inline-start: 0;
   }
 }
