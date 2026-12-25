@@ -1,5 +1,11 @@
 # @quickben/core
 
+## 0.4.7
+
+### Patch Changes
+
+- d07e67d: `handleEndpointRequest` takes a `user` option, for servers that already authenticated the request. It replaces `config.auth` for that request; access rules and the same-origin check still apply. `QuickbenError` takes `details`, plain data sent to the client as `error.details`.
+
 ## 0.4.6
 
 ### Patch Changes
