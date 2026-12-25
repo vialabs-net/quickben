@@ -1,0 +1,120 @@
+import { ACTIONS, EVENTS, INCIDENTS } from "./collections";
+import { stateOf } from "./options";
+import {
+  all,
+  atomic,
+  changeIncident,
+  first,
+  loadChange,
+  resolveIncident,
+  system,
+  SYSTEM,
+} from "./store";
+
+import type { ActionRecord, EventRecord, IncidentRecord } from "./records";
+import type { Change } from "./store";
+import type { Quickben } from "@quickben/core";
+
+/** Replace an id where it is a whole part of a key: `orders|user:1` has the parts of `user:1`. */
+const replaceId = (key: string, from: string, to: string): string =>
+  key
+    .split(/([|:])/)
+    .map((part) => (part === from ? to : part))
+    .join("");
+
+async function rivalOf(
+  { qb, incident }: Change,
+  keys: Pick<IncidentRecord, "openKey" | "detectionKey">,
+) {
+  for (const field of ["openKey", "detectionKey"] as const) {
+    const key = keys[field];
+    const other = key && (await first<IncidentRecord>(qb, INCIDENTS, { [field]: { eq: key } }));
+    if (other && other.id !== incident.id) return other;
+  }
+  return null;
+}
+
+/**
+ * Give the incidents of one person to another, when the app joins two records of the same
+ * person. `from` and `to` are ids as in `subject.person`. An incident that `to` already has
+ * open closes as a duplicate. Call it after your own transaction commits; repeating it is safe.
+ */
+export async function moveSubject(qb: Quickben, from: string, to: string): Promise<number> {
+  const incidents = await all<IncidentRecord>(qb, INCIDENTS, {
+    where: { person: { eq: from } },
+    sort: "number",
+  });
+  for (const { id } of incidents) {
+    await changeIncident(qb, id, async (change) => {
+      const { incident } = change;
+      const move = (key: string | null) => (key === null ? null : replaceId(key, from, to));
+      const keys = { openKey: move(incident.openKey), detectionKey: move(incident.detectionKey) };
+      const rival = await rivalOf(change, keys);
+      change.set({ subject: replaceId(incident.subject, from, to), person: to });
+      if (!rival) {
+        change.set(keys);
+        return;
+      }
+      change.set({ detectionKey: null });
+      if (incident.status !== "resolved") {
+        const resolution = { type: "duplicate", number: rival.number } as const;
+        resolveIncident(change, SYSTEM, resolution, new Date());
+      }
+    });
+  }
+  return incidents.length;
+}
+
+/**
+ * Erase what support knows about a person: their name and contact, the context, the data, the
+ * notes and messages, and the history. The incidents stay with their cause, their dates and
+ * the facts marked `anonymous`, so the figures of each cause do not change.
+ *
+ * `id` is the one of `subject.person` or `subject.key`. Erase the person in the app first: a
+ * detector that still sees them opens new incidents. Returns how many incidents it erased.
+ */
+export async function eraseSubject(qb: Quickben, id: string): Promise<number> {
+  const { facts: definitions } = stateOf(qb);
+  const incidents = await all<IncidentRecord>(qb, INCIDENTS, {
+    where: { or: [{ person: { eq: id } }, { subject: { eq: id } }] },
+    sort: "number",
+  });
+  for (const { id: incident } of incidents) {
+    await atomic(qb, async (tx) => {
+      const change = await loadChange(tx, incident);
+      const { status, facts, openedFacts, resolution } = change.incident;
+      const wasClosed = status === "resolved" && resolution !== null;
+      const keep = (all: IncidentRecord["facts"]) =>
+        Object.fromEntries(Object.entries(all).filter(([key]) => definitions[key]?.anonymous));
+      if (!wasClosed) resolveIncident(change, SYSTEM, { type: "erased" }, new Date());
+      change.set({
+        subject: `erased:${crypto.randomUUID()}`,
+        person: null,
+        name: null,
+        email: null,
+        phone: null,
+        summary: null,
+        facts: keep(facts),
+        openedFacts: keep(openedFacts),
+        related: null,
+        data: {},
+        openKey: null,
+        detectionKey: null,
+        signalKey: null,
+        // Without the text, which is free.
+        resolution: { type: wasClosed ? resolution.type : "erased" },
+      });
+      change.log(SYSTEM, "erased");
+      await change.save();
+      const own = { incident: { eq: incident } };
+      for (const action of await all<ActionRecord>(tx, ACTIONS, { where: own })) {
+        await tx.delete(ACTIONS, action.id, system);
+      }
+      const past = await all<EventRecord>(tx, EVENTS, {
+        where: { ...own, type: { ne: "erased" } },
+      });
+      for (const event of past) await tx.delete(EVENTS, event.id, system);
+    });
+  }
+  return incidents.length;
+}

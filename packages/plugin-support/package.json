@@ -1,0 +1,151 @@
+{
+  "name": "@quickben/plugin-support",
+  "version": "0.4.5",
+  "description": "Support desk for Quickben: detectors that open incidents, boards by process, a catalog of causes, deadlines, and replies by email or your own channels with a TipTap editor.",
+  "keywords": [
+    "quickben",
+    "support",
+    "help-desk",
+    "incidents",
+    "kanban",
+    "tiptap"
+  ],
+  "homepage": "https://quickben.vialabs.net",
+  "bugs": "https://github.com/vialabs-net/quickben/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vialabs-net/quickben.git",
+    "directory": "packages/plugin-support"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./admin": {
+      "types": "./dist/admin/index.d.ts",
+      "default": "./dist/admin/index.js"
+    },
+    "./styles.css": "./dist/styles.css",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "scripts": {
+    "build": "tsdown && tailwindcss -i src/admin/styles.css -o dist/styles.css --minify && publint",
+    "lint": "eslint .",
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "clean": "rm -rf dist coverage .turbo"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@quickben/admin": "workspace:^",
+    "@quickben/core": "workspace:^",
+    "@tiptap/core": "^3.33.1",
+    "@tiptap/extension-drag-handle": "^3.33.1",
+    "@tiptap/extension-drag-handle-react": "^3.33.1",
+    "@tiptap/extensions": "^3.33.1",
+    "@tiptap/pm": "^3.33.1",
+    "@tiptap/react": "^3.33.1",
+    "@tiptap/starter-kit": "^3.33.1",
+    "@tiptap/suggestion": "^3.33.1",
+    "next": ">=15.0.0",
+    "react": ">=19.0.0",
+    "react-dom": ">=19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@quickben/admin": {
+      "optional": true
+    },
+    "@tiptap/core": {
+      "optional": true
+    },
+    "@tiptap/extension-drag-handle": {
+      "optional": true
+    },
+    "@tiptap/extension-drag-handle-react": {
+      "optional": true
+    },
+    "@tiptap/extensions": {
+      "optional": true
+    },
+    "@tiptap/pm": {
+      "optional": true
+    },
+    "@tiptap/react": {
+      "optional": true
+    },
+    "@tiptap/starter-kit": {
+      "optional": true
+    },
+    "@tiptap/suggestion": {
+      "optional": true
+    },
+    "next": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.5.16",
+    "@quickben/admin": "workspace:^",
+    "@quickben/core": "workspace:^",
+    "@quickben/db-drizzle": "workspace:^",
+    "@quickben/db-memory": "workspace:^",
+    "@quickben/eslint-config": "workspace:*",
+    "@quickben/openapi": "workspace:^",
+    "@quickben/tsconfig": "workspace:*",
+    "@tailwindcss/cli": "4.3.5",
+    "@testing-library/react": "16.3.3",
+    "@tiptap/core": "3.33.1",
+    "@tiptap/extension-collaboration": "3.33.1",
+    "@tiptap/extension-drag-handle": "3.33.1",
+    "@tiptap/extension-drag-handle-react": "3.33.1",
+    "@tiptap/extension-node-range": "3.33.1",
+    "@tiptap/extensions": "3.33.1",
+    "@tiptap/pm": "3.33.1",
+    "@tiptap/react": "3.33.1",
+    "@tiptap/starter-kit": "3.33.1",
+    "@tiptap/suggestion": "3.33.1",
+    "@types/node": "22.20.7",
+    "@types/pg": "8.23.1",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitest/coverage-v8": "5.1.2",
+    "drizzle-orm": "0.45.4",
+    "eslint": "10.16.0",
+    "happy-dom": "21.0.4",
+    "next": "16.4.6",
+    "pg": "8.23.1",
+    "publint": "0.3.25",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwindcss": "4.3.5",
+    "tsdown": "0.23.8",
+    "typescript": "6.0.3",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  }
+}

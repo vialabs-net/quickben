@@ -1,0 +1,269 @@
+import { ConflictError, NotFoundError } from "@quickben/core";
+
+import { ensureCatalog } from "./catalog";
+import { CAUSES, INCIDENTS } from "./collections";
+import { SupportError } from "./errors";
+import { invalid, processOf } from "./incidents";
+import { stateOf } from "./options";
+import { prefixOf } from "./process";
+import {
+  all,
+  causeOf,
+  changeIncident,
+  first,
+  openKeyOf,
+  resolveIncident,
+  SYSTEM,
+  system,
+} from "./store";
+import { before, days, iso } from "./time";
+
+import type { MessageDocument } from "./document";
+import type { SupportState } from "./options";
+import type { Facts, Resolver, Severity } from "./process";
+import type { Actor, CauseRecord, IncidentRecord, StaffActor } from "./records";
+import type { Quickben } from "@quickben/core";
+
+export interface CauseInput {
+  readonly process: string;
+  readonly step?: string | null;
+  readonly title: string;
+  readonly explanation?: string | null;
+  readonly severity?: Severity;
+  readonly firstResponseMinutes: number;
+  readonly solutionMinutes: number;
+  readonly requiredData?: string[];
+  readonly resolver?: Resolver;
+  readonly resolverName?: string | null;
+  readonly replySubject?: string | null;
+  readonly replyBody?: MessageDocument | null;
+  readonly knownSolution?: string | null;
+}
+
+function check(qb: Quickben, process: string, { step, requiredData }: Partial<CauseInput>) {
+  const { steps } = processOf(qb, process);
+  if (step && !steps.some(({ id }) => id === step)) {
+    throw invalid("step", `No step "${step}" in "${process}"`);
+  }
+  const { data } = stateOf(qb);
+  const unknown = requiredData?.find((key) => !Object.hasOwn(data, key));
+  if (unknown !== undefined) throw invalid("requiredData", `No datum "${unknown}"`);
+}
+
+function codeOf(prefix: string, title: string, attempt: number): string {
+  const words = title
+    .normalize("NFD")
+    .replaceAll(/\p{Mn}/gu, "")
+    .toUpperCase()
+    .split(/[^A-Z\d]+/)
+    .filter((word) => word.length > 2)
+    .slice(0, 4);
+  return [
+    prefix,
+    ...(words.length > 0 ? words : ["CAUSE"]),
+    ...(attempt > 1 ? [attempt] : []),
+  ].join("-");
+}
+
+/** Add a cause to the catalog. Its code comes from the title. */
+export async function createCause(qb: Quickben, input: CauseInput): Promise<CauseRecord> {
+  check(qb, input.process, input);
+  const prefix = prefixOf(processOf(qb, input.process));
+  for (let attempt = 1; attempt <= 20; attempt += 1) {
+    try {
+      const doc = await qb.create(
+        CAUSES,
+        { ...input, code: codeOf(prefix, input.title, attempt) },
+        system,
+      );
+      return doc as unknown as CauseRecord;
+    } catch (error) {
+      if (!(error instanceof ConflictError)) throw error;
+    }
+  }
+  throw new SupportError("title_taken", "Several causes have that title. Use another one");
+}
+
+async function findCause(qb: Quickben, id: string): Promise<CauseRecord> {
+  const cause = await first<CauseRecord>(qb, CAUSES, { id: { eq: id } });
+  if (!cause) throw new NotFoundError("The cause does not exist");
+  return cause;
+}
+
+/** Edit a cause. Its code and its process never change. */
+export async function updateCause(
+  qb: Quickben,
+  id: string,
+  fields: Partial<Omit<CauseInput, "process">>,
+): Promise<void> {
+  const cause = await findCause(qb, id);
+  if (cause.mergedInto) throw new SupportError("merged", "This cause was merged into another one");
+  check(qb, cause.process, fields);
+  await qb.update(CAUSES, id, fields, system);
+}
+
+/** Move an incident out of a cause that was merged. */
+async function follow(qb: Quickben, id: string, actor: Actor): Promise<void> {
+  await changeIncident(qb, id, async (change) => {
+    const { incident } = change;
+    const into = await causeOf(change.qb, incident.cause);
+    if (!into || into.id === incident.cause) return;
+    const from = await findCause(change.qb, incident.cause);
+    const isOpen = incident.status !== "resolved";
+    const openKey = isOpen ? openKeyOf(incident.process, into.id, incident.subject) : null;
+    const rival =
+      openKey === null
+        ? null
+        : await first<IncidentRecord>(change.qb, INCIDENTS, { openKey: { eq: openKey } });
+    const wasConfirmed = incident.confirmedCause !== null;
+    change.set({ cause: into.id, ...(wasConfirmed ? { confirmedCause: into.id } : {}) });
+    if (incident.detectedCause === from.id) change.set({ detectedCause: into.id });
+    if (rival) {
+      resolveIncident(change, SYSTEM, { type: "duplicate", number: rival.number }, new Date());
+      return;
+    }
+    change.set({ openKey });
+    if (isOpen) change.log(actor, "cause", { data: { from: from.title, cause: into.title } });
+  });
+}
+
+/** Incidents left in a merged cause, by a run that opened them at the same time. */
+export async function followMerges(qb: Quickben): Promise<void> {
+  const merged = await all<CauseRecord>(qb, CAUSES, { where: { mergedInto: { exists: true } } });
+  if (merged.length === 0) return;
+  const behind = await all<IncidentRecord>(qb, INCIDENTS, {
+    where: { cause: { in: merged.map(({ id }) => id) } },
+    select: ["id"],
+  });
+  for (const { id } of behind) await follow(qb, id, SYSTEM);
+}
+
+/**
+ * Merge a cause into another one of its process. Its incidents move, and its code keeps
+ * working in the detectors. Repeating the call finishes a merge that stopped half way.
+ */
+export async function mergeCauses(
+  qb: Quickben,
+  fromId: string,
+  intoId: string,
+  actor: StaffActor,
+): Promise<{ moved: number }> {
+  if (fromId === intoId) throw invalid("into", "Choose another cause");
+  await qb.transaction(async (tx) => {
+    // Writing first takes the lock of both rows, so a merge the other way round waits here and
+    // then reads this one.
+    for (const id of [fromId, intoId].sort((a, b) => a.localeCompare(b))) {
+      await tx.update(CAUSES, id, {}, system);
+    }
+    const from = await findCause(tx, fromId);
+    const into = await findCause(tx, intoId);
+    if (from.mergedInto === into.id) return;
+    if (from.process !== into.process) {
+      throw new SupportError("other_process", "Merge causes of the same process only");
+    }
+    if (from.mergedInto || into.mergedInto) {
+      throw new SupportError("merged", "One of the causes was already merged");
+    }
+    if (from.unclassified || into.unclassified) {
+      throw new SupportError("unclassified", "The unclassified cause cannot be merged");
+    }
+    await tx.update(CAUSES, from.id, { mergedInto: into.id }, system);
+  });
+  const incidents = await all<IncidentRecord>(qb, INCIDENTS, {
+    where: { cause: { eq: fromId } },
+    select: ["id"],
+  });
+  for (const { id } of incidents) await follow(qb, id, actor);
+  return { moved: incidents.length };
+}
+
+export interface CauseCounts {
+  readonly open: number;
+  /** Opened in the last 30 days, and in the 30 before. */
+  readonly recent: number;
+  readonly previous: number;
+  /** Median from opening to closing, in minutes, of the ones closed in the last 90 days. */
+  readonly medianMinutes: number | null;
+  /** Incidents with a detected cause that support confirmed or changed, and how many matched. */
+  readonly reviewed: number;
+  readonly matched: number;
+}
+
+function median(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = values.toSorted((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  const upper = sorted[middle] ?? 0;
+  return sorted.length % 2 === 1 ? upper : ((sorted[middle - 1] ?? 0) + upper) / 2;
+}
+
+const minutesBetween = (from: string, to: string) =>
+  (new Date(to).getTime() - new Date(from).getTime()) / 60_000;
+
+function countsOf(incidents: readonly IncidentRecord[], now: Date): CauseCounts {
+  const month = iso(before(now, days(30)));
+  const twoMonths = iso(before(now, days(60)));
+  const reviewed = incidents.filter(
+    ({ detectedCause, confirmedCause }) => detectedCause !== null && confirmedCause !== null,
+  );
+  return {
+    open: incidents.filter(({ status }) => status !== "resolved").length,
+    recent: incidents.filter(({ createdAt }) => createdAt >= month).length,
+    previous: incidents.filter(({ createdAt }) => createdAt >= twoMonths && createdAt < month)
+      .length,
+    medianMinutes: median(
+      incidents.flatMap(({ openedAt, resolvedAt, resolution }) =>
+        resolvedAt && resolution?.type !== "erased" ? [minutesBetween(openedAt, resolvedAt)] : [],
+      ),
+    ),
+    reviewed: reviewed.length,
+    matched: reviewed.filter(
+      ({ detectedCause, confirmedCause }) => detectedCause === confirmedCause,
+    ).length,
+  };
+}
+
+/** The anonymous facts most recent incidents share, e.g. a platform and a version. */
+function mainFacts(state: SupportState, incidents: readonly IncidentRecord[], now: Date) {
+  const keys = Object.keys(state.facts).filter((key) => state.facts[key]?.anonymous);
+  const month = iso(before(now, days(30)));
+  const recent = incidents.filter(({ createdAt }) => createdAt >= month);
+  const groups = new Map<string, { facts: Facts; count: number }>();
+  for (const { facts } of recent) {
+    const shared = Object.fromEntries(
+      keys.flatMap((key) => (facts[key] ? [[key, facts[key]]] : [])),
+    );
+    if (Object.keys(shared).length === 0) continue;
+    const id = JSON.stringify(shared);
+    const group = groups.get(id) ?? { facts: shared, count: 0 };
+    group.count += 1;
+    groups.set(id, group);
+  }
+  const [main] = [...groups.values()].toSorted((a, b) => b.count - a.count);
+  return main ? { facts: main.facts, share: main.count / recent.length } : null;
+}
+
+/** The catalog, without merged causes, with the figures of each cause. */
+export async function listCauses(qb: Quickben, now = new Date()) {
+  const state = stateOf(qb);
+  await ensureCatalog(qb, state);
+  const causes = await all<CauseRecord>(qb, CAUSES, { sort: "createdAt" });
+  const byId = new Map(causes.map((cause) => [cause.id, cause]));
+  const incidents = await all<IncidentRecord>(qb, INCIDENTS, {
+    where: {
+      or: [{ status: { ne: "resolved" } }, { openedAt: { gte: iso(before(now, days(90))) } }],
+    },
+  });
+  const byCause = new Map<string, IncidentRecord[]>();
+  for (const incident of incidents) {
+    let id = incident.cause;
+    for (let hop = 0; hop < 50; hop += 1) id = byId.get(id)?.mergedInto ?? id;
+    byCause.set(id, [...(byCause.get(id) ?? []), incident]);
+  }
+  return causes
+    .filter(({ mergedInto, process }) => !mergedInto && state.processes.has(process))
+    .map((cause) => {
+      const own = byCause.get(cause.id) ?? [];
+      return { ...cause, counts: countsOf(own, now), main: mainFacts(state, own, now) };
+    });
+}

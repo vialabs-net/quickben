@@ -1,0 +1,214 @@
+/** A small shop: people place orders, pay them and get them. */
+import { createQuickben, defineConfig, memoryEmail } from "@quickben/core";
+import { memoryAdapter } from "@quickben/db-memory";
+
+import { days, defineChannel, defineProcess, emailChannel, minutes, support, watch } from "../src";
+
+import type { StaffActor, SubjectWithFacts, SupportOptions } from "../src";
+import type { DatabaseAdapter, EmailAdapter, QuickbenUser, StorageAdapter } from "@quickben/core";
+
+export interface Order {
+  readonly id: string;
+  readonly user: string;
+  status: "paying" | "rejected" | "paid" | "shipped";
+  readonly at: Date;
+}
+
+export interface Shopper {
+  readonly id: string;
+  readonly name: string | null;
+  readonly email: string | null;
+  readonly phone: string | null;
+  readonly platform?: string;
+  readonly city?: string;
+}
+
+/** The data of the app. Tests change it and run support again. */
+export class Shop {
+  readonly orders: Order[] = [];
+  readonly people = new Map<string, Shopper>();
+  readonly texts: { to: string; text: string }[] = [];
+
+  person(id: string, fields: Partial<Shopper> = {}): Shopper {
+    const person = {
+      id,
+      name: `Person ${id}`,
+      email: `${id}@example.com`,
+      phone: null,
+      platform: "ios",
+      city: "Springfield",
+      ...fields,
+    };
+    this.people.set(id, person);
+    return person;
+  }
+
+  order(user: string, status: Order["status"], at = new Date()): Order {
+    if (!this.people.has(user)) this.person(user);
+    const order = { id: `o${String(this.orders.length + 1)}`, user, status, at };
+    this.orders.push(order);
+    return order;
+  }
+
+  who(ids: readonly string[]): Map<string, SubjectWithFacts> {
+    return new Map(
+      ids.flatMap((id) => {
+        const person = this.people.get(id);
+        if (!person) return [];
+        const { name, email, phone, platform, city } = person;
+        const subject = { key: `user:${id}`, person: id, origin: "app", name, email, phone };
+        return [[id, { subject, facts: { platform, city } }] as const];
+      }),
+    );
+  }
+}
+
+export const ana: QuickbenUser = { id: "ana", email: "ana@shop.example", roles: ["support"] };
+export const outsider: QuickbenUser = { id: "bob", email: "bob@shop.example" };
+export const actor: StaffActor = { kind: "staff", id: "ana", name: "Ana" };
+export const second: StaffActor = { kind: "staff", id: "leo", name: "Leo" };
+
+export function options(shop: Shop, overrides: Partial<SupportOptions> = {}): SupportOptions {
+  const orders = defineProcess({
+    id: "orders",
+    label: { en: "Orders", es: "Pedidos" },
+    board: "steps",
+    prefix: "ORD",
+    steps: [
+      { id: "payment", label: { en: "Payment", es: "Pago" } },
+      { id: "shipping", label: { en: "Shipping", es: "Envío" } },
+    ],
+    causes: [
+      {
+        code: "ORD-REJECTED",
+        step: "payment",
+        title: "The payment was rejected",
+        severity: "high",
+        firstResponseMinutes: 60,
+        solutionMinutes: 24 * 60,
+        requiredData: ["phone"],
+        replySubject: "Your order {{order}}",
+        reply: "Hi {{name}},\n\nYour payment was rejected.",
+      },
+      {
+        code: "ORD-UNFINISHED",
+        step: "payment",
+        title: "The payment did not finish",
+        firstResponseMinutes: 120,
+        solutionMinutes: 48 * 60,
+        resolver: "provider",
+        resolverName: "The bank",
+      },
+    ],
+    detect: watch<Order>({
+      key: "order",
+      load: ({ since, open }) =>
+        Promise.resolve(shop.orders.filter(({ at, user }) => at >= since || open.includes(user))),
+      owner: ({ user }) => user,
+      at: ({ at }) => at,
+      who: (ids) => shop.who(ids),
+      signal: ({ id, status, at }, { before }) => {
+        const common = { kind: "problem", evidence: id, related: { type: "order", id } } as const;
+        const history = [{ at, text: "placed an order" }];
+        if (status === "rejected") {
+          return {
+            ...common,
+            cause: "ORD-REJECTED",
+            summary: "Rejected by the bank",
+            history,
+            data: { phone: { value: "555-0100", note: "from the order" } },
+          };
+        }
+        if (status === "paying") {
+          return at < before(minutes(30))
+            ? { ...common, cause: "ORD-UNFINISHED", summary: "Still open", history }
+            : { kind: "progress", step: "payment" };
+        }
+        if (status === "paid") return { kind: "progress", step: "shipping" };
+        return { kind: "done", summary: "The order was shipped" };
+      },
+    }),
+    progress: () => Promise.resolve({ payment: new Date("2026-01-01T00:00:00Z") }),
+  });
+  const returns = defineProcess({
+    id: "returns",
+    label: { en: "Returns", es: "Devoluciones" },
+    steps: [{ id: "pickup", label: "Pickup" }],
+  });
+  return {
+    brand: { name: "Acme", color: "#0f766e", footer: "The Acme support team" },
+    processes: [orders, returns],
+    staff: () =>
+      Promise.resolve([
+        { id: "ana", name: "Ana" },
+        { id: "leo", name: "Leo" },
+      ]),
+    people: {
+      search: (term) =>
+        Promise.resolve(
+          [...shop.people.values()]
+            .filter(({ name }) => name?.toLowerCase().includes(term.toLowerCase()))
+            .map(({ id, name, email }) => ({ id, name, detail: email })),
+        ),
+      load: (id) => Promise.resolve(shop.who([id]).get(id) ?? null),
+      describe: ({ person }) =>
+        Promise.resolve(
+          person ? { href: `/people/${person}`, lines: [{ label: "Orders", value: "2" }] } : null,
+        ),
+    },
+    data: { phone: { en: "Phone", es: "Teléfono" }, receipt: { en: "Receipt", es: "Boleta" } },
+    facts: {
+      platform: { label: "Platform", values: { ios: "iPhone" }, filter: true, anonymous: true },
+      city: { label: "City", card: true },
+    },
+    origins: { app: "App" },
+    channels: [
+      emailChannel(),
+      defineChannel({
+        id: "sms",
+        label: "SMS",
+        format: "text",
+        availability: ({ phone }) =>
+          phone ? { available: true, address: phone } : { available: false, reason: "No phone" },
+        send: ({ to, text }) => {
+          shop.texts.push({ to, text });
+          return Promise.resolve({ status: "sent", id: "sms-1" });
+        },
+      }),
+    ],
+    actions: {
+      refund: { label: "Refund an order", personOnly: true },
+      resend: { label: "Send the order again" },
+    },
+    relatedLink: ({ id }) => ({ href: `/orders/${id}`, label: `Order ${id}` }),
+    canUse: ({ roles }) => roles?.includes("support") === true,
+    ...overrides,
+  };
+}
+
+export interface SetupOptions {
+  readonly db?: DatabaseAdapter;
+  readonly email?: EmailAdapter;
+  readonly storage?: StorageAdapter;
+  readonly support?: Partial<SupportOptions>;
+  readonly shop?: Shop;
+}
+
+export async function setup(input: SetupOptions = {}) {
+  const shop = input.shop ?? new Shop();
+  const outbox = memoryEmail({ from: "Acme <support@example.com>" });
+  const config = defineConfig({
+    db: input.db ?? memoryAdapter(),
+    collections: [],
+    email: input.email ?? outbox,
+    ...(input.storage ? { storage: input.storage } : {}),
+    admin: { timeZone: "America/New_York" },
+    plugins: [support(options(shop, input.support))],
+  });
+  const qb = await createQuickben(config);
+  return { qb, config, shop, outbox };
+}
+
+export const ago = (ms: number): Date => new Date(Date.now() - ms);
+export const hour = minutes(60);
+export const month = days(31);
