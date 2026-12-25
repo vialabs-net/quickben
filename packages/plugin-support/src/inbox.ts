@@ -64,9 +64,16 @@ async function incidentOf(qb: Quickben, code: string): Promise<IncidentRecord | 
   return (await first<IncidentRecord>(qb, INCIDENTS, { openKey: { eq: openKey } })) ?? incident;
 }
 
-const canKeep = (bytes: Uint8Array): boolean => {
+/**
+ * The type of a file to keep. HEIC, the photos of an iPhone, is only for these downloads:
+ * `sniffMime` leaves it out because most browsers do not show it.
+ */
+const typeOf = (bytes: Uint8Array): string | null => {
+  const start = new TextDecoder("latin1").decode(bytes.subarray(4, 12));
+  if (/^ftyp(hei[cx]|hevc)$/.test(start)) return "image/heic";
+  if (/^ftypm[is]f1$/.test(start)) return "image/heif";
   const mime = sniffMime(bytes) ?? "";
-  return mime.startsWith("image/") || mime === "application/pdf";
+  return mime.startsWith("image/") || mime === "application/pdf" ? mime : null;
 };
 
 async function keepFiles(qb: Quickben, files: Mail["files"]): Promise<ReceivedFile[]> {
@@ -75,7 +82,8 @@ async function keepFiles(qb: Quickben, files: Mail["files"]): Promise<ReceivedFi
   try {
     for (const { name, bytes } of files.slice(0, MAX_FILES)) {
       const file = { name, size: bytes.byteLength };
-      const saved = canKeep(bytes) && (await library?.put({ kind: KIND, name, bytes }));
+      const mime = typeOf(bytes);
+      const saved = mime && (await library?.put({ kind: KIND, name, bytes, mime }));
       kept.push(saved ? { ...file, file: saved.id } : file);
     }
   } catch (error) {

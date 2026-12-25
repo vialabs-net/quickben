@@ -26,7 +26,7 @@ import {
 import { databases } from "./databases";
 import { mailTo } from "./mail";
 import { causeByCode, eventsIn, incidentsIn, onlyIncident, typesIn } from "./read";
-import { actor, breakable, inbox, PNG, second, setup, TEAM, withIncident } from "./setup";
+import { actor, breakable, heif, inbox, PNG, second, setup, TEAM, withIncident } from "./setup";
 
 import type { SupportOptions } from "../src";
 import type { MailInput } from "./mail";
@@ -350,6 +350,30 @@ describe.each(databases("support_inbox_test"))("an email from a person on %s", (
     expect(await eraseSubject(qb, "u1")).toBe(1);
     expect(stored.objects.size).toBe(0);
     expect(await typesIn(qb, id)).toEqual(["erased"]);
+  });
+
+  it("keeps the photos of an iPhone by their brand, and no video", async () => {
+    const { write, received, stored } = await start();
+    const photos = ["heic", "heix", "hevc", "mif1", "msf1"];
+    const sent = [...photos, "qt  ", "isom"].map((brand) => ({
+      name: `${brand}.HEIC`,
+      bytes: heif(brand),
+    }));
+    await write({ files: sent });
+    expect((await received())[0]?.data.files).toEqual(
+      sent.map(({ name, bytes }, index) => ({
+        name,
+        size: bytes.byteLength,
+        ...(index < photos.length ? { file: expect.any(String) as string } : {}),
+      })),
+    );
+    expect([...stored.objects.values()].map(({ contentType }) => contentType)).toEqual([
+      "image/heic",
+      "image/heic",
+      "image/heic",
+      "image/heif",
+      "image/heif",
+    ]);
   });
 
   it("keeps the names only when nothing can keep the files", async () => {

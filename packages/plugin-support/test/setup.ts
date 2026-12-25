@@ -218,6 +218,10 @@ export const PNG = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52,
 ]);
 
+/** The start of an iPhone photo, or of another file of the same family. */
+export const heif = (brand = "heic") =>
+  Uint8Array.from([0, 0, 0, 0x18, ...new TextEncoder().encode(`ftyp${brand}`), 0, 0, 0, 0]);
+
 export const images = { publicUrl: "https://shop.example/api/", files: getFiles };
 
 export const TEAM = "team@shop.example";

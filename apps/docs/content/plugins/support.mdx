@@ -272,17 +272,17 @@ export const inbox = {
 | `email`     | the config `email` | Sends the emails without a case to `forwardTo`.                                                   |
 | `files`     | keeps no files     | `getFiles` of `@quickben/plugin-files`. Add a rule named `support-attachment` to a private store. |
 
-| An email                                   | What happens                                                                         |
-| ------------------------------------------ | ------------------------------------------------------------------------------------ |
-| From a person                              | Added to the history. The case is in progress, and an answer is due from then.       |
-| To a resolved case                         | The case opens again.                                                                |
-| To a case joined with another              | It goes to the one that stayed.                                                      |
-| From another address, or not confirmed     | Added, with a notice. The data of the person does not change.                        |
-| An automatic reply or a bounce             | Added. The case does not change.                                                     |
-| With files                                 | Images and PDF files are kept, by their first bytes. The history names the others.   |
-| Delivered twice                            | Added once.                                                                          |
-| Without a case, or its person was erased   | Sent to `forwardTo`, with the person in `Reply-To`. Automatic replies are discarded. |
-| Not saved, because the server had an error | The endpoint answers with an error, so the provider delivers it again.               |
+| An email                                   | What happens                                                                          |
+| ------------------------------------------ | ------------------------------------------------------------------------------------- |
+| From a person                              | Added to the history. The case is in progress, and an answer is due from then.        |
+| To a resolved case                         | The case opens again.                                                                 |
+| To a case joined with another              | It goes to the one that stayed.                                                       |
+| From another address, or not confirmed     | Added, with a notice. The data of the person does not change.                         |
+| An automatic reply or a bounce             | Added. The case does not change.                                                      |
+| With files                                 | Images, HEIC too, and PDF files are kept, by their first bytes. The others are named. |
+| Delivered twice                            | Added once.                                                                           |
+| Without a case, or its person was erased   | Sent to `forwardTo`, with the person in `Reply-To`. Automatic replies are discarded.  |
+| Not saved, because the server had an error | The endpoint answers with an error, so the provider delivers it again.                |
 
 The screens show the text of an email, never its HTML. The earlier messages are folded.
 

@@ -8,7 +8,7 @@ import { runSupport, textToDocument, updateCause } from "../src";
 
 import { mailTo } from "./mail";
 import { causeByCode, eventsIn, onlyIncident, typesIn } from "./read";
-import { ana, images, inbox, outsider, PNG, setup } from "./setup";
+import { ana, heif, images, inbox, outsider, PNG, setup } from "./setup";
 
 import type { SupportChange, SupportOptions } from "../src";
 import type { ReceivedData } from "../src/records";
@@ -90,7 +90,9 @@ describe("the API", () => {
 
     const name = 'a "photo" ñ.png';
     const address = outbox.messages[0]?.replyTo[0]?.address ?? "";
-    read.mockResolvedValue(mailTo(address, { files: [{ name, bytes: PNG, type: "text/html" }] }));
+    const photo = { name: "IMG_0001.HEIC", bytes: heif() };
+    const sent = [{ name, bytes: PNG, type: "text/html" }, photo];
+    read.mockResolvedValue(mailTo(address, { files: sent }));
     expect(await receive()).toMatchObject({ status: 200, data: { result: "saved" } });
     expect(await receive()).toMatchObject({ status: 200, data: { result: "repeated" } });
 
@@ -105,6 +107,13 @@ describe("the API", () => {
       "content-disposition": "attachment; filename*=UTF-8''a%20%22photo%22%20%C3%B1.png",
       "x-content-type-options": "nosniff",
       "cache-control": "private, no-store",
+    });
+    const heic = await call("GET", path.replace(files[0]?.file ?? "", files[1]?.file ?? ""));
+    expect(new Uint8Array(await heic.response.arrayBuffer())).toEqual(photo.bytes);
+    expect(Object.fromEntries(heic.response.headers)).toMatchObject({
+      "content-type": "image/heic",
+      "content-disposition": "attachment; filename*=UTF-8''IMG_0001.HEIC",
+      "x-content-type-options": "nosniff",
     });
     expect((await call("GET", path, undefined, null)).status).toBe(401);
     expect((await call("GET", path, undefined, outsider)).status).toBe(403);
@@ -304,6 +313,7 @@ describe("the API", () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(PNG);
     const page = new TextEncoder().encode("<svg onload=alert(1)>");
     expect((await call("POST", "/support/images", page)).status).toBe(400);
+    expect((await call("POST", "/support/images", heif())).status).toBe(400);
     expect((await call("GET", "/support/images/nothing", undefined, null)).status).toBe(404);
   });
 
