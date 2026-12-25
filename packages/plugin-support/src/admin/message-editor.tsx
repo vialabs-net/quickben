@@ -24,7 +24,7 @@ import {
   Underline,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { linkPattern } from "../message";
 
@@ -487,7 +487,7 @@ export function MessageEditor({
   );
   // The editor keeps its first options, so what changes is read from here.
   const latest = useRef({ insertions, slash, onChange, onSend, onReply });
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = { insertions, slash, onChange, onSend, onReply };
   });
 
