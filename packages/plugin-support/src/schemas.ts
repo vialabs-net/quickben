@@ -285,7 +285,7 @@ const reply = {
   reply: id.nullish(),
 };
 const incidentIds = z.array(id).min(1).max(1000);
-export const replyInput = z.object({ ...reply, requestKey });
+export const replyInput = z.object({ ...reply, requestKey, wroteAt });
 export const previewInput = z.object({
   ...reply,
   incidents: incidentIds,

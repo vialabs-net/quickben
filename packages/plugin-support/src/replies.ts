@@ -56,6 +56,8 @@ export interface Reply {
   readonly requests?: readonly string[];
   /** Id of the saved reply it started from, to count its uses. */
   readonly reply?: string | null;
+  /** The last message of the person that the screen showed. With a newer one it is not sent. */
+  readonly wroteAt?: string | null;
 }
 
 function channelOf(qb: Quickben, id: string): Channel {
@@ -177,7 +179,7 @@ async function record(
       if (batch) throw new SupportError("resolved", "The incident is closed");
       await assertReopens(change);
     }
-    if (batch) assertRead(change);
+    if (batch || reply.wroteAt !== undefined) assertRead(change, reply.wroteAt);
     const missing = missingIn(qb, change.incident, reply);
     if (missing.length > 0) {
       throw new SupportError("incomplete", `No value for ${missing.join(", ")}`, { missing });

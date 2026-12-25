@@ -366,7 +366,7 @@ function MessageBox({
     if (problem !== null) return;
     message.flush();
     message.setRewriting(false);
-    deliver(incident.id, outgoing);
+    deliver(incident.id, { ...outgoing, wroteAt: incident.wroteAt });
   };
   const progress = (): { icon: LucideIcon; text: string; tone?: "bad" } => {
     if (problem !== null && !isBlankBody) {
