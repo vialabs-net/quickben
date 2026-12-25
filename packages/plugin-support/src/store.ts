@@ -58,6 +58,11 @@ export async function atomic<T>(qb: Quickben, work: (tx: Quickben) => Promise<T>
   }
 }
 
+const ERASED = "erased:";
+export const erasedSubject = () => `${ERASED}${crypto.randomUUID()}`;
+export const isErased = ({ subject }: Pick<IncidentRecord, "subject">): boolean =>
+  subject.startsWith(ERASED);
+
 export const openKeyOf = (process: string, cause: string, subject: string): string =>
   [process, cause, subject].join("|");
 export const detectionKeyOf = (process: string, track: string): string => `${process}|${track}`;

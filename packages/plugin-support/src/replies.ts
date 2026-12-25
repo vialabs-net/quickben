@@ -5,7 +5,6 @@
  */
 import { localize, NotFoundError } from "@quickben/core";
 
-import { cleanEmail } from "./channel";
 import { ACTIONS, INCIDENTS } from "./collections";
 import { meetDeadlines, startReview } from "./deadlines";
 import { documentToText, isEmptyDocument } from "./document";
@@ -13,7 +12,7 @@ import { renderEmail } from "./email";
 import { SupportError } from "./errors";
 import { assertOpen, invalid, takeIfFree } from "./incidents";
 import { stateOf } from "./options";
-import { all, atomic, changeIncident, first, loadChange, system } from "./store";
+import { all, atomic, changeIncident, first, isErased, loadChange, system } from "./store";
 import { after, before, iso, minutes } from "./time";
 
 import type { Channel, SendResult } from "./channel";
@@ -128,6 +127,10 @@ async function claim(qb: Quickben, action: ActionRecord, actor: StaffActor): Pro
     const now = new Date();
     const current = await first<ActionRecord>(change.qb, ACTIONS, { id: { eq: action.id } });
     if (current?.state !== "approved" || (current.expiresAt ?? "") <= iso(now)) return false;
+    if (isErased(change.incident)) {
+      await change.qb.delete(ACTIONS, action.id, system);
+      return false;
+    }
     await change.qb.update(ACTIONS, action.id, { state: "sending", startedAt: iso(now) }, system);
     // Its key is what makes the claim unique. The history does not show it.
     change.log(actor, "sending", { data: { action: action.id } });
@@ -176,7 +179,10 @@ async function finish(
     });
     const { incident } = change;
     if (isSent && incident.status !== "resolved") {
-      const asked = requests.map((key): [string, Datum] => [key, { ...incident.data[key], requestedAt: iso(now) }]);
+      const asked = requests.map((key): [string, Datum] => [
+        key,
+        { ...incident.data[key], requestedAt: iso(now) },
+      ]);
       change.set({
         status: "waiting",
         deadlines: startReview(
@@ -223,10 +229,11 @@ export async function sendReply(
   return run(qb, await record(qb, id, reply, actor, { key: `${id}:${requestKey}` }), actor);
 }
 
-export type Exclusion = "resolved" | "no_email" | "repeated";
+export type Exclusion = "resolved" | "unreachable" | "repeated";
 
 /** Who gets a message to these incidents: each address once. */
-export async function groupRecipients(qb: Quickben, ids: readonly string[]) {
+export async function groupRecipients(qb: Quickben, ids: readonly string[], channelId: string) {
+  const channel = channelOf(qb, channelId);
   const rows = await all<IncidentRecord>(qb, INCIDENTS, {
     where: { id: { in: [...new Set(ids)] } },
     sort: "number",
@@ -235,24 +242,26 @@ export async function groupRecipients(qb: Quickben, ids: readonly string[]) {
   const recipients: IncidentRecord[] = [];
   const excluded: (Pick<IncidentRecord, "id" | "number" | "name"> & { reason: Exclusion })[] = [];
   for (const row of rows) {
-    const email = cleanEmail(row.email);
-    let reason: Exclusion | null = null;
-    if (row.status === "resolved") reason = "resolved";
-    else if (!email) reason = "no_email";
-    else if (seen.has(email)) reason = "repeated";
-    if (reason) {
+    const exclude = (reason: Exclusion) =>
       excluded.push({ id: row.id, number: row.number, name: row.name, reason });
+    if (row.status === "resolved") {
+      exclude("resolved");
       continue;
     }
-    if (email) seen.add(email);
-    recipients.push(row);
+    const reachable = await channel.availability(row, qb);
+    if (!reachable.available) exclude("unreachable");
+    else if (seen.has(reachable.address)) exclude("repeated");
+    else {
+      seen.add(reachable.address);
+      recipients.push(row);
+    }
   }
   return { recipients, excluded };
 }
 
 /** The message as the first person gets it, and who else does. */
 export async function previewReply(qb: Quickben, ids: readonly string[], reply: Reply) {
-  const { recipients, excluded } = await groupRecipients(qb, ids);
+  const { recipients, excluded } = await groupRecipients(qb, ids, reply.channel);
   const [sample] =
     recipients.length > 0
       ? recipients
@@ -298,7 +307,7 @@ export async function sendGroupReply(
   }
   let actions = await all<ActionRecord>(qb, ACTIONS, { where: { batch: { eq: batch } } });
   if (actions.length === 0) {
-    const { recipients } = await groupRecipients(qb, ids);
+    const { recipients } = await groupRecipients(qb, ids, channel.id);
     if (recipients.length !== confirmedRecipients) {
       throw new SupportError("recipients_changed", "The people who get it changed", {
         recipients: recipients.length,

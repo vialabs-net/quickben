@@ -1,0 +1,264 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  closeIncident,
+  confirmCause,
+  createCause,
+  createIncident,
+  eraseSubject,
+  listCauses,
+  listPermissions,
+  mergeCauses,
+  moveSubject,
+  openAgain,
+  permissionMode,
+  readIncident,
+  runSupport,
+  saveDatum,
+  sendReply,
+  setPermission,
+  textToDocument,
+  updateCause,
+  addNote,
+} from "../src";
+import { saveDraft } from "../src/replies";
+
+import { actionsIn, causeByCode, eventsIn, incidentsIn, onlyIncident } from "./read";
+import { actor, ana, setup } from "./setup";
+
+import type { Quickben } from "@quickben/core";
+
+const cause = {
+  process: "orders",
+  title: "Wrong address é",
+  firstResponseMinutes: 60,
+  solutionMinutes: 600,
+};
+const message = { channel: "email", subject: "Hi", body: textToDocument("Hi {{name}}") };
+const listed = async (qb: Quickben, code: string) => {
+  const found = (await listCauses(qb)).find((entry) => entry.code === code);
+  if (!found) throw new Error(`${code} is not in the catalog`);
+  return found;
+};
+
+describe("the catalog", () => {
+  it("starts with the causes of the app and one unclassified for each process", async () => {
+    const { qb } = await setup();
+    await Promise.all([listCauses(qb), listCauses(qb)]);
+    const codes = (await listCauses(qb)).map(({ code }) => code);
+    expect(codes).toHaveLength(4);
+    expect(new Set(codes)).toEqual(
+      new Set(["ORD-REJECTED", "ORD-UNCLASSIFIED", "ORD-UNFINISHED", "RET-UNCLASSIFIED"]),
+    );
+  });
+
+  it("keeps what support edits and gives new causes a code", async () => {
+    const { qb } = await setup();
+    await listCauses(qb);
+    const rejected = await causeByCode(qb, "ORD-REJECTED");
+    await updateCause(qb, rejected.id, { title: "Rejected", solutionMinutes: 30 });
+    const codes = [await createCause(qb, cause), await createCause(qb, cause)].map(
+      ({ code }) => code,
+    );
+    expect(codes).toEqual(["ORD-WRONG-ADDRESS", "ORD-WRONG-ADDRESS-2"]);
+    await runSupport(qb);
+    expect(await causeByCode(qb, "ORD-REJECTED")).toMatchObject({ title: "Rejected" });
+    await expect(createCause(qb, { ...cause, step: "nope" })).rejects.toThrow();
+    await expect(createCause(qb, { ...cause, requiredData: ["nope"] })).rejects.toThrow();
+    await expect(updateCause(qb, "missing", {})).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("counts what happens with each cause", async () => {
+    const { qb, shop } = await setup();
+    shop.person("u2", { platform: "android" });
+    for (const user of ["u1", "u2", "u3"]) shop.order(user, "rejected");
+    await runSupport(qb);
+    const [first, second] = await incidentsIn(qb);
+    const rejected = await causeByCode(qb, "ORD-REJECTED");
+    const unfinished = await causeByCode(qb, "ORD-UNFINISHED");
+    await confirmCause(qb, first!.id, rejected.id, actor);
+    await confirmCause(qb, second!.id, unfinished.id, actor);
+    await closeIncident(qb, first!.id, "Done", actor);
+    expect(await listed(qb, "ORD-REJECTED")).toMatchObject({
+      counts: { open: 1, recent: 2, previous: 0, medianMinutes: expect.any(Number) as number },
+      main: { facts: { platform: "ios" }, share: 1 },
+    });
+    expect((await listed(qb, "ORD-UNFINISHED")).counts).toMatchObject({ reviewed: 1, matched: 0 });
+  });
+});
+
+describe("a merge", () => {
+  it("moves the incidents, and the old code keeps working in the detectors", async () => {
+    const { qb, shop } = await setup();
+    shop.order("u1", "rejected");
+    await runSupport(qb);
+    const from = await causeByCode(qb, "ORD-REJECTED");
+    const into = await createCause(qb, cause);
+    const { id } = await onlyIncident(qb);
+    await confirmCause(qb, id, from.id, actor);
+    expect(await mergeCauses(qb, from.id, into.id, actor)).toEqual({ moved: 1 });
+    expect(await mergeCauses(qb, from.id, into.id, actor)).toEqual({ moved: 0 });
+    expect(await onlyIncident(qb)).toMatchObject({
+      cause: into.id,
+      confirmedCause: into.id,
+      detectedCause: into.id,
+    });
+    shop.order("u2", "rejected");
+    await runSupport(qb);
+    expect((await incidentsIn(qb)).map((row) => row.cause)).toEqual([into.id, into.id]);
+    expect((await listCauses(qb)).map(({ code }) => code)).not.toContain("ORD-REJECTED");
+    expect((await listed(qb, into.code)).counts).toMatchObject({ open: 2, recent: 2 });
+    await expect(updateCause(qb, from.id, { title: "No" })).rejects.toMatchObject({
+      reason: "merged",
+    });
+  });
+
+  it("closes the second incident of the same person as a duplicate", async () => {
+    const { qb, shop } = await setup();
+    shop.order("u1", "rejected");
+    await runSupport(qb);
+    const from = await createCause(qb, cause);
+    const into = await causeByCode(qb, "ORD-REJECTED");
+    await createIncident(
+      qb,
+      { process: "orders", cause: from.id, person: "u1", summary: "Called us" },
+      actor,
+    );
+    await mergeCauses(qb, from.id, into.id, actor);
+    expect((await incidentsIn(qb)).map(({ status, resolution }) => [status, resolution])).toEqual([
+      ["new", null],
+      ["resolved", { type: "duplicate", number: 1 }],
+    ]);
+  });
+
+  it("is refused across processes, with the unclassified one, and both ways", async () => {
+    const { qb } = await setup();
+    await listCauses(qb);
+    const [rejected, unfinished, unclassified, returns] = await Promise.all(
+      ["ORD-REJECTED", "ORD-UNFINISHED", "ORD-UNCLASSIFIED", "RET-UNCLASSIFIED"].map((code) =>
+        causeByCode(qb, code),
+      ),
+    );
+    const merge = (from = rejected, into = unfinished) =>
+      mergeCauses(qb, from!.id, into!.id, actor);
+    await expect(merge(rejected, rejected)).rejects.toThrow();
+    await expect(merge(rejected, returns)).rejects.toMatchObject({ reason: "other_process" });
+    await expect(merge(rejected, unclassified)).rejects.toMatchObject({ reason: "unclassified" });
+    await merge();
+    await expect(merge(unfinished, rejected)).rejects.toMatchObject({ reason: "merged" });
+  });
+});
+
+describe("a person", () => {
+  it("that joins another one gives them the incidents", async () => {
+    const { qb, shop } = await setup();
+    const order = shop.order("u1", "rejected");
+    const second = shop.order("u2", "rejected");
+    shop.order("u10", "rejected");
+    await runSupport(qb);
+    expect(await moveSubject(qb, "u1", "u2")).toBe(1);
+    expect(await moveSubject(qb, "u1", "u2")).toBe(0);
+    const [moved, kept, other] = await incidentsIn(qb);
+    expect(moved).toMatchObject({
+      person: "u2",
+      subject: "user:u2",
+      status: "resolved",
+      resolution: { type: "duplicate", number: kept!.number },
+    });
+    expect(other).toMatchObject({ person: "u10", subject: "user:u10", status: "new" });
+
+    order.user = "u3";
+    second.user = "u3";
+    shop.person("u3");
+    await moveSubject(qb, "u2", "u3");
+    await runSupport(qb);
+    const open = (await incidentsIn(qb)).filter(({ status }) => status !== "resolved");
+    expect(open.map(({ subject }) => subject)).toEqual(["user:u3", "user:u10"]);
+  });
+
+  it("is erased from every field, and the figures of the cause stay", async () => {
+    const { qb, shop, outbox } = await setup();
+    const secret = "Zoe Secret";
+    const phone = "+15550199";
+    shop.person("u1", { name: secret, email: "zoe@secret.example", phone, city: "Lakeside" });
+    shop.order("u1", "rejected");
+    shop.order("u2", "rejected");
+    await runSupport(qb);
+    const [{ id } = { id: "" }] = await incidentsIn(qb);
+    const rejected = await causeByCode(qb, "ORD-REJECTED");
+    await confirmCause(qb, id, rejected.id, actor);
+    await addNote(qb, id, `${secret} called from ${phone}`, actor);
+    await saveDatum(qb, id, "receipt", `receipt of ${secret}`, actor);
+    await sendReply(qb, id, message, "request-1", actor);
+    await saveDraft(qb, id, message, actor);
+    await closeIncident(qb, id, `${secret} paid`, actor);
+    const before = await listed(qb, "ORD-REJECTED");
+    expect(outbox.messages).toHaveLength(1);
+
+    shop.people.delete("u1");
+    expect(await eraseSubject(qb, "u1")).toBe(1);
+    expect(await eraseSubject(qb, "u1")).toBe(0);
+    const left = JSON.stringify([await incidentsIn(qb), await eventsIn(qb), await actionsIn(qb)]);
+    for (const trace of ["Zoe", "Secret", "secret.example", phone, "Lakeside", "u1"]) {
+      expect(left).not.toContain(trace);
+    }
+    const [erased] = await incidentsIn(qb);
+    expect(erased).toMatchObject({
+      number: 1,
+      cause: rejected.id,
+      status: "resolved",
+      resolution: { type: "staff" },
+      facts: { platform: "ios" },
+    });
+    expect((await eventsIn(qb, id)).map(({ type }) => type)).toEqual(["erased"]);
+    const after = await listed(qb, "ORD-REJECTED");
+    expect({ counts: after.counts, main: after.main }).toEqual({
+      counts: before.counts,
+      main: before.main,
+    });
+    await expect(openAgain(qb, id, "Again", actor)).rejects.toMatchObject({ reason: "erased" });
+    expect(await readIncident(qb, id, "ana")).toMatchObject({ name: null, events: [{}] });
+    await runSupport(qb);
+    expect(await incidentsIn(qb)).toHaveLength(2);
+  });
+
+  it("closes their open incident without counting it as solved", async () => {
+    const { qb, shop } = await setup();
+    shop.order("u1", "rejected");
+    await runSupport(qb);
+    await eraseSubject(qb, "user:u1");
+    expect(await onlyIncident(qb)).toMatchObject({
+      status: "resolved",
+      resolution: { type: "erased" },
+    });
+    expect((await listed(qb, "ORD-REJECTED")).counts).toMatchObject({
+      open: 0,
+      recent: 1,
+      medianMinutes: null,
+    });
+  });
+});
+
+describe("what an agent may do", () => {
+  it("needs approval until someone changes it, and some things are for people", async () => {
+    const { qb } = await setup();
+    expect(await permissionMode(qb, "orders", "resend")).toBe("approval");
+    expect(await permissionMode(qb, "orders", "refund")).toBe("person");
+    expect(await permissionMode(qb, "orders", "unknown")).toBe("person");
+    await setPermission(qb, "orders", "resend", "automatic", ana);
+    await setPermission(qb, "orders", "resend", "automatic", ana);
+    expect(await permissionMode(qb, "orders", "resend")).toBe("automatic");
+    expect(await permissionMode(qb, "returns", "resend")).toBe("approval");
+    await expect(setPermission(qb, "orders", "refund", "automatic", ana)).rejects.toMatchObject({
+      reason: "person_only",
+    });
+    await expect(setPermission(qb, "orders", "nope", "automatic", ana)).rejects.toThrow();
+    const [orders] = await listPermissions(qb);
+    expect(orders?.actions).toContainEqual({
+      action: "resend",
+      label: "Send the order again",
+      personOnly: false,
+      mode: "automatic",
+    });
+  });
+});

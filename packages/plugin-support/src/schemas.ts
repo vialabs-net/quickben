@@ -279,7 +279,7 @@ export const previewOutput = z.object({
       id: z.string(),
       number: z.number(),
       name: z.string().nullable(),
-      reason: z.enum(["resolved", "no_email", "repeated"]),
+      reason: z.enum(["resolved", "unreachable", "repeated"]),
     }),
   ),
   /** The message as the first person gets it. */

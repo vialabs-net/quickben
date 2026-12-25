@@ -12,6 +12,7 @@ import {
   causeOf,
   changeIncident,
   first,
+  isErased,
   loadChange,
   openIncident,
   openKeyOf,
@@ -241,6 +242,9 @@ export async function openAgain(
   await changeIncident(qb, id, async (change) => {
     const { incident } = change;
     if (incident.status !== "resolved") return;
+    if (isErased(incident)) {
+      throw new SupportError("erased", "The person of this incident was erased");
+    }
     const cause = await causeOf(change.qb, incident.cause);
     if (!cause) throw new NotFoundError("The cause of the incident does not exist");
     await refuseSecond(change.qb, incident, cause.id);

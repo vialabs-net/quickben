@@ -9,7 +9,7 @@ import type { DatabaseAdapter, EmailAdapter, QuickbenUser, StorageAdapter } from
 
 export interface Order {
   readonly id: string;
-  readonly user: string;
+  user: string;
   status: "paying" | "rejected" | "paid" | "shipped";
   readonly at: Date;
 }

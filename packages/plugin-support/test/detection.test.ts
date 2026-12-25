@@ -37,7 +37,12 @@ describe("a run", () => {
     const { qb, shop } = await setup();
     const order = shop.order("u1", "rejected", ago(minutes(5)));
     const run = await runSupport(qb);
-    expect(run.detection[0]).toMatchObject({ process: "orders", observed: 1, opened: 1, failed: 0 });
+    expect(run.detection[0]).toMatchObject({
+      process: "orders",
+      observed: 1,
+      opened: 1,
+      failed: 0,
+    });
     const incident = await onlyIncident(qb);
     expect(incident).toMatchObject({
       number: 1,

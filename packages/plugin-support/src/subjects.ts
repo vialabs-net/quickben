@@ -4,6 +4,7 @@ import {
   all,
   atomic,
   changeIncident,
+  erasedSubject,
   first,
   loadChange,
   resolveIncident,
@@ -88,7 +89,7 @@ export async function eraseSubject(qb: Quickben, id: string): Promise<number> {
         Object.fromEntries(Object.entries(all).filter(([key]) => definitions[key]?.anonymous));
       if (!wasClosed) resolveIncident(change, SYSTEM, { type: "erased" }, new Date());
       change.set({
-        subject: `erased:${crypto.randomUUID()}`,
+        subject: erasedSubject(),
         person: null,
         name: null,
         email: null,

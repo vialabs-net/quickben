@@ -4,6 +4,7 @@ import { QuickbenError } from "@quickben/core";
 export type RefusalReason =
   | "already_open"
   | "resolved"
+  | "erased"
   | "merged"
   | "other_process"
   | "unclassified"
