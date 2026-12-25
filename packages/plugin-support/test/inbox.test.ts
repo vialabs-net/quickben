@@ -481,6 +481,23 @@ describe.each(databases("support_inbox_test"))("an email from a person on %s", (
     expect(stored.objects.size).toBe(20);
   });
 
+  it("names 50 files and counts the others, in the case and for the team", async () => {
+    const { qb, write, received, outbox } = await start();
+    const names = Array.from({ length: 53 }, (__, index) => `${String(index)}.txt`);
+    const many = names.map((name) => ({ name, bytes: HTML }));
+    await write({ files: many });
+    await write({ files: many.slice(0, 50) });
+    const [first, second] = (await received()).map(({ data }) => data);
+    expect((first?.files as { name: string }[]).map(({ name }) => name)).toEqual(
+      names.slice(0, 50),
+    );
+    expect(first).toMatchObject({ moreFiles: 3 });
+    expect(second).not.toHaveProperty("moreFiles");
+    outbox.messages.length = 0;
+    await receiveEmail(qb, mailTo(nowhere, { files: many }));
+    expect(outbox.messages[0]?.text).toContain(", 48.txt, 49.txt, +3\n");
+  });
+
   it("leaves no file when the database stops while the person is erased", async () => {
     const { qb, write, stored, limit } = await start();
     await write({ files });

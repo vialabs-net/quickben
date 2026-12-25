@@ -3,8 +3,6 @@ import { cleanFileName, parseEmailAddress, sha256Hex } from "@quickben/core";
 import EmailReplyParser from "email-reply-parser";
 import PostalMime from "postal-mime";
 
-import { report } from "./errors";
-
 import type { InboundEmail } from "@quickben/core";
 import type { Email } from "postal-mime";
 
@@ -14,8 +12,9 @@ const MAX_TEXT = 30_000;
 const MAX_SOURCE = 1_000_000;
 /** The parser takes time for each line. 30 MB of files have fewer than 500,000. */
 const MAX_LINES = 600_000;
-/** Bytes of an email that is not read whole. */
-const MAX_HEADERS = 65_536;
+const MAX_PARTS = 1000;
+/** Files that are named. The others are counted. */
+const MAX_NAMES = 50;
 /** An image written inside the HTML. */
 const EMBEDDED = /data:[^:,"'\s<>]{0,100};base64,[\w+/=%]*/gi;
 
@@ -35,6 +34,11 @@ export interface Mail {
   /** SPF or DKIM confirms the domain of the sender. */
   readonly isConfirmed: boolean;
   readonly files: readonly { readonly name: string; readonly bytes: Uint8Array }[];
+  /** How many files it had after those. */
+  readonly moreFiles: number;
+  /** The text in two: what the person wrote now, and the rest. */
+  readonly body: string;
+  readonly quoted: string;
 }
 
 /** Without the characters that PostgreSQL refuses, nobody sees or {@link splitReply} uses. */
@@ -57,7 +61,8 @@ interface Internals {
 /** Read an email with its HTML as text, and cut the huge parts before they are converted. */
 async function parse(raw: Uint8Array | string): Promise<{ email: Email; isCut: boolean }> {
   // Each level of emails inside emails is read again.
-  const parser = new PostalMime({ maxRfc822NestingDepth: 1 }) as PostalMime & Internals;
+  const limits = { maxRfc822NestingDepth: 1, maxPartCount: MAX_PARTS };
+  const parser = new PostalMime(limits) as PostalMime & Internals;
   const render = parser.renderTextContent.bind(parser);
   let left = MAX_SOURCE;
   let isCut = false;
@@ -104,18 +109,14 @@ function isAutomatic({ headers }: Email, returnPath: string, from: string | null
 const isSameDomain = (a: string, b: string) =>
   a === b || a.endsWith(`.${b}`) || b.endsWith(`.${a}`);
 
-/** Read an email. Of one that is too long or has errors, only the headers. */
-export async function readMail({ raw, from, confirmedDomains }: InboundEmail): Promise<Mail> {
-  let whole: Awaited<ReturnType<typeof parse>> | null = null;
-  try {
-    assertShort(raw);
-    whole = await parse(raw);
-  } catch (error) {
-    report("an email could not be read", error);
-  }
-  const start = whole ? "" : new TextDecoder().decode(raw.subarray(0, MAX_HEADERS));
-  const { email, isCut } = whole ?? (await parse(start.replace(/\n\r?\n[^]*/, "")));
-  const sender = parseEmailAddress(email.from?.address) ?? (whole ? null : parseEmailAddress(from));
+/** Read an email whole, or only its headers. `ours` is the domain of our own addresses. */
+export async function readMail(received: InboundEmail, ours: string, isWhole = true) {
+  const { raw, from, confirmedDomains } = received;
+  if (isWhole) assertShort(raw);
+  const start = isWhole ? "" : new TextDecoder().decode(raw).replace(/\n\r?\n[^]*/, "");
+  const { email, isCut } = await parse(isWhole ? raw : start);
+  const sender =
+    parseEmailAddress(email.from?.address) ?? (isWhole ? null : parseEmailAddress(from));
   const address = sender?.address.toLowerCase() ?? null;
   const domain = address?.split("@")[1] ?? "";
   const text = (email.text ?? "").replaceAll("\r\n", "\n");
@@ -123,19 +124,22 @@ export async function readMail({ raw, from, confirmedDomains }: InboundEmail): P
     name: cleanFileName(filename ?? ""),
     bytes: new Uint8Array(content as ArrayBuffer),
   }));
+  const clean = cleanText(cutMiddle(text));
   // Some programs repeat the Message-ID.
   const same = [email.messageId, email.date, text, files.map(({ bytes }) => bytes.length)];
   return {
     id: await sha256Hex(email.messageId ? new TextEncoder().encode(JSON.stringify(same)) : raw),
     from: address,
     subject: cleanText((email.subject ?? "").replaceAll(/\s+/g, " ").slice(0, 200)),
-    text: cleanText(cutMiddle(text)),
+    text: clean,
+    ...splitReply(clean, ours),
     isCut: isCut || text.length > MAX_TEXT,
-    isUnreadable: !whole,
+    isUnreadable: !isWhole,
     isAutomatic: isAutomatic(email, from, address),
     isConfirmed: confirmedDomains.some((confirmed) => isSameDomain(confirmed, domain)),
-    files,
-  };
+    files: files.slice(0, MAX_NAMES),
+    moreFiles: Math.max(0, files.length - MAX_NAMES),
+  } satisfies Mail;
 }
 
 /** Outlook adds this line on phones, and the parser takes it as written by the person. */

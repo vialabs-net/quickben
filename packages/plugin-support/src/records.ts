@@ -204,6 +204,8 @@ export interface ReceivedData {
   readonly unconfirmed?: boolean;
   readonly automatic?: boolean;
   readonly files: readonly ReceivedFile[];
+  /** How many files it had after those. */
+  readonly moreFiles?: number;
 }
 
 export const actionStates = [

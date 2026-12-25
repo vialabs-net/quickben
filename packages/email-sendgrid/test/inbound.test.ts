@@ -95,6 +95,34 @@ describe("sendgridInbound", () => {
     expect(performance.now() - start).toBeLessThan(4000);
   });
 
+  it.each([
+    ["a large file", "A".repeat(8_000_000)],
+    ["the mark of the form in each line", "--xYzZY\r\n".repeat(900_000)],
+    ["a field in each line", `--xYzZY\r\nname="dkim"; ${"a".repeat(20)}\r\n\r\n`.repeat(180_000)],
+    ["no end of a field", `--xYzZY\r\n${"\r".repeat(8_000_000)}`],
+  ])("lets the app answer others while it reads %s", async (_, text) => {
+    const request = post({ body: form({ email: Buffer.from(`Hi\r\n${text}`), envelope }) });
+    let turns = 0;
+    const count = () => {
+      turns += 1;
+      next = setImmediate(count);
+    };
+    let next = setImmediate(count);
+    await read(request);
+    clearImmediate(next);
+    // In more than 120 slices, for the signature and again for the form.
+    expect(turns).toBeGreaterThan(200);
+  });
+
+  it("finds each field wherever a slice ends", async () => {
+    for (let size = 65_536 - 200; size < 65_536; size += 1) {
+      const email = Buffer.alloc(size, "a");
+      const { raw, to } = await read(post({ body: form({ email, envelope, SPF: "pass" }) }));
+      expect(raw).toHaveLength(size);
+      expect(to).toEqual(["case-1@reply.example.com"]);
+    }
+  });
+
   it("reads the same message as JSON", async () => {
     const fields = { email: "Subject: Señal\r\n\r\nHi", envelope, dkim: "none", SPF: "none" };
     const body = Buffer.from(JSON.stringify(fields));

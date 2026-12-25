@@ -421,6 +421,7 @@ export const supportMessages = defineMessages("support", {
     "received.download": "Download {name}",
     "received.notKept":
       "{name} was not kept: only images and PDF files are, up to 20 for each email.",
+    "received.moreFiles": "More files that were not kept: {count}",
     "composer.channel": "Channel",
     "composer.note": "Internal note",
     "composer.noteHint": "Write a note for the team",
@@ -987,6 +988,7 @@ export const supportMessages = defineMessages("support", {
     "received.unconfirmed": "No se pudo comprobar quién lo envió.",
     "received.download": "Descargar {name}",
     "received.notKept": "{name} no se guardó: solo se guardan imágenes y PDF, hasta 20 por correo.",
+    "received.moreFiles": "Otros archivos que no se guardaron: {count}",
     "composer.channel": "Canal",
     "composer.note": "Nota interna",
     "composer.noteHint": "Escribe una nota para el equipo",

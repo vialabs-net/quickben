@@ -120,7 +120,7 @@ function ReceivedFiles({
 function Received({ event, incident }: Readonly<{ event: IncidentEvent; incident: string }>) {
   const { i18n, t } = useText();
   const { channels } = useOptions();
-  const { quoted, cut, from, unconfirmed, automatic, files, channel } =
+  const { quoted, cut, from, unconfirmed, automatic, files, moreFiles, channel } =
     event.data as unknown as ReceivedData;
   const label = channels.find(({ id }) => id === channel)?.label;
   return (
@@ -128,6 +128,7 @@ function Received({ event, incident }: Readonly<{ event: IncidentEvent; incident
       <div>
         {(event.body ?? !quoted) && <p>{event.body ?? <i>{t("received.empty")}</i>}</p>}
         <ReceivedFiles incident={incident} files={files} />
+        {moreFiles && <span>{t("received.moreFiles", { count: moreFiles })}</span>}
         {quoted && (
           <details open={event.body === null}>
             <summary>{t("received.rest")}</summary>

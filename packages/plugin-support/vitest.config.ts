@@ -7,6 +7,7 @@ export default defineConfig({
     include: ["test/**/*.test.{ts,tsx}"],
     setupFiles: ["test/setup-console.ts"],
     testTimeout: 30_000,
+    execArgv: ["--import", resolve(import.meta.dirname, "test/thread-typescript.mjs")],
     coverage: {
       provider: "v8",
       include: ["src/**/*.{ts,tsx}"],
