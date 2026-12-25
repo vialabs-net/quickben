@@ -14,7 +14,7 @@ const MAX_SOURCE = 1_000_000;
 const MAX_LINES = 600_000;
 const MAX_PARTS = 1000;
 /** Files that are named. The others are counted. */
-const MAX_NAMES = 50;
+const MAX_NAMES = 30;
 /** An image written inside the HTML. */
 const EMBEDDED = /data:[^:,"'\s<>]{0,100};base64,[\w+/=%]*/gi;
 

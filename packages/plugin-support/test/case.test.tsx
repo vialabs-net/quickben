@@ -104,9 +104,9 @@ describe("the page of a case", () => {
         { text: "I am on holiday", headers: ["Auto-Submitted: auto-replied"] },
         { text: `On Fri, Dec 25, 2026 Acme wrote:\n> Hi\n${"> an earlier line\n".repeat(5000)}` },
         {
-          files: Array.from({ length: 53 }, () => files)
+          files: Array.from({ length: 17 }, () => files)
             .flat()
-            .slice(0, 53),
+            .slice(0, 33),
         },
       ),
     });
