@@ -161,13 +161,15 @@ describe.each(databases("support_inbox_test"))("an email from a person on %s", (
     shop.order("u2", "rejected");
     await runSupport(qb);
     const ids = (await incidentsIn(qb)).map((incident) => incident.id);
-    const send = (batch: string, confirmedRecipients: number) =>
-      sendGroupReply(qb, ids, { ...message, batch, confirmedRecipients }, actor);
-    // It arrives after the count.
-    limit.beforeWrite = kind === "postgres" ? write : null;
-    if (kind !== "postgres") await write();
+    const send = (to: string[], batch: string) =>
+      sendGroupReply(qb, to, { ...message, batch, confirmedRecipients: 1 }, actor);
     outbox.messages.length = 0;
-    const { people } = await send("b1", kind === "postgres" ? 2 : 1);
+    if (kind === "postgres") {
+      // It arrives after the count.
+      limit.beforeWrite = write;
+      expect((await send([id], "b0")).people).toMatchObject([{ incident: id, state: "left_out" }]);
+    } else await write();
+    const { people } = await send(ids, "b1");
     expect(people.find(({ incident }) => incident === id)?.state).toBe("left_out");
     expect(outbox.messages.map(({ to }) => to[0]?.address)).toEqual(["u2@example.com"]);
     const { excluded } = await previewReply(qb, ids, message);

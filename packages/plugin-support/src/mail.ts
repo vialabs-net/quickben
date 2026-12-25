@@ -9,7 +9,7 @@ import type { InboundEmail } from "@quickben/core";
 import type { Email } from "postal-mime";
 
 /** Longer texts lose their middle. An answer with all its earlier messages is shorter. */
-const MAX_TEXT = 50_000;
+const MAX_TEXT = 30_000;
 /** Characters of the text parts, before they are turned into text. */
 const MAX_SOURCE = 1_000_000;
 /** The parser takes time for each line. 30 MB of files have fewer than 500,000. */
