@@ -273,7 +273,7 @@ function LastMessage({
     );
   }
   if (delivery) {
-    const review = incident.deadlines.find(({ kind }) => kind === "review")?.dueAt;
+    const review = incident.deadlines.find(({ kind, metAt }) => kind === "review" && !metAt)?.dueAt;
     const text = (() => {
       if (incident.wroteAt) return t("composer.wroteBack", { person });
       return review

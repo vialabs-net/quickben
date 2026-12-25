@@ -248,5 +248,5 @@ export const channelName = (
 /** The first sentence of a message, without the greeting. */
 export function excerptOf(body: string): string {
   const [first = "", second] = body.split(/\n+/).filter(Boolean);
-  return first.length < 30 && second !== undefined ? second : first;
+  return /^.{0,40}[,:]$/.test(first) && second !== undefined ? second : first;
 }

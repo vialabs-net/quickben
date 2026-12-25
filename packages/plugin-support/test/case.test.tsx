@@ -144,6 +144,22 @@ describe("the page of a case", () => {
     expect(await seen("There is no connection. Try again.")).toBeTruthy();
   });
 
+  it("says that the person wrote back while the sent email is on the screen", async () => {
+    const { qb, outbox } = await openCase({ support: { inbox } });
+    await editorOf();
+    await waitFor(() => {
+      expect(sendButton().title).toBe("");
+    });
+    click("button", "Send email");
+    await leave();
+    await seen(/^Without an answer, it is back on your list/);
+    const address = outbox.messages[0]?.replyTo[0]?.address ?? "";
+    await receiveEmail(qb, mailTo(address, { text: "It works now" }));
+    await press("button", "Confirm");
+    await seen("Ada wrote back.");
+    expect(screen.queryByRole("button", { name: /^Change when to look/ })).toBeNull();
+  });
+
   it("writes the suggested reply for this person, sends it once and offers the next case", async () => {
     const { outbox, read } = await openCase();
     await editorOf();
