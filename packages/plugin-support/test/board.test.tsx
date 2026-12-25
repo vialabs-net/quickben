@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { choose, click, gone, openConsole, press, seen, threePeople, type } from "./console";
 import { causeByCode, incidentsIn } from "./read";
@@ -183,5 +183,12 @@ describe("the board", () => {
     network.isDown = true;
     await choose("Options of the case of Ada Lovelace", "In progress", "menuitem");
     expect(await seen("There is no connection. Try again.")).toBeTruthy();
+  });
+
+  it("lets the app send the requests its own way", async () => {
+    const send = vi.fn((url: string, init: RequestInit) => fetch(url, init));
+    await openConsole({ send });
+    await seen("Ada Lovelace");
+    expect(send.mock.calls.map(([url]) => url)).toContain("/api/support/board");
   });
 });

@@ -24,7 +24,7 @@ const DELAY = 350;
 
 /** The message as the server will send it. The last answer stays while the next one comes. */
 export function usePreview(message: PreviewRequest | null) {
-  const { apiUrl } = useSupport();
+  const { api } = useSupport();
   const [preview, setPreview] = useState<ReplyPreview | null>(null);
   const [isBroken, setBroken] = useState(false);
   const body = message && JSON.stringify(message);
@@ -32,7 +32,7 @@ export function usePreview(message: PreviewRequest | null) {
     if (body === null) return;
     let isCurrent = true;
     const timer = setTimeout(() => {
-      request<ReplyPreview>(apiUrl, "POST", "/support/replies/preview", JSON.parse(body))
+      request<ReplyPreview>(api, "POST", "/support/replies/preview", JSON.parse(body))
         .then((next) => {
           if (!isCurrent) return;
           setPreview(next);
@@ -46,7 +46,7 @@ export function usePreview(message: PreviewRequest | null) {
       isCurrent = false;
       clearTimeout(timer);
     };
-  }, [apiUrl, body]);
+  }, [api, body]);
   return { preview, isBroken };
 }
 

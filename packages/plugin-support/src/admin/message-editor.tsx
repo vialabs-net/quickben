@@ -102,6 +102,7 @@ function SlashMenu({
       ref={panel}
       popover="manual"
       role="listbox"
+      tabIndex={-1}
       aria-label={t("editor.insert")}
       className="qbs-menu qbs-slash"
       onMouseDown={(event) => {
@@ -164,6 +165,10 @@ const linkOf = (value: string): string => {
   return /^[^\s@]+@[^\s@]+$/.test(href) ? `mailto:${href}` : `https://${href}`;
 };
 
+const focusOnMount = (element: HTMLElement | null) => {
+  element?.focus();
+};
+
 /** The address of a link, in the bar of the editor. */
 function AddressForm({
   value,
@@ -180,7 +185,7 @@ function AddressForm({
   return (
     <form className="qbs-address" onSubmit={submit}>
       <input
-        autoFocus
+        ref={focusOnMount}
         value={href}
         placeholder={t("editor.addressExample")}
         aria-label={t("editor.address")}
@@ -583,8 +588,8 @@ export function MessageEditor({
               latest.current.onSend?.();
               return true;
             },
-            "Alt-ArrowUp": () => moveBlock(this.editor, currentBlock(this.editor), -1),
-            "Alt-ArrowDown": () => moveBlock(this.editor, currentBlock(this.editor), 1),
+            "Alt-ArrowUp": ({ editor }) => moveBlock(editor, currentBlock(editor), -1),
+            "Alt-ArrowDown": ({ editor }) => moveBlock(editor, currentBlock(editor), 1),
           };
         },
       }),

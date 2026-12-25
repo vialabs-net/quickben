@@ -15,6 +15,7 @@ import { ActionButton, Empty } from "./parts";
 import { ReplyPage } from "./reply-page";
 import { UnclassifiedPage } from "./unclassified-page";
 
+import type { Send } from "./api";
 import type { Notice } from "./context";
 
 export interface SupportConsoleProps {
@@ -22,7 +23,15 @@ export interface SupportConsoleProps {
   readonly apiUrl: string;
   /** Path where the app shows the console, e.g. `/support`. */
   readonly basePath: string;
+  /**
+   * Sends the requests instead of `fetch`, e.g. to add `credentials: "include"` when the API is
+   * on another origin, or to renew the session and try again. Keep the same function between
+   * renders.
+   */
+  readonly send?: Send;
 }
+
+const sendWithFetch: Send = (url, init) => fetch(url, init);
 
 const SHOWN = 6000;
 
@@ -96,16 +105,16 @@ function Content() {
  * The screens of support, to put inside the page of another app. Serve it at `basePath` and
  * everything under it, inside `AdminI18nProvider` and an element with the `qb-root` class.
  */
-export function SupportConsole({ apiUrl, basePath }: SupportConsoleProps) {
+export function SupportConsole({ apiUrl, basePath, send = sendWithFetch }: SupportConsoleProps) {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [cache] = useState(() => new Map());
   const value = useMemo(
     () => ({
-      apiUrl: apiUrl.replace(/\/$/, ""),
+      api: { url: apiUrl.replace(/\/$/, ""), send },
       basePath: basePath.replace(/\/$/, ""),
       notify: setNotice,
     }),
-    [apiUrl, basePath],
+    [apiUrl, basePath, send],
   );
   const close = useMemo(
     () => () => {

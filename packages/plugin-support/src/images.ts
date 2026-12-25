@@ -48,6 +48,7 @@ export async function readImage(qb: Quickben, name: string): Promise<Response> {
       "content-type": mime ?? "application/octet-stream",
       "cache-control": "public, max-age=31536000, immutable",
       "x-content-type-options": "nosniff",
+      "cross-origin-resource-policy": "cross-origin",
     },
   });
 }

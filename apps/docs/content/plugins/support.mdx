@@ -241,6 +241,20 @@ export default function Page() {
 }
 ```
 
+When the API is on another origin, send the requests yourself from a client component:
+
+```tsx filename="app/support/console.tsx"
+"use client";
+
+import { SupportConsole } from "@quickben/plugin-support/admin";
+
+const send = (url: string, init: RequestInit) => fetch(url, { ...init, credentials: "include" });
+
+export const Console = () => (
+  <SupportConsole apiUrl="https://api.example.com/api" basePath="/support" send={send} />
+);
+```
+
 Import the styles in the layout, in this order:
 
 ```css

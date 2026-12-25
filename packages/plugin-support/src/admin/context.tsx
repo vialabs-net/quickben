@@ -7,6 +7,7 @@ import { createContext, use, useEffect, useState, useSyncExternalStore } from "r
 import { supportMessages } from "./messages";
 
 import type { SupportOptionsData } from "../schemas";
+import type { Api } from "./api";
 import type { SupportMessageKey } from "./messages";
 import type { AnchorHTMLAttributes, MouseEvent } from "react";
 
@@ -18,8 +19,7 @@ export interface Notice {
 }
 
 export interface SupportContextValue {
-  /** Address of the API, without a slash at the end. */
-  readonly apiUrl: string;
+  readonly api: Api;
   /** Path of the console in the app. */
   readonly basePath: string;
   readonly notify: (notice: Notice) => void;

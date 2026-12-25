@@ -14,7 +14,7 @@ export type CaseRef = Pick<Card, "id" | "name" | "status" | "assignee">;
 
 /** What support does with a case from the board and from its page. */
 export function useCaseOperations() {
-  const { notify, apiUrl } = useSupport();
+  const { notify, api } = useSupport();
   const { user, staff } = useOptions();
   const { t } = useText();
   const { mutate } = useSWRConfig();
@@ -80,6 +80,6 @@ export function useCaseOperations() {
     });
   };
 
-  const read = <T>(path: string) => request<T>(apiUrl, "GET", path);
+  const read = <T>(path: string) => request<T>(api, "GET", path);
   return { assign, move, run, send, isBusy, read };
 }

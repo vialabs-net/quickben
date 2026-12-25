@@ -66,7 +66,7 @@ export type Saved = "untouched" | "saving" | "failed" | Date;
 
 /** The message of a case, saved as a draft of the user while they write. */
 export function useMessage(incident: IncidentDetail) {
-  const { apiUrl } = useSupport();
+  const { api } = useSupport();
   const { channels } = useOptions();
   const path = `${paths.incident(incident.id)}/draft`;
   const [written, setWritten] = useState(() =>
@@ -94,8 +94,8 @@ export function useMessage(incident: IncidentDetail) {
     const send = () => {
       pending.current = null;
       const work = isBlank(message)
-        ? request(apiUrl, "DELETE", path)
-        : request(apiUrl, "PUT", path, message);
+        ? request(api, "DELETE", path)
+        : request(api, "PUT", path, message);
       work.then(
         () => {
           setSaved(isBlank(message) ? "untouched" : new Date());

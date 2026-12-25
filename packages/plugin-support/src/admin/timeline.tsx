@@ -159,7 +159,7 @@ export function Timeline({ incident, now }: Readonly<{ incident: IncidentDetail;
     <div
       ref={list}
       className="qbs-history"
-      tabIndex={0}
+      tabIndex={0} // NOSONAR: a scrolling area takes keyboard focus
       role="region"
       aria-label={t("case.history")}
     >

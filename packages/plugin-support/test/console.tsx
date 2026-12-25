@@ -11,6 +11,7 @@ import { SupportConsole } from "../src/admin/console";
 import { ago, ana, hour, setup } from "./setup";
 
 import type { IncidentRecord } from "../src";
+import type { Send } from "../src/admin/api";
 import type { SetupOptions, Shop } from "./setup";
 import type { EmailAdapter } from "@quickben/core";
 import type { Editor } from "@tiptap/core";
@@ -23,6 +24,7 @@ export interface OpenOptions extends SetupOptions {
   readonly fill?: (shop: Shop) => void;
   /** What happened before the page is open. */
   readonly before?: (app: App) => Promise<unknown>;
+  readonly send?: Send;
 }
 
 /** Ada and Grace could not pay, Linus did not finish. */
@@ -40,6 +42,7 @@ export async function openConsole({
   locale = "en",
   fill = threePeople,
   before,
+  send,
   support,
   ...options
 }: OpenOptions = {}) {
@@ -67,7 +70,7 @@ export async function openConsole({
   go(path);
   render(
     <AdminI18nProvider value={{ locale, timeZone: "America/New_York", overrides: {} }}>
-      <SupportConsole apiUrl="/api" basePath="/support" />
+      <SupportConsole apiUrl="/api" basePath="/support" {...(send ? { send } : {})} />
     </AdminI18nProvider>,
   );
   return { ...app, network, go };

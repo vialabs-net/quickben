@@ -99,7 +99,7 @@ const MAX_MB = 5;
 
 /** Ask for an image and upload it. Gives its address. */
 export function useImageUpload() {
-  const { apiUrl, notify } = useSupport();
+  const { api, notify } = useSupport();
   const { t } = useText();
   const { run, isBusy } = useAction();
   const upload = async (file: File): Promise<string | null> => {
@@ -107,9 +107,7 @@ export function useImageUpload() {
       notify({ text: t("editor.imageLimit", { size: MAX_MB }), tone: "bad" });
       return null;
     }
-    const saved = await run(() =>
-      request<{ url: string }>(apiUrl, "POST", "/support/images", file),
-    );
+    const saved = await run(() => request<{ url: string }>(api, "POST", "/support/images", file));
     return saved?.url ?? null;
   };
   return { upload, isBusy };
