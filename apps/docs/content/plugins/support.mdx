@@ -161,39 +161,61 @@ For anything else, `detect` takes a function that returns observations, or a lis
 
 ## Options
 
-| Option          | Default               | Purpose                                                                                     |
-| --------------- | --------------------- | ------------------------------------------------------------------------------------------- |
-| `processes`     | required              | What support watches. Each one has a board.                                                 |
-| `brand`         | required              | `{ name, logoUrl, color, footer }` of the emails.                                           |
-| `staff`         | required              | Who can take a case.                                                                        |
-| `people`        | none                  | `{ search, load, describe }`: find a person to open a case by hand, and data for the panel. |
-| `data`          | none                  | Data a case may need, by key. Causes list them in `requiredData`. See below.                |
-| `facts`         | none                  | Context of the cases, such as the app version. See below.                                   |
-| `origins`       | none                  | Names and icons of where cases come from.                                                   |
-| `channels`      | `[emailChannel()]`    | Ways to write to people.                                                                    |
-| `variables`     | `defaultVariables`    | `{{name}}`, `{{step}}`, `{{sender}}`, and yours.                                            |
-| `links`         | none                  | Addresses the editor offers for buttons.                                                    |
-| `workingHours`  | day and night         | `{ days, from, to, holidays }`. Deadlines count only these hours, in `admin.timeZone`.      |
-| `relatedLink`   | shows the id          | Link to the record of a case. `null` hides the record.                                      |
-| `canUse`        | role `platform-admin` | Who works in support.                                                                       |
-| `canManage`     | same as `canUse`      | Who changes the permissions of an automated agent.                                          |
-| `images`        | off                   | `{ publicUrl }`: upload images for the emails to the config `storage`.                      |
-| `groupLimit`    | 200                   | Most people one message can go to.                                                          |
-| `reviewMinutes` | 24 hours              | When a case comes back to the list after a reply without an answer.                         |
-| `onChange`      | none                  | Called after each change a person makes, for your audit log.                                |
+| Option         | Default                    | Purpose                                                                                                                         |
+| -------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `processes`    | required                   | What support watches. Each one has a board. `system: true` is for problems of the app itself: nobody to write to.               |
+| `brand`        | required                   | `{ name, logoUrl, color, footer }` of the emails.                                                                               |
+| `staff`        | required                   | Who can take a case.                                                                                                            |
+| `people`       | none                       | `{ search, load, describe }`: find a person to open a case by hand, and data for the panel.                                     |
+| `data`         | none                       | Data a case may need, by key: `{ label, ask }`, where `ask` is the question a message asks. Causes list them in `requiredData`. |
+| `facts`        | none                       | Context of the cases, such as the app version. See below.                                                                       |
+| `origins`      | none                       | Names and icons of where cases come from. One with the id of a channel says that the person wrote there: the reply opens in it. |
+| `channels`     | `[emailChannel()]`         | Ways to write to people.                                                                                                        |
+| `variables`    | `defaultVariables`         | `{{name}}`, `{{step}}`, `{{sender}}`, and yours.                                                                                |
+| `links`        | none                       | Addresses the editor offers for buttons.                                                                                        |
+| `detector`     | `the system`               | Who finds the problems, inside a sentence.                                                                                      |
+| `workingHours` | day and night              | `{ days, from, to, holidays }`. Deadlines count only these hours, in `admin.timeZone`.                                          |
+| `terms`        | 1, 4 and 8 hours to answer | Deadlines of each severity, for a case whose cause has another one.                                                             |
+| `closing`      | none                       | `{ subject, text }`: the email that tells a person the case is solved. Staff chooses to send it.                                |
+| `relatedLink`  | shows the id               | Link to the record of a case. `null` hides the record.                                                                          |
+| `canUse`       | role `platform-admin`      | Who works in support.                                                                                                           |
+| `images`       | off                        | Upload images for the emails. See below.                                                                                        |
+| `onChange`     | none                       | Called after each change a person makes, for your audit log.                                                                    |
 
-| Fact option | Purpose                                                                           |
-| ----------- | --------------------------------------------------------------------------------- |
-| `label`     | Name.                                                                             |
-| `values`    | Names and icons of known values.                                                  |
-| `card`      | Shown on the cards.                                                               |
-| `filter`    | A filter of the board.                                                            |
-| `warn`      | `(value) => boolean`: highlights a value, such as an app version that is too old. |
-| `anonymous` | Says nothing about who the person is. Kept after `eraseSubject`.                  |
+| Fact option | Purpose                                                                                                    |
+| ----------- | ---------------------------------------------------------------------------------------------------------- |
+| `label`     | Name.                                                                                                      |
+| `values`    | Names and icons of known values.                                                                           |
+| `card`      | Shown on the cards.                                                                                        |
+| `filter`    | A filter of the board.                                                                                     |
+| `section`   | Title of its part of the case page. `false` leaves it out.                                                 |
+| `warn`      | `(value, facts) => { label, hint } \| null`: a notice on the card, such as an app version that is too old. |
+| `anonymous` | Says nothing about who the person is. Kept after `eraseSubject`.                                           |
+
+A variable without a value and without a `fallback` stops the message for that person until someone completes it. An empty `fallback` drops the variable: `Hi {{name}},` becomes `Hi,`.
 
 The keys `email` and `phone` of `data` are the contact of the person: the case asks for them only while the contact is missing, and writing one down corrects the contact.
 
 The catalog shows where the cases of a cause come from with the facts that are `anonymous` and are on the cards or the filters.
+
+## Images
+
+[`@quickben/plugin-files`](/docs/plugins/files) keeps the images of the emails. Add a rule named `support-image` and give the plugin its `getFiles`:
+
+```ts filename="lib/support-images.ts"
+import { files, getFiles } from "@quickben/plugin-files";
+import { localFileStorage } from "@quickben/storage-local";
+
+export const appFiles = files({
+  stores: { main: { storage: localFileStorage({ root: ".uploads" }) } },
+  rules: { "support-image": { store: "main" } },
+});
+
+/** The `images` option of `support()`. */
+export const images = { publicUrl: "https://example.com/api", files: getFiles };
+```
+
+`publicUrl` is the address of the API as people reach it: the mail apps read the images from there, without a session.
 
 ## Channels
 
@@ -214,9 +236,9 @@ export const sms = defineChannel({
 });
 ```
 
-Return `{ status: "failed", error }` when the provider refuses the message. Throw only when you do not know whether it left: the plugin then asks staff to check it and does not send it again.
+Return `{ status: "failed", error }` when the provider refuses the message. Add `retryable: true` when the same message can leave later. Without it, the address is wrong: a group leaves that person out until staff corrects it. Throw only when you do not know whether it left: the plugin then asks staff to check it and does not send it again.
 
-Every message needs the action of a person. A message to a group needs the number of people that person confirmed. If the number changed, the request fails.
+Every message needs the action of a person. A message to a group goes to at most 200 people and needs the number that person confirmed. If the number changed, the request fails.
 
 ## Screens
 

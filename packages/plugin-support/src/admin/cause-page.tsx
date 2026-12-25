@@ -135,7 +135,7 @@ function CauseBody({ cause }: Readonly<{ cause: CauseDetail }>) {
     { name: t("cause.answer"), value: term(i18n, cause.firstResponseMinutes, options.workday) },
     { name: t("cause.solve"), value: term(i18n, cause.solutionMinutes, options.workday) },
     { name: t("cause.resolver"), value: resolver },
-    ...(dataNames.length > 0 ? [{ name: t("panel.data"), value: i18n.list(dataNames) }] : []),
+    ...(dataNames.length > 0 ? [{ name: t("case.data"), value: i18n.list(dataNames) }] : []),
   ];
   const solved = solutions.reduce((sum, { count }) => sum + count, 0);
   return (
@@ -166,7 +166,7 @@ function CauseBody({ cause }: Readonly<{ cause: CauseDetail }>) {
           <h2>
             {t("cause.replies")}
             <Go to={`/causes/${cause.id}/replies/new`} className="qbs-link qbs-end">
-              {t("cause.addReply")}
+              {t("action.add")}
             </Go>
           </h2>
           {replies.length > 0 ? (
@@ -303,7 +303,7 @@ export function CausePage({ id }: Readonly<{ id: string }>) {
         <Crumbs path={path} />
         <div className="qbs-title qbs-title-cause">
           <h1>{cause.title}</h1>
-          <span className="qbs-end" />
+          {cause.explanation && <p className="qbs-what">{cause.explanation}</p>}
           {!cause.unclassified && (
             <>
               <ActionButton look="ghost" icon={Merge} onClick={calling(setOpened, "merge")}>
@@ -321,7 +321,6 @@ export function CausePage({ id }: Readonly<{ id: string }>) {
             </>
           )}
         </div>
-        {cause.explanation && <p className="qbs-what">{cause.explanation}</p>}
       </header>
       <CauseBody cause={cause} />
       {opened === "edit" && <CauseDialog cause={cause} onSaved={close} onClose={close} />}

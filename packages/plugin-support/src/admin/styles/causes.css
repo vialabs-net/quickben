@@ -121,6 +121,19 @@
 }
 
 /* One cause */
+.qbs-title-cause {
+  flex-wrap: wrap;
+  gap: 0 6px;
+  padding-bottom: 14px;
+}
+.qbs-title-cause h1 {
+  flex: 1;
+}
+.qbs-title-cause > .qbs-what {
+  flex: 1 0 100%;
+  order: 1;
+  padding-bottom: 0;
+}
 .qbs-cause {
   display: grid;
   flex: 1;
@@ -361,6 +374,12 @@
   min-height: 44px;
   border-bottom: var(--_border);
 }
+.qbs-group-people li:has(> button) {
+  margin: 0 -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+}
 .qbs-group-people li > :is(label, button) {
   flex: 1;
   gap: 12px;
@@ -446,15 +465,6 @@ input.qbs-name-input:is(:hover, :focus) {
   .qbs-table tr > :nth-child(5) {
     display: none;
   }
-  .qbs-table tr > :nth-child(1) {
-    width: 46%;
-  }
-  .qbs-table tr > :nth-child(3) {
-    width: 19%;
-  }
-  .qbs-table tr > :nth-child(4) {
-    width: 23%;
-  }
 }
 @container qbs (max-width: 660px) {
   .qbs-figures {
@@ -487,18 +497,25 @@ input.qbs-name-input:is(:hover, :focus) {
   .qbs-replies a {
     grid-template-columns: minmax(0, 1fr) 15px;
   }
-  .qbs-title-cause,
   .qbs-title:has(.qbs-name-input) {
     flex-wrap: wrap;
   }
-  .qbs-title-cause h1,
-  .qbs-name-input {
+  .qbs-title > .qbs-name-input {
     flex: 1 1 100%;
   }
-  .qbs-title-cause > .qbs-end {
-    display: none;
+  .qbs-title-cause > :is(h1, .qbs-what) {
+    flex: 1 0 100%;
+    order: -2;
+  }
+  .qbs-title-cause > .qbs-primary {
+    order: -1;
   }
   .qbs-title-cause > .qbs-btn {
     height: 44px;
+    margin-top: 10px;
+    padding-inline: 10px;
+  }
+  .qbs-title-cause > .qbs-ghost {
+    order: 1;
   }
 }

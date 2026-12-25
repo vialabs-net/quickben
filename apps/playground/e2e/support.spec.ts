@@ -5,6 +5,9 @@ import type { Page } from "@playwright/test";
 // Runs only with support on: QUICKBEN_SUPPORT=1. Emails stay in memory.
 test.skip(process.env.QUICKBEN_SUPPORT !== "1", "needs QUICKBEN_SUPPORT=1");
 
+/** A message waits some seconds before it leaves, to undo it. */
+const leaves = { timeout: 15_000 };
+
 const lane = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 const card = (page: Page, name: string) => page.getByRole("article", { name: new RegExp(name) });
 
@@ -41,8 +44,8 @@ test("staff moves a case with the mouse and answers it", async ({ page }) => {
   await expect(page.frameLocator("iframe").getByText("It leaves tomorrow.")).toBeVisible();
 
   await page.getByRole("button", { name: "Send email" }).click();
-  await expect(page.getByText("Sent to Tim Berners-Lee")).toBeVisible();
-  await page.getByRole("link", { name: "Back to the board" }).click();
+  await expect(page.getByText("Sent to Tim")).toBeVisible(leaves);
+  await page.getByRole("link", { name: "Back to Support" }).click();
   await expect(lane(page, "Waiting for an answer").getByRole("article")).toHaveCount(1);
 });
 
@@ -51,11 +54,11 @@ test("one answer goes to everyone with the same cause", async ({ page }) => {
   await page.getByRole("button", { name: /^Open The bank rejected the payment, 5 people/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("5 people with the same cause");
   await page.getByRole("checkbox", { name: /^Ada Lovelace/ }).uncheck();
-  await page.getByRole("button", { name: "Review and send to 4" }).first().click();
-  const dialog = page.getByRole("dialog", { name: "Send to 4 people?" });
+  await page.getByRole("button", { name: "Send to 4 people" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Send 4 emails?" });
   await expect(dialog).not.toContainText("Ada Lovelace");
   await dialog.getByRole("button", { name: "Send 4 emails" }).click();
-  await expect(page.getByText("4 emails sent")).toBeVisible();
+  await expect(page.getByText("4 emails sent")).toBeVisible(leaves);
 });
 
 test("the catalog says what stops people", async ({ page }) => {

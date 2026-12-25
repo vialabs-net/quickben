@@ -374,9 +374,7 @@ textarea.qbs-plain {
     display: none !important;
   }
   .qbs-composer > footer .qbs-primary,
-  .qbs-outcome-row .qbs-btn {
-    height: 44px;
-  }
+  .qbs-outcome-row .qbs-btn,
   .qbs-line {
     height: 44px;
   }

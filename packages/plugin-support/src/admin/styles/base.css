@@ -326,7 +326,7 @@ main:has(> .qbs) {
 .qbs-see-more:hover,
 .qbs-applied button:not(.qbs-link):hover,
 .qbs-people a:hover,
-.qbs-group-people [aria-current="true"],
+.qbs-group-people li:has([aria-current="true"]),
 .qbs-unclassified > ul button[aria-current="true"],
 .qbs-slash .qbs-item[data-active="true"] {
   background: var(--_hover);
@@ -336,7 +336,7 @@ main:has(> .qbs) {
   .qbs-replies a,
   .qbs-ideas > button,
   .qbs-unclassified > ul button,
-  .qbs-group-people button,
+  .qbs-group-people li:has(> button),
   .qbs-choices label,
   .qbs-versus label,
   .qbs-radio

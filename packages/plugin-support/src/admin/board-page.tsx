@@ -238,7 +238,7 @@ function CaseMenu({
       {isOpen(card) && (
         <>
           <hr />
-          <h3>{t("case.assignee")}</h3>
+          <h3>{t("filter.assignee")}</h3>
           <AssigneeItems card={card} />
         </>
       )}
@@ -454,7 +454,7 @@ function LoadingBoard() {
   );
 }
 
-type Opened = "new" | { readonly card: Card; readonly to: "resolve" | "reopen" };
+type Opened = "new" | { readonly card: Card; readonly Dialog: typeof ResolveDialog };
 
 export function BoardPage() {
   const { i18n, t } = useText();
@@ -490,11 +490,9 @@ export function BoardPage() {
     visibleCards(all, { ...typed, process }, user.id).filter(
       (card) => isOpen(card) || query.scope === "resolved",
     ).length;
-  const overdue = visibleCards(
-    all,
-    { ...query, search: "", filters: {}, scope: "overdue" },
-    user.id,
-  ).length;
+  const inScope = (scope: BoardQuery["scope"]) =>
+    visibleCards(all, { ...query, search: "", filters: {}, scope }, user.id);
+  const overdue = inScope("overdue").length;
   const process = processes.find(({ id }) => id === query.process);
   const byStep = process?.board === "steps" && columnsBy === "step";
   const { filterName, valueName } = useFilterNames(all);
@@ -543,9 +541,9 @@ export function BoardPage() {
   ];
 
   const moveTo = (card: Card, status: Status) => {
-    if (status === "resolved") setOpened({ card, to: "resolve" });
+    if (status === "resolved") setOpened({ card, Dialog: ResolveDialog });
     else if (isOpen(card)) void move(card, status);
-    else setOpened({ card, to: "reopen" });
+    else setOpened({ card, Dialog: ReopenDialog });
   };
   const nothing = () => {
     if (search.trim() !== "" || hasFilters(query)) {
@@ -584,15 +582,14 @@ export function BoardPage() {
               </>
             }
           >
-            {scopes.map((scope) => (
-              <MenuItem
-                key={scope}
-                checked={scope === query.scope}
-                onSelect={calling(change, { scope })}
-              >
-                {t(`scope.${scope}`)}
-              </MenuItem>
-            ))}
+            <MenuOptions
+              options={scopes}
+              value={query.scope}
+              nameOf={(scope) => t(`scope.${scope}`)}
+              onChange={(scope) => {
+                change({ scope });
+              }}
+            />
           </Menu>
           {overdue > 0 && query.scope !== "overdue" && (
             <button
@@ -634,7 +631,7 @@ export function BoardPage() {
             />
             <FilterMenu
               query={query}
-              cards={visibleCards(all, { ...query, search: "", filters: {} }, user.id)}
+              cards={inScope(query.scope)}
               onChange={(filters) => {
                 change({ filters });
               }}
@@ -778,7 +775,7 @@ export function BoardPage() {
               )
             }
             empty={({ id }) => {
-              if (id === "resolved") return t("column.noneResolved");
+              if (id === "resolved") return t("scope.none.resolved");
               return t(byStep ? "column.noneStep" : "column.none");
             }}
             renderCard={({ cards: tile, isGroup }) =>
@@ -809,12 +806,7 @@ export function BoardPage() {
       {opened === "new" && (
         <NewIncidentDialog process={query.process === ALL ? null : query.process} onClose={close} />
       )}
-      {typeof opened === "object" && opened?.to === "resolve" && (
-        <ResolveDialog card={opened.card} onClose={close} />
-      )}
-      {typeof opened === "object" && opened?.to === "reopen" && (
-        <ReopenDialog card={opened.card} onClose={close} />
-      )}
+      {opened && opened !== "new" && <opened.Dialog card={opened.card} onClose={close} />}
     </>
   );
 }

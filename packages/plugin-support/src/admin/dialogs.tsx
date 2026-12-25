@@ -94,7 +94,7 @@ export function ResolveDialog({
       onSubmit={submit}
       onClose={onClose}
     >
-      <Field label={t("case.cause")} group>
+      <Field label={t("filter.cause")} group>
         <CauseInput
           process={card.process}
           step={card.step}
@@ -234,7 +234,7 @@ export function NewIncidentDialog({
         />
       )}
       {matches.length > 0 && (
-        <div className="qbs-matches" role="listbox" aria-label={t("new.people")}>
+        <div className="qbs-matches" role="listbox" aria-label={t("group.part.people")}>
           {matches.map((match) => (
             <button
               key={match.id}
@@ -272,7 +272,7 @@ export function NewIncidentDialog({
           }}
         />
       )}
-      <Field label={t("case.cause")} hint={t("new.causeHint")} group>
+      <Field label={t("filter.cause")} hint={t("new.causeHint")} group>
         <CauseInput
           process={process}
           only
@@ -589,7 +589,7 @@ export function MergeDialog({
     <Dialog
       title={t("merge.title")}
       wide
-      action={t("merge.action")}
+      action={t("merge.open")}
       disabled={!other}
       onSubmit={submit}
       onClose={onClose}

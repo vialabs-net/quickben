@@ -146,7 +146,7 @@ function SlashMenu({
           )
         );
       })}
-      {items.length === 0 && <p className="qbs-menu-none">{t("editor.noMatch")}</p>}
+      {items.length === 0 && <p className="qbs-menu-none">{t("board.noResults")}</p>}
     </div>
   );
 }
@@ -356,7 +356,7 @@ function ImageBar({ editor }: Readonly<{ editor: Editor }>) {
             change({ src });
           }}
         >
-          {t("editor.changeImage")}
+          {t("action.change")}
         </ImageInput>
       )}
     </div>

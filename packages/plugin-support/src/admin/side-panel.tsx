@@ -184,15 +184,15 @@ export function SidePanel({ incident, now, asked, onAsk, onContact, children }: 
     return [{ section, row }];
   });
   // In the order the app gave them: first the ones of the person, then the ones of the case.
-  const sections = new Map<string, Row[]>([[t("panel.person"), isAboutApp ? [] : contact]]);
+  const sections = new Map<string, Row[]>([[t("new.person"), isAboutApp ? [] : contact]]);
   const add = (section: LocalizedText | null | undefined, other: string, row: Row) => {
     const title = i18n.text(section) || other;
     sections.set(title, [...(sections.get(title) ?? []), row]);
   };
   for (const { section, label, value, note } of person.lines) {
-    add(section, t("panel.person"), { label: i18n.text(label), value, note: i18n.text(note) });
+    add(section, t("new.person"), { label: i18n.text(label), value, note: i18n.text(note) });
   }
-  for (const row of links) if (row) add(null, t("panel.person"), row);
+  for (const row of links) if (row) add(null, t("new.person"), row);
   for (const { section, row } of facts) add(section, t("panel.context"), row);
 
   return (
@@ -224,7 +224,7 @@ export function SidePanel({ incident, now, asked, onAsk, onContact, children }: 
           ),
       )}
       {known.length > 0 && (
-        <Section title={t("panel.data")}>
+        <Section title={t("case.data")}>
           <Rows
             rows={known.map((entry) => ({
               label: labelOf(entry.key),

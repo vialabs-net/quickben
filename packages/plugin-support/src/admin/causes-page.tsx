@@ -217,7 +217,7 @@ export function CausesPage() {
           <table className="qbs-table">
             <thead>
               <tr>
-                <th scope="col">{t("case.cause")}</th>
+                <th scope="col">{t("filter.cause")}</th>
                 {head("open", true)}
                 {head("recent")}
                 <th scope="col">{t("causes.where")}</th>

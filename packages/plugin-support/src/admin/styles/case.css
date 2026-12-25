@@ -448,6 +448,15 @@
     height: 44px;
     margin-top: -6px;
   }
+  .qbs-crumbs:has(> .qbs-queue) > :is(.qbs-crumb-link, .qbs-crumb, .qbs-end, svg) {
+    display: none;
+  }
+  .qbs-crumbs > .qbs-queue {
+    margin-inline-end: auto;
+  }
+  .qbs-phone-tabs {
+    justify-content: space-between;
+  }
   .qbs-crumbs > .qbs-icon-btn {
     width: 44px;
     height: 44px;
@@ -457,6 +466,8 @@
   }
   .qbs-title > div {
     flex: 1;
+    flex-wrap: wrap;
+    gap: 0 12px;
     justify-content: space-between;
   }
   .qbs-title h1 {
@@ -469,6 +480,9 @@
   }
   .qbs-cause-title {
     flex: 1 1 calc(100% - 30px);
+  }
+  .qbs-cause-title ~ .qbs-soft {
+    margin-inline-start: 23px;
   }
   .qbs-cause-line .qbs-btn {
     height: 36px;

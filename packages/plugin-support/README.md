@@ -46,15 +46,14 @@ await runSupport(qb);
 
 ## What the plugin adds
 
-| Addition              | Details                                                                                             |
-| --------------------- | --------------------------------------------------------------------------------------------------- |
-| `support-incidents`   | One open case for each process, cause and subject.                                                  |
-| `support-causes`      | The catalog: title, deadlines, data the case needs, suggested replies, known solution.              |
-| `support-events`      | The history of each case.                                                                           |
-| `support-actions`     | Messages sent, and drafts of each person of support. Each request has a key and leaves once.        |
-| `support-permissions` | What an automated agent may do in each process. Nothing uses them yet.                              |
-| Endpoints             | `/support/*`, for the users `canUse` accepts. They are in the OpenAPI document.                     |
-| Helpers               | `runSupport`, `createIncident`, `sendReply`, `mergeCauses`, `moveSubject`, `eraseSubject` and more. |
+| Addition            | Details                                                                                             |
+| ------------------- | --------------------------------------------------------------------------------------------------- |
+| `support-incidents` | One open case for each process, cause and subject.                                                  |
+| `support-causes`    | The catalog: title, deadlines, data the case needs, suggested replies, known solution.              |
+| `support-events`    | The history of each case.                                                                           |
+| `support-actions`   | Messages sent, and drafts of each person of support. Each request has a key and leaves once.        |
+| Endpoints           | `/support/*`, for the users `canUse` accepts. They are in the OpenAPI document.                     |
+| Helpers             | `runSupport`, `createIncident`, `sendReply`, `mergeCauses`, `moveSubject`, `eraseSubject` and more. |
 
 ## Entry points
 

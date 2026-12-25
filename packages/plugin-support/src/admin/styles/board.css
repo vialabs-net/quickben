@@ -109,7 +109,7 @@
   font-size: 13px;
 }
 .qbs .qb-kanban > nav {
-  padding-inline: calc(var(--_gap) - 0.5rem);
+  display: none;
 }
 .qbs .qb-kanban-grid {
   padding: 0 var(--_gap) 22px;
@@ -400,6 +400,20 @@
   .qbs-tools > .qbs-pair button {
     width: 40px;
     height: 40px;
+  }
+  .qbs .qb-kanban > nav {
+    display: flex;
+    padding: 6px 8px;
+  }
+  .qbs .qb-kanban > nav button {
+    height: 44px;
+    padding: 0 10px;
+  }
+  .qbs .qb-kanban-lane > header {
+    min-height: 14px;
+  }
+  .qbs .qb-kanban-lane > header > :not(p) {
+    display: none;
   }
 }
 @media (hover: none) {

@@ -176,6 +176,7 @@ export function Kanban<Item, Id extends string = string>({
   const focusAfterMove = useRef<{ itemId: string; control: HTMLSelectElement } | null>(null);
   const [targets, setTargets] = useState<Set<Id> | null>(null);
   const [overflow, setOverflow] = useState(false);
+  const [shown, setShown] = useState(0);
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 6 } }),
@@ -191,6 +192,14 @@ export function Kanban<Item, Id extends string = string>({
       observer.disconnect();
     };
   }, [columns.length, variant]);
+
+  /** The column at the start of the board, or the last one when it cannot scroll further. */
+  function follow({ scrollLeft, scrollWidth, clientWidth, children }: HTMLElement) {
+    const left = Math.abs(scrollLeft);
+    const width = scrollWidth / Math.max(1, children.length);
+    const isEnd = left > 0 && left + clientWidth >= scrollWidth - 1;
+    setShown(isEnd ? children.length - 1 : Math.round(left / width));
+  }
 
   useLayoutEffect(() => {
     const pending = focusAfterMove.current;
@@ -266,6 +275,7 @@ export function Kanban<Item, Id extends string = string>({
             <button
               key={column.id}
               type="button"
+              aria-current={index === shown}
               onClick={() =>
                 viewport.current?.children[index]?.scrollIntoView({
                   block: "nearest",
@@ -274,6 +284,7 @@ export function Kanban<Item, Id extends string = string>({
               }
             >
               {column.title}
+              <span>{column.total ?? column.items.length}</span>
             </button>
           ))}
         </nav>
@@ -315,7 +326,13 @@ export function Kanban<Item, Id extends string = string>({
           if (card && target) move(card.item, card.from, target.id);
         }}
       >
-        <div className="qb-kanban-grid" ref={viewport}>
+        <div
+          className="qb-kanban-grid"
+          ref={viewport}
+          onScroll={(event) => {
+            follow(event.currentTarget);
+          }}
+        >
           {columns.map((column) => (
             <Lane
               key={column.id}

@@ -35,6 +35,15 @@
   background: var(--qb-surface-muted);
   color: var(--qb-text);
 }
+.qb-kanban > nav button[aria-current="true"] {
+  background: var(--qb-selected);
+  color: var(--qb-text);
+}
+.qb-kanban > nav span {
+  margin-inline-start: 0.375rem;
+  color: var(--qb-text-muted);
+  font-variant-numeric: tabular-nums;
+}
 .qb-kanban-grid {
   display: grid;
   flex: 1 1 auto;

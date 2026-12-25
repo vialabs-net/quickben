@@ -48,7 +48,7 @@ function Message({ event }: Readonly<{ event: IncidentEvent }>) {
       <article className="qbs-mail" data-bad={isFailed || undefined}>
         <button type="button" aria-expanded={isOpen} onClick={calling(setOpen, !isOpen)}>
           <span className="qbs-mail-top">
-            <b>{isText(data.subject) ? data.subject : t("event.message")}</b>
+            <b>{isText(data.subject) ? data.subject : t("composer.body")}</b>
             <span className="qbs-mail-state">
               {isFailed ? <MailX {...line(14)} /> : <Check {...line(13)} />}
               {state}

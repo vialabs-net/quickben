@@ -51,7 +51,7 @@ type Exclusion = ReplyPreview["excluded"][number];
 
 /** They stay out until someone corrects it. */
 const fixes = {
-  unreachable: "group.addEmail",
+  unreachable: "action.add",
   bounced: "group.fixEmail",
   incomplete: "group.complete",
 } as const;

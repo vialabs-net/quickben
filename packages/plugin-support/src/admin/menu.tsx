@@ -194,7 +194,7 @@ export function MenuOptions<T extends string>({
   nameOf,
   onChange,
 }: Readonly<{
-  title: string;
+  title?: string;
   options: readonly T[];
   value: T;
   stays?: boolean;
@@ -203,7 +203,7 @@ export function MenuOptions<T extends string>({
 }>) {
   return (
     <>
-      <h3>{title}</h3>
+      {title && <h3>{title}</h3>}
       {options.map((option) => (
         <MenuItem
           key={option}

@@ -32,7 +32,7 @@ export function supportAdmin(options: SupportAdminOptions = {}): AdminExtension 
     pages: [
       {
         path: "support",
-        label: (i18n) => t(i18n)("nav.support"),
+        label: (i18n) => t(i18n)("board.title"),
         group: options.group ?? ((i18n) => t(i18n)("nav.group")),
         component: createSupportPage(options),
       },

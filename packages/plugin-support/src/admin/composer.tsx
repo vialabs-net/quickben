@@ -136,15 +136,15 @@ export function ReplyMenu({
   );
   return (
     <Menu
-      label={t("composer.replies")}
+      label={t("cause.replies")}
       className="qbs-tool"
       align="end"
       panelClassName="qbs-reply-menu"
-      title={t("composer.replies")}
+      title={t("cause.replies")}
       button={
         <>
           <MessageSquareText {...line(15)} />
-          <span className="qbs-cut">{current?.name ?? t("composer.replies")}</span>
+          <span className="qbs-cut">{current?.name ?? t("cause.replies")}</span>
           <ChevronDown {...line(13)} />
         </>
       }

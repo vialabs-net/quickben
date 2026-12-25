@@ -181,4 +181,34 @@ describe("Kanban", () => {
     expect(screen.getByText("No cards in Done")).toBeDefined();
     expect(screen.getByText("Closes on its own")).toBeDefined();
   });
+
+  it("has a tab for each column when they do not fit, and marks the one in view", () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private readonly notify: () => void) {}
+        observe(grid: Element) {
+          Object.defineProperties(grid, {
+            scrollWidth: { value: 640 },
+            clientWidth: { value: 320 },
+          });
+          this.notify();
+        }
+        disconnect() {
+          // Nothing to stop.
+        }
+      },
+    );
+    render(<Kanban {...props} />);
+    const tabs = within(screen.getByRole("navigation")).getAllByRole("button");
+    const current = () => tabs.map((tab) => tab.getAttribute("aria-current"));
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Pending81", "Review0"]);
+    expect(current()).toEqual(["true", "false"]);
+    const grid = screen.getByRole("region", { name: "Review" }).parentElement;
+    if (!grid) throw new Error("No grid");
+    grid.scrollLeft = 320;
+    fireEvent.scroll(grid);
+    expect(current()).toEqual(["false", "true"]);
+    vi.unstubAllGlobals();
+  });
 });
