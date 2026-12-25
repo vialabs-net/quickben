@@ -461,6 +461,9 @@ main:has(> .qbs) {
   color: var(--_ink);
   font-weight: 550;
 }
+.qbs-item .qbs-plain {
+  display: contents;
+}
 .qbs-item .qbs-end {
   display: inline-flex;
   align-items: center;

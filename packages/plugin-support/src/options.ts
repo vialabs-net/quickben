@@ -199,10 +199,11 @@ export interface SupportState {
   readonly onChange: SupportOptions["onChange"];
 }
 
-/** The first name, or nothing when it is not a real one: the start of the email, or has digits. */
+/** The first name, or nothing when it is not a real one: only the start of the email, or digits. */
 export function firstName({ name, email }: Pick<IncidentRecord, "name" | "email">): string {
-  const first = name?.trim().split(/\s+/)[0] ?? "";
-  if (/\d/.test(first) || first.toLowerCase() === email?.split("@")[0]?.toLowerCase()) return "";
+  const whole = name?.trim() ?? "";
+  const first = whole.split(/\s+/)[0] ?? "";
+  if (/\d/.test(first) || whole.toLowerCase() === email?.split("@")[0]?.toLowerCase()) return "";
   const isShouted = first.length > 1 && first === first.toUpperCase();
   return isShouted ? first.charAt(0) + first.slice(1).toLowerCase() : first;
 }

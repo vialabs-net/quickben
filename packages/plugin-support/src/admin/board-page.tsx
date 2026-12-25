@@ -326,28 +326,97 @@ function useFilterNames(cards: readonly Card[]) {
   return { filterName, valueName };
 }
 
-function FilterMenu({
+interface FilterMenuProps {
+  readonly query: BoardQuery;
+  /** The ones of the process and the scope, before the filters. */
+  readonly cards: readonly Card[];
+  readonly onChange: (filters: BoardQuery["filters"]) => void;
+}
+
+/** The filters, and the values of the one that is open. */
+function FilterOptions({
   query,
   cards,
   onChange,
-}: Readonly<{
-  query: BoardQuery;
-  /** The ones of the process and the scope, before the filters. */
-  cards: readonly Card[];
-  onChange: (filters: BoardQuery["filters"]) => void;
-}>) {
+  onClose,
+}: FilterMenuProps & Readonly<{ onClose: () => void }>) {
   const { t } = useText();
   const options = useOptions();
   const [current, setCurrent] = useState<string | null>(null);
   const { filterName, valueName } = useFilterNames(cards);
-  const count = Object.values(query.filters).flat().length;
-  const counts = new Map<string, number>();
-  if (current !== null) {
-    for (const card of cards) {
-      const value = filterValue(card, current);
-      counts.set(value, (counts.get(value) ?? 0) + 1);
-    }
+  if (current === null) {
+    return (
+      <>
+        {filterNames(options).map((name) => (
+          <MenuItem
+            key={name}
+            note={
+              <>
+                {query.filters[name]?.length}
+                <ChevronRight {...line(14)} />
+              </>
+            }
+            onSelect={() => {
+              setCurrent(name);
+            }}
+          >
+            {filterName(name)}
+          </MenuItem>
+        ))}
+        {hasFilters(query) && (
+          <>
+            <hr />
+            <MenuItem
+              onSelect={() => {
+                onClose();
+                onChange({});
+              }}
+            >
+              {t("board.clearFilters")}
+            </MenuItem>
+          </>
+        )}
+      </>
+    );
   }
+  const counts = new Map<string, number>();
+  for (const card of cards) {
+    const value = filterValue(card, current);
+    counts.set(value, (counts.get(value) ?? 0) + 1);
+  }
+  return (
+    <>
+      <MenuItem
+        icon={<ChevronLeft {...line(14)} />}
+        onSelect={() => {
+          setCurrent(null);
+        }}
+      >
+        <b>{filterName(current)}</b>
+      </MenuItem>
+      <hr />
+      {[...counts]
+        .toSorted(([, a], [, b]) => b - a)
+        .map(([value, total]) => (
+          <MenuItem
+            key={value}
+            many
+            checked={query.filters[current]?.includes(value) ?? false}
+            note={total}
+            onSelect={() => {
+              onChange(toggleFilter(query.filters, current, value));
+            }}
+          >
+            {valueName(current, value)}
+          </MenuItem>
+        ))}
+    </>
+  );
+}
+
+function FilterMenu(props: FilterMenuProps) {
+  const { t } = useText();
+  const count = Object.values(props.query.filters).flat().length;
   return (
     <Menu
       label={t("board.filters")}
@@ -362,68 +431,7 @@ function FilterMenu({
         </>
       }
     >
-      {(close) =>
-        current === null ? (
-          <>
-            {filterNames(options).map((name) => (
-              <MenuItem
-                key={name}
-                note={
-                  <>
-                    {query.filters[name]?.length}
-                    <ChevronRight {...line(14)} />
-                  </>
-                }
-                onSelect={() => {
-                  setCurrent(name);
-                }}
-              >
-                {filterName(name)}
-              </MenuItem>
-            ))}
-            {count > 0 && (
-              <>
-                <hr />
-                <MenuItem
-                  onSelect={() => {
-                    close();
-                    onChange({});
-                  }}
-                >
-                  {t("board.clearFilters")}
-                </MenuItem>
-              </>
-            )}
-          </>
-        ) : (
-          <>
-            <MenuItem
-              icon={<ChevronLeft {...line(14)} />}
-              onSelect={() => {
-                setCurrent(null);
-              }}
-            >
-              <b>{filterName(current)}</b>
-            </MenuItem>
-            <hr />
-            {[...counts]
-              .toSorted(([, a], [, b]) => b - a)
-              .map(([value, total]) => (
-                <MenuItem
-                  key={value}
-                  many
-                  checked={query.filters[current]?.includes(value) ?? false}
-                  note={total}
-                  onSelect={() => {
-                    onChange(toggleFilter(query.filters, current, value));
-                  }}
-                >
-                  {valueName(current, value)}
-                </MenuItem>
-              ))}
-          </>
-        )
-      }
+      {(close) => <FilterOptions {...props} onClose={close} />}
     </Menu>
   );
 }

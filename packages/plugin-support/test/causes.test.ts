@@ -25,7 +25,7 @@ import {
 import { saveDraft } from "../src/replies";
 
 import { actionsIn, causeByCode, eventsIn, incidentsIn, onlyIncident } from "./read";
-import { actor, ana, setup } from "./setup";
+import { actor, ana, hour, setup } from "./setup";
 
 import type { Quickben } from "@quickben/core";
 
@@ -51,6 +51,18 @@ describe("the catalog", () => {
     expect(new Set(codes)).toEqual(
       new Set(["ORD-REJECTED", "ORD-UNCLASSIFIED", "ORD-UNFINISHED", "RET-UNCLASSIFIED"]),
     );
+  });
+
+  it("counts a case on the day it opened, also when it opens again", async () => {
+    const { qb, shop } = await setup();
+    const day = (count: number) => new Date(Date.now() - count * 24 * hour);
+    shop.order("u1", "rejected", day(40));
+    await runSupport(qb, day(40));
+    expect((await listed(qb, "ORD-REJECTED")).counts).toMatchObject({ recent: 0, previous: 1 });
+    const { id } = await onlyIncident(qb);
+    await closeIncident(qb, id, "Paid", actor);
+    await openAgain(qb, id, "It failed again", actor);
+    expect((await listed(qb, "ORD-REJECTED")).counts).toMatchObject({ recent: 1, previous: 0 });
   });
 
   it("keeps what support edits and gives new causes a code", async () => {

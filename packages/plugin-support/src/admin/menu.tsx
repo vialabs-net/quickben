@@ -157,7 +157,11 @@ export function MenuItem({
       onClick={onSelect}
     >
       {many && <span className="qbs-box">{checked && <Check {...line(12)} />}</span>}
-      {icon}
+      {icon !== undefined && (
+        <span className="qbs-plain" aria-hidden="true">
+          {icon}
+        </span>
+      )}
       <span className="qbs-cut">{children}</span>
       {note !== undefined && <span className="qbs-end qbs-num">{note}</span>}
       {!many && checked && <Check {...line(15)} className="qbs-end" />}

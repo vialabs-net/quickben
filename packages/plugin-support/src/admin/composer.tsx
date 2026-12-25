@@ -273,12 +273,12 @@ export function Composer({
   const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [isRewriting, setRewriting] = useState(false);
-  const missing = useMissing(written, incident.variables);
   const path = paths.incident(incident.id);
   const isClosed = incident.status === "resolved";
   const channel = channels.find(({ id }) => id === written.channel);
   const state = incident.channels.find(({ id }) => id === written.channel);
   const isEmail = channel?.format === "email";
+  const missing = useMissing(isEmail ? written : { ...written, subject: "" }, incident.variables);
   const person = firstName(incident.name) || t("case.thisPerson");
   const failed = !isRewriting && incident.failed?.channel === written.channel && incident.failed;
 
