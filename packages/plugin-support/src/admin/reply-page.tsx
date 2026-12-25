@@ -18,13 +18,6 @@ import { DeviceSwitch, PreviewFrame, usePreview } from "./preview";
 import type { CauseDetail } from "../schemas";
 import type { Device } from "./preview";
 
-const withoutUses = ({ id, name, subject, body }: CauseDetail["replies"][number]) => ({
-  id,
-  name,
-  subject,
-  body,
-});
-
 function ReplyForm({ cause, id }: Readonly<{ cause: CauseDetail; id: string | null }>) {
   const { t } = useText();
   const { channels } = useOptions();
@@ -48,7 +41,7 @@ function ReplyForm({ cause, id }: Readonly<{ cause: CauseDetail; id: string | nu
     sample && channel ? { channel, subject, body, incidents: [sample.id] } : null,
   );
   const back = `/causes/${cause.id}`;
-  const others = cause.replies.filter((reply) => reply.id !== id).map(withoutUses);
+  const others = cause.replies.filter((reply) => reply.id !== id);
   const isReady =
     name.trim() !== "" && subject.trim() !== "" && !isEmptyDocument(body) && !isUnfinished;
   const save = async (replies: readonly object[], text: string) => {
@@ -65,7 +58,7 @@ function ReplyForm({ cause, id }: Readonly<{ cause: CauseDetail; id: string | nu
   const submit = () =>
     void save(
       existing
-        ? cause.replies.map((reply) => (reply.id === id ? saved : withoutUses(reply)))
+        ? cause.replies.map((reply) => (reply.id === id ? saved : reply))
         : [...others, saved],
       t("notice.replySaved"),
     );

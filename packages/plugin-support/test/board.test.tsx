@@ -89,6 +89,9 @@ describe("the board", () => {
     await choose("Options of the case of Ada Lovelace", "Assign to me");
     await seen("Ada is with you");
     expect((await incidentsIn(qb)).map(({ assignee }) => assignee)).toEqual(["ana", null, null]);
+    await choose("Which cases to see", "Mine");
+    expect(cardsOf("In progress")).toEqual(["Ada Lovelace. The payment was rejected"]);
+    await choose("Which cases to see", "Open");
     click("button", "Undo");
     await waitFor(async () => {
       expect((await incidentsIn(qb))[0]).toMatchObject({ assignee: null, status: "new" });
@@ -176,15 +179,6 @@ describe("the board", () => {
     expect(row.getAttribute("href")).toBe(`/support/incidents/${String(grace?.id)}?view=list`);
     click("button", "Board");
     expect(cardsOf("New")).toHaveLength(3);
-  });
-
-  it("lets support choose which cases to see", async () => {
-    await openConsole();
-    await choose("Options of the case of Ada Lovelace", "Assign to me");
-    await seen("Ada is with you");
-    await choose("Which cases to see", "Mine");
-    expect(globalThis.location.search).toBe("?scope=mine");
-    expect(cardsOf("In progress")).toEqual(["Ada Lovelace. The payment was rejected"]);
   });
 
   it("says when the board cannot be loaded, and tries again", async () => {

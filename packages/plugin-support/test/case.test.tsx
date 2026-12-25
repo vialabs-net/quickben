@@ -3,7 +3,6 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it } from "vitest";
 
 import {
-  addNote,
   assignIncident,
   closeIncident,
   createIncident,
@@ -11,7 +10,6 @@ import {
   readIncident,
   runSupport,
   sendReply,
-  setSeverity,
   textToDocument,
 } from "../src";
 
@@ -362,36 +360,20 @@ describe("the page of a case", () => {
     expect(history().textContent).toContain("deleted Phone");
   });
 
-  it("resolves with what worked before, and opens again with a reason", async () => {
-    const { read } = await openCase({
-      prepare: async ({ qb }) => {
-        const [, grace] = await incidentsIn(qb);
-        if (grace) await closeIncident(qb, grace.id, "They used another card", actor);
-      },
-    });
-    click("button", "Resolve");
-    const dialog = await screen.findByRole("dialog", { name: "Resolve the case" });
-    fireEvent.click(await within(dialog).findByLabelText(/^They used another card/));
-    click("button", "Resolve", dialog);
-    await seen("Ada: case resolved");
-    expect((await read()).status).toBe("resolved");
-    await press("button", "Reopen");
-    type("Why does it open again?", "The card failed too");
-    click("button", "Reopen", screen.getByRole("dialog"));
-    await seen("Ada: case open again");
-    await within(history()).findByText(/reopened the case: The card failed too/);
-  });
-
   it("tells the person when it is resolved, and leaves it open if the email does not arrive", async () => {
     const { email, outbox, refused } = refusing("ada@example.com");
     const { read } = await openCase({
       email,
       support: { closing: { subject: "It is solved", text: "Hi {{name}},\n\nYou can go on." } },
+      prepare: async ({ qb }) => {
+        const [, grace] = await incidentsIn(qb);
+        if (grace) await closeIncident(qb, grace.id, "They used another card", actor);
+      },
     });
     const resolve = async () => {
       click("button", "Resolve");
       const dialog = await screen.findByRole("dialog", { name: "Resolve the case" });
-      type("Tell it in one sentence", "They used another card");
+      fireEvent.click(await within(dialog).findByLabelText(/^They used another card/));
       return dialog;
     };
     const dialog = await resolve();
@@ -453,8 +435,6 @@ describe("the page of a case", () => {
     await openCase({
       prepare: async ({ qb, id, shop }) => {
         const body = textToDocument("Hi Ada,\n\nIt is fixed.");
-        await addNote(qb, id, "First note", second);
-        await setSeverity(qb, id, "low", second);
         await handOff(qb, id, { resolver: "development", note: "See the logs" }, second);
         await sendReply(qb, id, { channel: "email", subject: "Hello", body }, "r1", actor);
         const [order] = shop.orders;

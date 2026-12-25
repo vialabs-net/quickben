@@ -77,10 +77,6 @@ main:has(> .qbs) {
   display: block;
   flex-shrink: 0;
 }
-.qbs :is(button, a, input, textarea, [tabindex]):focus-visible {
-  outline: 2px solid var(--_focus);
-  outline-offset: 2px;
-}
 .qbs button:disabled {
   opacity: 0.45;
   cursor: default;
@@ -142,18 +138,6 @@ main:has(> .qbs) {
   gap: 7px;
   white-space: nowrap;
 }
-:is(
-  .qbs-row,
-  .qbs-replies a,
-  .qbs-ideas > button,
-  .qbs-unclassified > ul button,
-  .qbs-group-people button,
-  .qbs-choices label,
-  .qbs-versus label,
-  .qbs-radio
-):hover {
-  background: var(--_wash);
-}
 .qbs
   :is(
     .qbs-row,
@@ -165,24 +149,6 @@ main:has(> .qbs) {
     .qbs-unclassified > ul button
   ):focus-visible {
   outline-offset: -2px;
-}
-.qbs-soft,
-.qbs-due,
-.qbs-from,
-.qbs-crumbs,
-.qbs-menu h3,
-.qbs-event time,
-.qbs-event-day,
-.qbs-event-icon,
-.qbs-mail-state,
-.qbs-note > span,
-.qbs-state,
-.qbs-facts :is(dt, dd i),
-.qbs-steps li,
-.qbs-figures dd + dd,
-.qbs-chart figcaption,
-.qbs-person-note {
-  color: var(--_soft);
 }
 .qbs-from,
 .qbs-menu h3,
@@ -218,6 +184,189 @@ main:has(> .qbs) {
 .qbs-code {
   color: var(--_mid);
   text-wrap: pretty;
+}
+.qbs-search,
+.qbs-from,
+.qbs-item,
+.qbs-dialog footer,
+:is(.qbs-radio, .qbs-check),
+.qbs-similar,
+.qbs-row-cause,
+.qbs-list header,
+.qbs-tile-people,
+.qbs-tile-foot,
+.qbs-applied,
+.qbs-tools,
+.qbs-tabs,
+.qbs-tab-row,
+.qbs-title-row,
+.qbs-people a,
+.qbs-steps li,
+.qbs-side-head,
+.qbs-note > span,
+.qbs-cause-line,
+.qbs-title,
+.qbs-crumbs,
+.qbs-pager,
+.qbs-group-people li > :is(label, button),
+.qbs-group-people li,
+.qbs-everyone,
+.qbs-classify-who,
+.qbs-unclassified-top,
+.qbs-month,
+.qbs-cell,
+.qbs-free,
+.qbs-address,
+.qbs-bubble,
+.qbs-outcome-row,
+.qbs-state,
+.qbs-composer > header h2,
+.qbs-composer > header,
+.qbs-composer > footer,
+.qbs-line {
+  display: flex;
+  align-items: center;
+}
+.qbs-icon-btn,
+.qbs-box,
+.qbs-step-mark,
+.qbs-event-icon,
+.qbs-ideas kbd,
+.qbs-insert-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+}
+.qbs-two > span,
+.qbs-person,
+.qbs-ideas button > span {
+  display: grid;
+  min-width: 0;
+}
+.qbs-item[aria-checked="true"],
+.qbs-tile-cause b,
+.qbs-steps [data-state="current"],
+.qbs-event b,
+.qbs-mail b,
+.qbs-cause-line > b,
+.qbs-cause-title,
+.qbs-pager b,
+.qbs-replies b {
+  color: var(--_ink);
+  font-weight: 550;
+}
+.qbs-two b,
+.qbs-goodbye b,
+.qbs-matches b,
+.qbs-places :is(b, .qbs-num),
+.qbs-line b,
+.qbs-line input {
+  color: var(--_ink);
+  font-weight: 530;
+}
+.qbs-item .qbs-end:not(.qbs-switch),
+.qbs-field > span:first-child i,
+.qbs-table td:nth-child(2)[data-zero="true"] {
+  color: var(--_soft);
+  font-weight: 400;
+}
+:is(.qbs-ghost, .qbs-icon-btn, .qbs-select, .qbs-others):is(:hover, [aria-expanded="true"]),
+.qbs-crumb-link:hover,
+.qbs-cell > button:hover {
+  background: var(--_hover);
+  color: var(--_ink);
+}
+.qbs :is(button, a, input, textarea, [tabindex]):focus-visible,
+.qbs-choices label:has(:focus-visible) {
+  outline: 2px solid var(--_focus);
+  outline-offset: 2px;
+}
+.qbs-soft,
+.qbs-due,
+.qbs-from,
+.qbs-crumbs,
+.qbs-menu h3,
+.qbs-event time,
+.qbs-event-day,
+.qbs-event-icon,
+.qbs-mail-state,
+.qbs-note > span,
+.qbs-state,
+.qbs-facts :is(dt, dd i),
+.qbs-steps li,
+.qbs-figures dd + dd,
+.qbs-chart figcaption,
+.qbs-person-note,
+:is(.qbs-select, .qbs-others, .qbs-people, .qbs-places, .qbs-list header, .qbs-replies) svg,
+.qbs .qb-kanban-lane > header > svg,
+.qbs-applied i,
+.qbs-steps .qbs-end,
+.qbs-rules dt,
+.qbs-old-code,
+.qbs-classify dt,
+.qbs-prose li::marker {
+  color: var(--_soft);
+}
+.qbs-ghost,
+.qbs-versus dt,
+.qbs-steps [data-state="done"],
+.qbs-ideas i,
+.qbs-figures dt,
+.qbs-free > :is(svg, .qbs-cut) {
+  color: var(--_mid);
+}
+.qbs-danger,
+.qbs [data-tone="bad"]:not(section, .qbs-outcome-row),
+.qbs-outcome-row[data-tone="bad"] > svg,
+.qbs-item.qbs-bad,
+.qbs-mail[data-bad] .qbs-mail-state,
+.qbs-event[data-tone="bad"] :is(p, svg) {
+  color: var(--_bad);
+}
+.qbs-see-more:hover,
+.qbs-applied button:not(.qbs-link):hover,
+.qbs-people a:hover,
+.qbs-group-people [aria-current="true"],
+.qbs-unclassified > ul button[aria-current="true"],
+.qbs-slash .qbs-item[data-active="true"] {
+  background: var(--_hover);
+}
+:is(
+  .qbs-row,
+  .qbs-replies a,
+  .qbs-ideas > button,
+  .qbs-unclassified > ul button,
+  .qbs-group-people button,
+  .qbs-choices label,
+  .qbs-versus label,
+  .qbs-radio
+):hover,
+.qbs-secondary:hover,
+.qbs-scope:is(:hover, [aria-expanded="true"]),
+.qbs-chart [data-pointed="true"],
+.qbs-table tbody tr:hover {
+  background: var(--_wash);
+}
+.qbs-danger:hover,
+.qbs-chip[data-tone="bad"],
+.qbs-overdue:hover {
+  background: var(--_bad-soft);
+}
+.qbs-person b,
+.qbs-ideas b,
+.qbs-row-link {
+  font-weight: 560;
+}
+.qbs-cause-menu > .qbs-menu-scroll,
+.qbs-loading,
+.qbs-event > p {
+  flex: 1;
+}
+.qbs-from > span:not(:last-child),
+.qbs-cause-menu > *,
+.qbs-people .qbs-soft,
+.qbs-slash .qbs-insert-icon + .qbs-cut {
+  flex-shrink: 0;
 }
 .qbs-end {
   margin-inline-start: auto;
@@ -268,18 +417,6 @@ main:has(> .qbs) {
   background: var(--_paper);
   box-shadow: var(--_edge);
 }
-.qbs-secondary:hover {
-  background: var(--_wash);
-}
-.qbs-ghost {
-  color: var(--_mid);
-}
-.qbs-danger {
-  color: var(--_bad);
-}
-.qbs-danger:hover {
-  background: var(--_bad-soft);
-}
 .qbs-small {
   height: 28px;
   padding: 0 10px;
@@ -296,9 +433,6 @@ main:has(> .qbs) {
   background: color-mix(in oklab, var(--qb-accent-text) 16%, transparent);
 }
 .qbs-icon-btn {
-  display: grid;
-  flex-shrink: 0;
-  place-items: center;
   width: 28px;
   height: 28px;
   border-radius: 6px;
@@ -314,10 +448,6 @@ main:has(> .qbs) {
 }
 .qbs-tool:is(:hover, [aria-expanded="true"]) {
   background: var(--_wash);
-  color: var(--_ink);
-}
-:is(.qbs-ghost, .qbs-icon-btn, .qbs-select, .qbs-others):is(:hover, [aria-expanded="true"]) {
-  background: var(--_hover);
   color: var(--_ink);
 }
 .qbs-tool > b {
@@ -339,9 +469,6 @@ main:has(> .qbs) {
   background: none;
   opacity: 1;
 }
-:is(.qbs-select, .qbs-others, .qbs-people, .qbs-places, .qbs-list header, .qbs-replies) svg {
-  color: var(--_soft);
-}
 .qbs-pair {
   display: flex;
   margin-inline-start: 4px;
@@ -362,8 +489,6 @@ main:has(> .qbs) {
   box-shadow: 0 1px 2px #1012151f;
 }
 .qbs-search {
-  display: flex;
-  align-items: center;
   gap: 7px;
   width: 176px;
   height: 32px;
@@ -429,9 +554,6 @@ main:has(> .qbs) {
   line-height: 1;
   white-space: nowrap;
 }
-.qbs-chip[data-tone="bad"] {
-  background: var(--_bad-soft);
-}
 .qbs-chip[data-tone="now"] {
   background: var(--_tint-strong);
   color: var(--_ink);
@@ -456,11 +578,6 @@ main:has(> .qbs) {
 .qbs-due[data-tone="now"] {
   color: var(--_ink);
 }
-.qbs [data-tone="bad"]:not(section, .qbs-outcome-row),
-.qbs-outcome-row[data-tone="bad"] > svg,
-.qbs-item.qbs-bad {
-  color: var(--_bad);
-}
 .qbs-due:is([data-tone="now"], [data-tone="bad"]) {
   font-weight: 580;
 }
@@ -468,8 +585,6 @@ main:has(> .qbs) {
   display: none;
 }
 .qbs-from {
-  display: flex;
-  align-items: center;
   gap: 6px;
   min-width: 0;
   line-height: 18px;
@@ -483,9 +598,6 @@ main:has(> .qbs) {
   background: color-mix(in oklab, var(--_soft) 60%, var(--_paper));
   vertical-align: 3px;
   content: "";
-}
-.qbs-from > span:not(:last-child) {
-  flex-shrink: 0;
 }
 
 /* Menus */
@@ -515,8 +627,6 @@ main:has(> .qbs) {
   border-top: var(--_border);
 }
 .qbs-item {
-  display: flex;
-  align-items: center;
   gap: 10px;
   width: 100%;
   min-height: 32px;
@@ -533,10 +643,6 @@ main:has(> .qbs) {
   outline: none;
   background: var(--_hover);
 }
-.qbs-item[aria-checked="true"] {
-  color: var(--_ink);
-  font-weight: 550;
-}
 .qbs-item .qbs-plain {
   display: contents;
 }
@@ -545,26 +651,11 @@ main:has(> .qbs) {
   align-items: center;
   gap: 6px;
 }
-.qbs-item .qbs-end:not(.qbs-switch) {
-  color: var(--_soft);
-  font-weight: 400;
-}
-.qbs-two > span {
-  display: grid;
-  min-width: 0;
-}
-.qbs-two b {
-  color: var(--_ink);
-  font-weight: 530;
-}
 .qbs-two i {
   color: var(--_soft);
   line-height: 16px;
 }
 .qbs-box {
-  display: grid;
-  flex-shrink: 0;
-  place-items: center;
   width: 16px;
   height: 16px;
   border-radius: 4px;
@@ -608,16 +699,10 @@ main:has(> .qbs) {
   display: flex;
   flex-direction: column;
 }
-.qbs-cause-menu > * {
-  flex-shrink: 0;
-}
 .qbs-cause-menu > .qbs-search {
   width: auto;
   height: 34px;
   margin: 3px;
-}
-.qbs-cause-menu > .qbs-menu-scroll {
-  flex: 1;
 }
 .qbs-menu-scroll .qbs-two i {
   display: -webkit-box;
@@ -681,9 +766,7 @@ main:has(> .qbs) {
   margin-bottom: 0 !important;
 }
 .qbs-dialog footer {
-  display: flex;
   flex-shrink: 0;
-  align-items: center;
   gap: 8px;
   padding: 18px 24px 22px;
 }
@@ -698,10 +781,6 @@ main:has(> .qbs) {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 0 10px;
-}
-.qbs-field > span:first-child i {
-  color: var(--_soft);
-  font-weight: 400;
 }
 fieldset.qbs-field {
   gap: 0;
@@ -760,13 +839,7 @@ button.qbs-input {
   box-shadow: inset 0 0 0 1.5px var(--_ink);
   color: var(--_ink);
 }
-.qbs-choices label:has(:focus-visible) {
-  outline: 2px solid var(--_focus);
-  outline-offset: 2px;
-}
 :is(.qbs-radio, .qbs-check) {
-  display: flex;
-  align-items: center;
   gap: 10px;
   min-height: 34px;
   margin: 0 -8px;
@@ -797,11 +870,6 @@ button.qbs-input {
   font-weight: 400;
   white-space: pre-line;
 }
-.qbs-goodbye b,
-.qbs-matches b {
-  color: var(--_ink);
-  font-weight: 530;
-}
 .qbs-matches {
   display: grid;
   margin: -10px 0 14px;
@@ -813,8 +881,6 @@ button.qbs-input {
   margin: -8px 0 14px;
 }
 .qbs-similar {
-  display: flex;
-  align-items: center;
   gap: 8px;
   margin: -8px 0 16px !important;
   padding: 8px 11px !important;
@@ -862,9 +928,6 @@ button.qbs-input {
 .qbs-versus dl > div {
   display: flex;
   justify-content: space-between;
-}
-.qbs-versus dt {
-  color: var(--_mid);
 }
 .qbs-outcome {
   display: grid;
@@ -950,9 +1013,6 @@ button.qbs-input {
 }
 .qbs-empty .qbs-btn {
   margin-top: 12px;
-}
-.qbs-loading {
-  flex: 1;
 }
 .qbs-bone {
   display: block;

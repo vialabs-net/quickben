@@ -9,8 +9,6 @@
   margin-top: -12px;
 }
 .qbs-title-row {
-  display: flex;
-  align-items: center;
   gap: 8px;
 }
 .qbs-title-row h1 {
@@ -37,26 +35,16 @@
   font-size: 14px;
   font-weight: 510;
 }
-.qbs-scope:is(:hover, [aria-expanded="true"]) {
-  background: var(--_wash);
-}
 .qbs-overdue {
   color: var(--_bad);
   font-size: 13px;
 }
-.qbs-overdue:hover {
-  background: var(--_bad-soft);
-}
 .qbs-tab-row {
-  display: flex;
-  align-items: center;
   justify-content: space-between;
   gap: 16px;
   margin-top: 14px;
 }
 .qbs-tabs {
-  display: flex;
-  align-items: center;
   gap: 20px;
   min-width: 0;
   overflow: auto hidden;
@@ -88,17 +76,13 @@
   content: "";
 }
 .qbs-tools {
-  display: flex;
   flex-shrink: 0;
-  align-items: center;
   gap: 4px;
   padding-bottom: 2px;
 }
 .qbs-applied {
-  display: flex;
   flex-shrink: 0;
   flex-wrap: wrap;
-  align-items: center;
   gap: 6px;
   padding: 8px var(--_gap);
   border-bottom: var(--_border);
@@ -111,12 +95,6 @@
   padding: 0 7px 0 9px;
   border-radius: 6px;
   background: var(--_wash);
-}
-.qbs-applied button:not(.qbs-link):hover {
-  background: var(--_hover);
-}
-.qbs-applied i {
-  color: var(--_soft);
 }
 .qbs-body {
   display: flex;
@@ -136,9 +114,6 @@
 .qbs .qb-kanban-grid {
   padding: 0 var(--_gap) 22px;
   scroll-padding: var(--_gap);
-}
-.qbs .qb-kanban-lane > header > svg {
-  color: var(--_soft);
 }
 .qbs .qb-kanban-lane > header h2 {
   font-size: 14px;
@@ -197,10 +172,6 @@
   margin-top: 2px;
   line-height: 19px;
 }
-.qbs-tile-cause b {
-  color: var(--_ink);
-  font-weight: 550;
-}
 .qbs-tile-flags {
   display: flex;
   flex-wrap: wrap;
@@ -211,17 +182,13 @@
   display: none;
 }
 .qbs-tile-foot {
-  display: flex;
-  align-items: center;
   justify-content: space-between;
   gap: 8px;
   min-height: 24px;
   margin-top: 13px;
 }
 .qbs-tile-people {
-  display: flex;
   flex-shrink: 0;
-  align-items: center;
   gap: 8px;
   color: var(--_soft);
 }
@@ -241,9 +208,6 @@
   padding: 8px !important;
   border-radius: var(--_radius);
   color: var(--_mid);
-}
-.qbs-see-more:hover {
-  background: var(--_hover);
 }
 
 /* While the cases load */
@@ -281,8 +245,6 @@
   position: sticky;
   inset-block-start: 0;
   z-index: 2;
-  display: flex;
-  align-items: center;
   gap: 8px;
   height: 40px;
   padding: 0 var(--_gap);
@@ -307,8 +269,6 @@
   font-weight: 580;
 }
 .qbs-row-cause {
-  display: flex;
-  align-items: center;
   gap: 4px 8px;
   min-width: 0;
 }

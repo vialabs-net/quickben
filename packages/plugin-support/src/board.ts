@@ -202,18 +202,13 @@ function dataOf(state: SupportState, incident: IncidentRecord, required: readonl
       (required.includes(key) || Object.hasOwn(incident.data, key)) &&
       !(isContact(key) && incident[key]),
   );
-  return keys.map((key) => {
-    const datum = incident.data[key];
-    return {
-      key,
-      required: required.includes(key),
-      value: datum?.value ?? null,
-      source: datum?.source ?? null,
-      note: datum?.note ?? null,
-      requestedAt: datum?.requestedAt ?? null,
-      providedAt: datum?.providedAt ?? null,
-    };
-  });
+  const none = { value: null, source: null, note: null, requestedAt: null, providedAt: null };
+  return keys.map((key) => ({
+    ...none,
+    ...incident.data[key],
+    key,
+    required: required.includes(key),
+  }));
 }
 
 async function relatedOf(qb: Quickben, where: object) {

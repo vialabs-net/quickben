@@ -1,6 +1,7 @@
 /** Times, deadlines and names as the screens write them. */
 import { dateInTimeZone } from "@quickben/core";
 
+import { isSystem } from "./board";
 import { supportMessages } from "./messages";
 
 import type { SupportIcon } from "../options";
@@ -96,8 +97,8 @@ export function dueOf(
   const { kind, dueAt } = deadline;
   const left = minutesBetween(now, new Date(dueAt));
   const when = moment(i18n, dueAt, now);
-  const isSystem = processes.some(({ id, system }) => id === card.process && system);
-  const name = t(kind === "firstResponse" && isSystem ? "deadline.take" : `deadline.${kind}`);
+  const isAboutApp = isSystem(processes, card.process);
+  const name = t(kind === "firstResponse" && isAboutApp ? "deadline.take" : `deadline.${kind}`);
   const at =
     dayOffset(i18n, dueAt, now) === 0 ? clock(i18n, dueAt) : i18n.lower(dayName(i18n, dueAt, now));
   const titled = (title: string) =>
@@ -191,11 +192,11 @@ export function placeOf(
     (icon) => icon !== null && icon !== undefined,
   );
   const shown = facts.filter(({ key, icon }) => isShown.has(key) && icon === null);
-  const isSystem = options.processes.some(({ id, system }) => id === card.process && system);
+  const isAboutApp = isSystem(options.processes, card.process);
   const unknown = options.facts.filter(({ key, card: isCard }) => isCard && !card.facts[key]);
   const texts = [
     ...shown.map(({ value }) => value),
-    ...(isSystem ? [] : unknown).map(({ label }) =>
+    ...(isAboutApp ? [] : unknown).map(({ label }) =>
       i18n.scope(supportMessages).t("fact.unknownOne", { name: i18n.text(label) }),
     ),
   ];

@@ -22,7 +22,7 @@ import {
 import { saveDraft } from "../src/replies";
 
 import { actionsIn, causeByCode, eventsIn, incidentsIn, onlyIncident } from "./read";
-import { actor, hour, setup } from "./setup";
+import { actor, hour, setup, withIncident } from "./setup";
 
 import type { Quickben } from "@quickben/core";
 
@@ -99,12 +99,9 @@ describe("the catalog", () => {
 
 describe("a merge", () => {
   it("moves the incidents, and the old code keeps working in the detectors", async () => {
-    const { qb, shop } = await setup();
-    shop.order("u1", "rejected");
-    await runSupport(qb);
+    const { qb, shop, id } = await withIncident();
     const from = await causeByCode(qb, "ORD-REJECTED");
     const into = await createCause(qb, cause);
-    const { id } = await onlyIncident(qb);
     await confirmCause(qb, id, from.id, actor);
     expect(await mergeCauses(qb, from.id, into.id, actor)).toEqual({ moved: 1 });
     expect(await mergeCauses(qb, from.id, into.id, actor)).toEqual({ moved: 0 });
@@ -124,9 +121,7 @@ describe("a merge", () => {
   });
 
   it("closes the second incident of the same person as a duplicate", async () => {
-    const { qb, shop } = await setup();
-    shop.order("u1", "rejected");
-    await runSupport(qb);
+    const { qb } = await withIncident();
     const from = await createCause(qb, cause);
     const into = await causeByCode(qb, "ORD-REJECTED");
     await createIncident(
@@ -232,9 +227,7 @@ describe("a person", () => {
   });
 
   it("closes their open incident without counting it as solved", async () => {
-    const { qb, shop } = await setup();
-    shop.order("u1", "rejected");
-    await runSupport(qb);
+    const { qb } = await withIncident();
     await eraseSubject(qb, "user:u1");
     expect(await onlyIncident(qb)).toMatchObject({
       status: "resolved",
@@ -277,10 +270,7 @@ describe("what solved the cases", () => {
   });
 
   it("follows a merge, with the replies and the old code", async () => {
-    const { qb, shop } = await setup();
-    shop.order("u1", "rejected");
-    await runSupport(qb);
-    const { id: incident } = await onlyIncident(qb);
+    const { qb, id: incident } = await withIncident();
     await closeIncident(qb, incident, "Paid", actor);
     const from = await causeByCode(qb, "ORD-REJECTED");
     const into = await causeByCode(qb, "ORD-UNFINISHED");

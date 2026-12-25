@@ -34,7 +34,6 @@ import type { StaffActor } from "./records";
 import type {
   AnyEndpoint,
   EndpointAccessArgs,
-  EndpointDefinition,
   Quickben,
   QuickbenUser,
   RequestContext,
@@ -67,31 +66,35 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
   };
 
   /** An endpoint that changes one record and answers `{ ok: true }`. */
-  const edit = <const P extends string, S extends z.ZodType>(
-    route: Pick<EndpointDefinition<P, object, undefined>, "method" | "path"> & {
-      readonly operationId: string;
-      readonly summary: string;
-    },
+  const edit = <S extends z.ZodType>(
+    route: `${"PATCH" | "POST" | "PUT"} /support/${string}`,
+    operationId: string,
+    summary: string,
     body: S,
     work: (
       call: { readonly qb: Quickben; readonly id: string; readonly params: Record<string, string> },
       body: z.output<S>,
       actor: StaffActor,
     ) => Promise<void>,
-  ) =>
-    defineEndpoint({
+  ) => {
+    const [method, path] = route.split(" ") as ["PUT", string];
+    return defineEndpoint({
       ...base,
-      ...route,
+      method,
+      path,
+      operationId,
+      summary,
       input: { body },
       output: schemas.okOutput,
       handler: async (call) => {
         const params = call.input.params as Record<string, string>;
         const id = params.id ?? "";
         await work({ qb: call.qb, id, params }, call.input.body, await staff(call));
-        await changed(call, route.operationId, id);
+        await changed(call, operationId, id);
         return ok;
       },
     });
+  };
 
   const incidents = [
     defineEndpoint({
@@ -155,82 +158,58 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
       handler: async (call) => readIncident(call.qb, call.input.params.id, await staff(call)),
     }),
     edit(
-      {
-        method: "PUT",
-        path: "/support/incidents/:id/assignee",
-        operationId: "support.incident.assign",
-        summary: "Assign an incident, or leave it without anyone",
-      },
+      "PUT /support/incidents/:id/assignee",
+      "support.incident.assign",
+      "Assign an incident, or leave it without anyone",
       schemas.assigneeInput,
       ({ qb, id }, { assignee }, actor) => assignIncident(qb, id, assignee, actor),
     ),
     edit(
-      {
-        method: "PUT",
-        path: "/support/incidents/:id/status",
-        operationId: "support.incident.move",
-        summary: "Move an open incident",
-      },
+      "PUT /support/incidents/:id/status",
+      "support.incident.move",
+      "Move an open incident",
       schemas.statusInput,
       ({ qb, id }, { status }, actor) => setStatus(qb, id, status, actor),
     ),
     edit(
-      {
-        method: "PUT",
-        path: "/support/incidents/:id/severity",
-        operationId: "support.incident.severity",
-        summary: "Change the severity of an incident",
-      },
+      "PUT /support/incidents/:id/severity",
+      "support.incident.severity",
+      "Change the severity of an incident",
       schemas.severityInput,
       ({ qb, id }, { severity }, actor) => setSeverity(qb, id, severity, actor),
     ),
     edit(
-      {
-        method: "PUT",
-        path: "/support/incidents/:id/review",
-        operationId: "support.incident.review",
-        summary: "Choose when to look again at an incident that waits",
-      },
+      "PUT /support/incidents/:id/review",
+      "support.incident.review",
+      "Choose when to look again at an incident that waits",
       schemas.reviewInput,
       ({ qb, id }, { review }, actor) => setReview(qb, id, review, actor),
     ),
     edit(
-      {
-        method: "PUT",
-        path: "/support/incidents/:id/cause",
-        operationId: "support.incident.cause",
-        summary: "Confirm the cause of an incident, or change it",
-      },
+      "PUT /support/incidents/:id/cause",
+      "support.incident.cause",
+      "Confirm the cause of an incident, or change it",
       schemas.confirmCauseInput,
       ({ qb, id }, { cause }, actor) => confirmCause(qb, id, cause, actor),
     ),
     edit(
-      {
-        method: "PUT",
-        path: "/support/incidents/:id/contact",
-        operationId: "support.incident.contact",
-        summary: "Correct the email or the phone of the person",
-      },
+      "PUT /support/incidents/:id/contact",
+      "support.incident.contact",
+      "Correct the email or the phone of the person",
       schemas.contactInput,
       ({ qb, id }, contact, actor) => setContact(qb, id, contact, actor),
     ),
     edit(
-      {
-        method: "PUT",
-        path: "/support/incidents/:id/data/:key",
-        operationId: "support.incident.datum",
-        summary: "Write down a datum of the incident, or clear it",
-      },
+      "PUT /support/incidents/:id/data/:key",
+      "support.incident.datum",
+      "Write down a datum of the incident, or clear it",
       schemas.datumInput,
       ({ qb, id, params }, { value }, actor) => saveDatum(qb, id, params.key ?? "", value, actor),
     ),
     edit(
-      {
-        method: "POST",
-        path: "/support/incidents/:id/notes",
-        operationId: "support.incident.note",
-        summary: "Write a note that only support reads",
-      },
+      "POST /support/incidents/:id/notes",
+      "support.incident.note",
+      "Write a note that only support reads",
       schemas.noteInput,
       async ({ qb, id }, { body }, actor) => {
         await addNote(qb, id, body, actor);
@@ -239,32 +218,23 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
       },
     ),
     edit(
-      {
-        method: "POST",
-        path: "/support/incidents/:id/handoff",
-        operationId: "support.incident.handoff",
-        summary: "Hand an incident over to development or a provider, or take it back",
-      },
+      "POST /support/incidents/:id/handoff",
+      "support.incident.handoff",
+      "Hand an incident over to development or a provider, or take it back",
       schemas.handOffInput,
       ({ qb, id }, input, actor) => handOff(qb, id, input, actor),
     ),
     edit(
-      {
-        method: "POST",
-        path: "/support/incidents/:id/resolve",
-        operationId: "support.incident.resolve",
-        summary: "Close an incident",
-      },
+      "POST /support/incidents/:id/resolve",
+      "support.incident.resolve",
+      "Close an incident",
       schemas.reasonInput,
       ({ qb, id }, { reason }, actor) => closeIncident(qb, id, reason, actor),
     ),
     edit(
-      {
-        method: "POST",
-        path: "/support/incidents/:id/reopen",
-        operationId: "support.incident.reopen",
-        summary: "Reopen a closed incident",
-      },
+      "POST /support/incidents/:id/reopen",
+      "support.incident.reopen",
+      "Reopen a closed incident",
       schemas.reasonInput,
       ({ qb, id }, { reason }, actor) => openAgain(qb, id, reason, actor),
     ),
@@ -309,13 +279,9 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
         const { params, body } = call.input;
         const { requestKey, ...message } = body;
         const actor = await staff(call);
-        const {
-          id,
-          state: result,
-          error,
-        } = await sendReply(call.qb, params.id, message, requestKey, actor);
+        const sent = await sendReply(call.qb, params.id, message, requestKey, actor);
         await changed(call, "support.reply.send", params.id);
-        return { id, state: result, error };
+        return { id: sent.id, state: sent.state, error: sent.error };
       },
     }),
     defineEndpoint({
@@ -424,12 +390,9 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
         schemas.causeDetailOutput.parse(await readCause(qb, input.params.id)),
     }),
     edit(
-      {
-        method: "PATCH",
-        path: "/support/causes/:id",
-        operationId: "support.cause.update",
-        summary: "Edit a cause",
-      },
+      "PATCH /support/causes/:id",
+      "support.cause.update",
+      "Edit a cause",
       schemas.causeUpdateInput,
       ({ qb, id }, fields) => updateCause(qb, id, fields),
     ),

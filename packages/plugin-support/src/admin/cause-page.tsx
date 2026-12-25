@@ -4,7 +4,7 @@ import { ChevronRight, Mail, Merge, Pencil } from "lucide-react";
 import { useState } from "react";
 
 import { useBoard, useCause } from "./api";
-import { isOpen, sortCards } from "./board";
+import { isOpen, isSystem, sortCards } from "./board";
 import { calling, Go, useGo, useNow, useOptions, useText } from "./context";
 import { CauseDialog, MergeDialog } from "./dialogs";
 import { capital, personName, placesOf, term, typical } from "./format";
@@ -297,7 +297,6 @@ export function CausePage({ id }: Readonly<{ id: string }>) {
   const [opened, setOpened] = useState<"edit" | "merge" | null>(null);
   if (!cause) return <CauseState {...(error ? { status: error.status } : {})} />;
   const close = calling(setOpened, null);
-  const isSystem = processes.some((process) => process.id === cause.process && process.system);
   return (
     <>
       <header className="qbs-page-head">
@@ -313,7 +312,7 @@ export function CausePage({ id }: Readonly<{ id: string }>) {
               <ActionButton icon={Pencil} onClick={calling(setOpened, "edit")}>
                 {t("action.edit")}
               </ActionButton>
-              {cause.counts.open > 1 && !isSystem && (
+              {cause.counts.open > 1 && !isSystem(processes, cause.process) && (
                 <Go to={`/group?cause=${cause.id}`} className={buttonLook("primary")}>
                   <Mail {...line(15)} />
                   <span>{t("cause.replyAll")}</span>

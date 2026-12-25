@@ -2,7 +2,6 @@
 
 import { statuses } from "../records";
 
-import { paths } from "./api";
 import { useOptions, useText } from "./context";
 import { moment } from "./format";
 import { StatusIcon } from "./icons";
@@ -65,7 +64,7 @@ export function ReviewMenu({
   incident: { id, reviews, deadlines },
 }: Readonly<{ incident: Pick<IncidentDetail, "id" | "reviews" | "deadlines"> }>) {
   const { i18n, t } = useText();
-  const { act, send } = useCaseOperations();
+  const { set } = useCaseOperations();
   const end = deadlines.find(({ kind, metAt }) => kind === "solution" && !metAt)?.dueAt;
   return (
     <Menu label={t("review.change")} className="qbs-link" button={t("action.change")}>
@@ -73,7 +72,7 @@ export function ReviewMenu({
         <MenuItem
           key={review}
           note={end && at > end ? t("review.late") : moment(i18n, at, new Date())}
-          onSelect={() => void act(() => send("PUT", `${paths.incident(id)}/review`, { review }))}
+          onSelect={() => void set(id, "review", review)}
         >
           {t(`review.${review}`)}
         </MenuItem>

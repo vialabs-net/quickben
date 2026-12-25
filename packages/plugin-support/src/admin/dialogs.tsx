@@ -8,13 +8,14 @@ import { documentToText, fillKnown } from "../message";
 import { resolvers, severities } from "../records";
 
 import { paths, useCause, useCauses, useIncident, useSend } from "./api";
+import { isSystem } from "./board";
 import { CauseInput } from "./cause-picker";
 import { calling, useGo, useOptions, useSupport, useText } from "./context";
 import { firstName, term } from "./format";
 import { line } from "./icons";
 import { isAnswered } from "./message";
 import { useCaseOperations } from "./operations";
-import { Avatar, Checkbox, Choices, Dialog, Field, TextInput } from "./parts";
+import { ActionButton, Avatar, Checkbox, Choices, Dialog, Field, TextInput } from "./parts";
 import { similarTo } from "./search";
 
 import type { Resolver, Severity } from "../process";
@@ -45,10 +46,9 @@ export function ResolveDialog({
   const solutions = (detail?.solutions ?? []).slice(0, MAX_SOLUTIONS);
   const isOther = choice === OTHER || solutions.length === 0;
   const reason = isOther ? text.trim() : (choice ?? "");
-  const isSystem = processes.some(({ id, system }) => id === card.process && system);
   const email = channels.find(({ format }) => format === "email");
   const hasAddress = incident?.channels.some(({ id, address }) => id === email?.id && address);
-  const goodbye = !isSystem && email && hasAddress ? closing : null;
+  const goodbye = !isSystem(processes, card.process) && email && hasAddress ? closing : null;
   // By default, only to who asked for help or already got a message.
   const isWaiting = incident && (incident.detectedCause === null || isAnswered(incident));
   const tells = goodbye !== null && (isTelling ?? isWaiting === true);
@@ -116,8 +116,9 @@ export function ResolveDialog({
         {isOther && (
           <>
             <TextInput
-              value={text}
+              bare
               label={t("resolve.sentence")}
+              value={text}
               placeholder={t("resolve.sentence")}
               onChange={setText}
             />
@@ -165,9 +166,12 @@ export function ReopenDialog({
       onSubmit={submit}
       onClose={onClose}
     >
-      <Field label={t("reopen.reason")}>
-        <TextInput value={reason} placeholder={t("reopen.example")} onChange={setReason} />
-      </Field>
+      <TextInput
+        label={t("reopen.reason")}
+        value={reason}
+        placeholder={t("reopen.example")}
+        onChange={setReason}
+      />
     </Dialog>
   );
 }
@@ -218,16 +222,16 @@ export function NewIncidentDialog({
       onClose={onClose}
     >
       {people && (
-        <Field label={t("new.person")} hint={t("optional")}>
-          <TextInput
-            value={person ? (person.name ?? person.detail ?? "") : search}
-            placeholder={t("new.personExample")}
-            onChange={(value) => {
-              setPerson(null);
-              setSearch(value);
-            }}
-          />
-        </Field>
+        <TextInput
+          label={t("new.person")}
+          hint={t("optional")}
+          value={person ? (person.name ?? person.detail ?? "") : search}
+          placeholder={t("new.personExample")}
+          onChange={(value) => {
+            setPerson(null);
+            setSearch(value);
+          }}
+        />
       )}
       {matches.length > 0 && (
         <div className="qbs-matches" role="listbox" aria-label={t("new.people")}>
@@ -250,26 +254,23 @@ export function NewIncidentDialog({
       {query !== null && found && matches.length === 0 && (
         <p className="qbs-hint">{t("new.nobody", { search: term_ })}</p>
       )}
-      <Field label={t("new.story")}>
-        <TextInput
-          rows={3}
-          value={summary}
-          placeholder={t("new.storyExample")}
-          onChange={setSummary}
-        />
-      </Field>
+      <TextInput
+        label={t("new.story")}
+        rows={3}
+        value={summary}
+        placeholder={t("new.storyExample")}
+        onChange={setSummary}
+      />
       {initial === null && processes.length > 1 && (
-        <Field label={t("board.process")} group>
-          <Choices
-            label={t("board.process")}
-            options={processes.map(({ id, label }) => ({ id, label: i18n.text(label) }))}
-            value={process}
-            onChange={(id) => {
-              setProcess(id);
-              setCause(null);
-            }}
-          />
-        </Field>
+        <Choices
+          label={t("board.process")}
+          options={processes.map(({ id, label }) => ({ id, label: i18n.text(label) }))}
+          value={process}
+          onChange={(id) => {
+            setProcess(id);
+            setCause(null);
+          }}
+        />
       )}
       <Field label={t("case.cause")} hint={t("new.causeHint")} group>
         <CauseInput
@@ -326,14 +327,13 @@ export function ContactDialog({
       onSubmit={submit}
       onClose={onClose}
     >
-      <Field label={t("contact.email")}>
-        <TextInput
-          type="email"
-          value={email}
-          placeholder={t("contact.example")}
-          onChange={setEmail}
-        />
-      </Field>
+      <TextInput
+        label={t("contact.email")}
+        type="email"
+        value={email}
+        placeholder={t("contact.example")}
+        onChange={setEmail}
+      />
     </Dialog>
   );
 }
@@ -366,50 +366,32 @@ export function HandOffDialog({
       onSubmit={submit}
       onClose={onClose}
     >
-      <ResolverField
+      <Choices
         label={t("handoff.who")}
-        options={resolvers.filter((id) => id !== "support")}
+        options={(["development", "provider"] as const).map((id) => ({
+          id,
+          label: t(`resolver.${id}`),
+        }))}
         value={resolver}
         onChange={setResolver}
       />
       {isProvider && (
-        <Field label={t("handoff.name")} hint={t("optional")}>
-          <TextInput value={name} maxLength={120} onChange={setName} />
-        </Field>
-      )}
-      <Field label={t("handoff.note")}>
         <TextInput
-          rows={3}
-          value={note}
-          placeholder={t("handoff.noteExample")}
-          onChange={setNote}
+          label={t("handoff.name")}
+          hint={t("optional")}
+          value={name}
+          maxLength={120}
+          onChange={setName}
         />
-      </Field>
-    </Dialog>
-  );
-}
-
-function ResolverField({
-  label,
-  options = resolvers,
-  value,
-  onChange,
-}: Readonly<{
-  label: string;
-  options?: readonly Resolver[];
-  value: Resolver;
-  onChange: (value: Resolver) => void;
-}>) {
-  const { t } = useText();
-  return (
-    <Field label={label} group>
-      <Choices
-        label={label}
-        options={options.map((id) => ({ id, label: t(`resolver.${id}`) }))}
-        value={value}
-        onChange={onChange}
+      )}
+      <TextInput
+        label={t("handoff.note")}
+        rows={3}
+        value={note}
+        placeholder={t("handoff.noteExample")}
+        onChange={setNote}
       />
-    </Field>
+    </Dialog>
   );
 }
 
@@ -445,14 +427,14 @@ export function DatumDialog({
       onClose={onClose}
     >
       {fields.map(({ key, label }) => (
-        <Field key={key} label={label}>
-          <TextInput
-            value={values[key] ?? ""}
-            onChange={(value) => {
-              setValues({ ...values, [key]: value });
-            }}
-          />
-        </Field>
+        <TextInput
+          key={key}
+          label={label}
+          value={values[key] ?? ""}
+          onChange={(value) => {
+            setValues({ ...values, [key]: value });
+          }}
+        />
       ))}
     </Dialog>
   );
@@ -519,71 +501,68 @@ export function CauseDialog({
       onSubmit={submit}
       onClose={onClose}
     >
-      <Field label={t("cause.name")}>
-        <TextInput
-          value={title}
-          maxLength={120}
-          placeholder={t("cause.nameExample")}
-          onChange={setTitle}
-        />
-      </Field>
+      <TextInput
+        label={t("cause.name")}
+        value={title}
+        maxLength={120}
+        placeholder={t("cause.nameExample")}
+        onChange={setTitle}
+      />
       {similar && (
         <p className="qbs-similar">
           <Copy {...line(15)} />
           <span>{t("cause.similar", { title: similar.title })}</span>
-          <button
-            type="button"
-            className="qbs-link"
+          <ActionButton
+            look="link"
             onClick={() => {
               onClose();
               (onUse ?? onSaved)(similar.id);
             }}
           >
             {t("cause.useThat")}
-          </button>
+          </ActionButton>
         </p>
       )}
       {!cause && processes.length > 1 && (
-        <Field label={t("board.process")} group>
-          {initialProcess === undefined ? (
-            <Choices
-              label={t("board.process")}
-              options={processes.map(({ id, label }) => ({ id, label: i18n.text(label) }))}
-              value={process}
-              onChange={setProcess}
-            />
-          ) : (
-            <span>{i18n.text(processes.find(({ id }) => id === process)?.label)}</span>
-          )}
-        </Field>
-      )}
-      <Field label={t("cause.when")}>
-        <TextInput
-          rows={2}
-          maxLength={2000}
-          value={explanation}
-          placeholder={t("cause.whenExample")}
-          onChange={setExplanation}
+        <Choices
+          label={t("board.process")}
+          options={processes
+            .filter(({ id }) => id === initialProcess || initialProcess === undefined)
+            .map(({ id, label }) => ({ id, label: i18n.text(label) }))}
+          value={process}
+          onChange={setProcess}
         />
-      </Field>
-      {cause && (
-        <Field label={t("cause.solution")} hint={t("cause.solutionHint")}>
-          <TextInput rows={4} value={solution} onChange={setSolution} />
-        </Field>
       )}
-      <Field
+      <TextInput
+        label={t("cause.when")}
+        rows={2}
+        maxLength={2000}
+        value={explanation}
+        placeholder={t("cause.whenExample")}
+        onChange={setExplanation}
+      />
+      {cause && (
+        <TextInput
+          label={t("cause.solution")}
+          hint={t("cause.solutionHint")}
+          rows={4}
+          value={solution}
+          onChange={setSolution}
+        />
+      )}
+      <Choices
         label={t("cause.severity")}
         hint={t("cause.answerIn", { term: term(i18n, terms.firstResponseMinutes, workday) })}
-        group
-      >
-        <Choices
-          label={t("cause.severity")}
-          options={severities.map((id) => ({ id, label: t(`severity.${id}`) }))}
-          value={severity}
-          onChange={setSeverity}
-        />
-      </Field>
-      <ResolverField label={t("cause.resolver")} value={resolver} onChange={setResolver} />
+        options={severities.map((id) => ({ id, label: t(`severity.${id}`) }))}
+        value={severity}
+        onChange={setSeverity}
+      />
+      <Choices
+        label={t("cause.resolver")}
+        options={resolvers.map((id) => ({ id, label: t(`resolver.${id}`) }))}
+        value={resolver}
+        onChange={setResolver}
+      />
     </Dialog>
   );
 }

@@ -79,7 +79,7 @@ export type { EmailBrand, RenderedEmail } from "./email";
 export type { WorkingHours } from "./hours";
 export type { DetectionResult } from "./detection";
 export type { SupportRun } from "./run";
-export type { CauseCounts, CauseInput, ReplyInput } from "./causes";
+export type { CauseInput, ReplyInput } from "./causes";
 export type { HandOff, NewIncident } from "./incidents";
 export type { Draft, Exclusion, GroupReply, Reply } from "./replies";
 export type { RefusalReason } from "./errors";

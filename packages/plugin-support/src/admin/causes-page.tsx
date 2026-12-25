@@ -156,6 +156,9 @@ export function CausesPage() {
       named.filter(({ id, process: own }) => id !== cause.id && own === cause.process),
     );
   const close = calling(setOpened, null);
+  const show = (id: string) => {
+    go(`/causes/${id}`);
+  };
   const head = (id: Order, isRight = false) => (
     <th scope="col" aria-sort={id === order ? "descending" : undefined}>
       <button type="button" onClick={calling(setOrder, id)}>
@@ -254,19 +257,11 @@ export function CausesPage() {
           title={opened.create}
           {...(process === ALL ? {} : { process })}
           onClose={close}
-          onSaved={(id) => {
-            go(`/causes/${id}`);
-          }}
+          onSaved={show}
         />
       )}
       {opened && "merge" in opened && (
-        <MergeDialog
-          cause={opened.merge}
-          onClose={close}
-          onMerged={(id) => {
-            go(`/causes/${id}`);
-          }}
-        />
+        <MergeDialog cause={opened.merge} onClose={close} onMerged={show} />
       )}
     </>
   );

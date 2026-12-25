@@ -21,17 +21,13 @@
 .qbs-composer > header,
 .qbs-composer > footer,
 .qbs-line {
-  display: flex;
   flex-shrink: 0;
-  align-items: center;
   gap: 4px;
   height: 44px;
   padding: 0 8px 0 var(--_side, 18px);
   border-bottom: var(--_border);
 }
 .qbs-composer > header h2 {
-  display: flex;
-  align-items: center;
   gap: 7px;
 }
 .qbs-composer > header .qbs-tool {
@@ -58,11 +54,6 @@
   flex-shrink: 0;
   width: 46px;
 }
-.qbs-line b,
-.qbs-line input {
-  color: var(--_ink);
-  font-weight: 530;
-}
 label.qbs-line:focus-within {
   border-color: var(--_focus);
   box-shadow: inset 0 -1px 0 var(--_focus);
@@ -77,8 +68,6 @@ label.qbs-line:focus-within {
   border-bottom: 0;
 }
 .qbs-state {
-  display: flex;
-  align-items: center;
   gap: 7px;
   min-width: 0;
   font-size: 12.5px;
@@ -97,8 +86,6 @@ textarea.qbs-plain {
   field-sizing: content;
 }
 .qbs-outcome-row {
-  display: flex;
-  align-items: center;
   gap: 8px 12px;
   padding: 16px 16px 16px 18px;
 }
@@ -167,9 +154,6 @@ textarea.qbs-plain {
 }
 .qbs-prose li p {
   padding: 2px 0;
-}
-.qbs-prose li::marker {
-  color: var(--_soft);
 }
 .qbs-prose blockquote {
   margin: 4px 0;
@@ -291,22 +275,13 @@ textarea.qbs-plain {
 .qbs-slash .qbs-item:hover {
   background: none;
 }
-.qbs-slash .qbs-item[data-active="true"] {
-  background: var(--_hover);
-}
 .qbs-insert-icon {
-  display: grid;
-  flex-shrink: 0;
-  place-items: center;
   width: 26px;
   height: 26px;
   border-radius: 6px;
   background: var(--_paper);
   box-shadow: inset 0 0 0 1px var(--_line);
   color: var(--_mid);
-}
-.qbs-slash .qbs-insert-icon + .qbs-cut {
-  flex-shrink: 0;
 }
 .qbs-slash kbd {
   flex-shrink: 0;
@@ -318,8 +293,6 @@ textarea.qbs-plain {
 }
 .qbs-bubble {
   z-index: 60;
-  display: flex;
-  align-items: center;
   gap: 2px;
   height: 38px;
   max-width: calc(100cqw - 24px);
@@ -344,8 +317,6 @@ textarea.qbs-plain {
   color: var(--_blue);
 }
 .qbs-address {
-  display: flex;
-  align-items: center;
   gap: 4px;
 }
 .qbs-address > input {

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { fillKnown, isEmptyDocument, textToDocument, variablesOf } from "../message";
 
 import { paths, request } from "./api";
+import { isSystem } from "./board";
 import { useOptions, useSupport } from "./context";
 
 import type { MessageDocument } from "../document";
@@ -50,7 +51,7 @@ export function useMissing({ subject, body }: Written, values: VariableValues | 
 
 export function useChannels({ process }: IncidentDetail) {
   const { channels, processes } = useOptions();
-  return processes.some(({ id, system }) => id === process && system) ? [] : channels;
+  return isSystem(processes, process) ? [] : channels;
 }
 
 export const isAnswered = ({ events }: Pick<IncidentDetail, "events">): boolean =>

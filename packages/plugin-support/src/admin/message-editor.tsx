@@ -46,6 +46,7 @@ import { fromMessage, isUnfinished, toMessage } from "./editor-content";
 import { Callout, ImageInput, LinkButton, Picture, ValuesContext, Variable } from "./editor-nodes";
 import { line } from "./icons";
 import { Menu, MenuItem, place } from "./menu";
+import { ActionButton, IconButton } from "./parts";
 
 import type { MessageDocument } from "../document";
 import type { VariableValues } from "../message";
@@ -190,31 +191,37 @@ function AddressForm({
           setHref(event.currentTarget.value);
         }}
       />
-      <button type="submit" className="qbs-btn qbs-primary qbs-small">
+      <ActionButton look="primary" small submit>
         {t("editor.setLink")}
-      </button>
+      </ActionButton>
       {onRemove && (
-        <button type="button" className="qbs-btn qbs-ghost qbs-small" onClick={onRemove}>
+        <ActionButton look="ghost" small onClick={onRemove}>
           {t("editor.removeLink")}
-        </button>
+        </ActionButton>
       )}
     </form>
   );
 }
 
+const useAttribute = (editor: Editor, type: "link" | "button" | "image", name: string): string =>
+  useEditorState({
+    editor,
+    selector: ({ editor: current }) => {
+      const value: unknown = current.getAttributes(type)[name];
+      return typeof value === "string" ? value : "";
+    },
+  });
+
 function FormatBar({ editor }: Readonly<{ editor: Editor }>) {
   const { t } = useText();
   const [isLinking, setLinking] = useState(false);
-  const { kind, active, href } = useEditorState({
+  const href = useAttribute(editor, "link", "href");
+  const { kind, active } = useEditorState({
     editor,
-    selector: ({ editor: current }) => {
-      const link = current.getAttributes("link").href as unknown;
-      return {
-        kind: textBlocks.find(({ isActive }) => isActive(current))?.id,
-        active: marks.filter(({ name }) => current.isActive(name)).map(({ name }) => name),
-        href: typeof link === "string" ? link : "",
-      };
-    },
+    selector: ({ editor: current }) => ({
+      kind: textBlocks.find(({ isActive }) => isActive(current))?.id,
+      active: marks.filter(({ name }) => current.isActive(name)).map(({ name }) => name),
+    }),
   });
   const current = textBlocks.find(({ id }) => id === kind) ?? textBlocks[0];
   if (isLinking) {
@@ -263,32 +270,24 @@ function FormatBar({ editor }: Readonly<{ editor: Editor }>) {
         ))}
       </Menu>
       <i />
-      {marks.map(({ name, icon: Icon, label }) => (
-        <button
+      {marks.map(({ name, icon, label }) => (
+        <IconButton
           key={name}
-          type="button"
-          className="qbs-icon-btn"
-          aria-pressed={active.includes(name)}
-          aria-label={t(label)}
-          title={t(label)}
+          icon={icon}
+          label={t(label)}
+          pressed={active.includes(name)}
           onClick={() => {
             editor.chain().focus().toggleMark(name).run();
           }}
-        >
-          <Icon {...line(16)} />
-        </button>
+        />
       ))}
       <i />
-      <button
-        type="button"
-        className="qbs-icon-btn"
-        aria-pressed={href !== ""}
-        aria-label={t("editor.link")}
-        title={t("editor.link")}
+      <IconButton
+        icon={Link2}
+        label={t("editor.link")}
+        pressed={href !== ""}
         onClick={calling(setLinking, true)}
-      >
-        <Link2 {...line(16)} />
-      </button>
+      />
     </>
   );
 }
@@ -297,13 +296,7 @@ function ButtonBar({ editor }: Readonly<{ editor: Editor }>) {
   const { i18n, t } = useText();
   const { links } = useOptions();
   const [isTyping, setTyping] = useState(false);
-  const href = useEditorState({
-    editor,
-    selector: ({ editor: current }) => {
-      const value = current.getAttributes("button").href as unknown;
-      return typeof value === "string" ? value : "";
-    },
-  });
+  const href = useAttribute(editor, "button", "href");
   const save = (address: string) => {
     editor.chain().focus().updateAttributes("button", { href: address }).run();
     setTyping(false);
@@ -342,13 +335,7 @@ function ButtonBar({ editor }: Readonly<{ editor: Editor }>) {
 function ImageBar({ editor }: Readonly<{ editor: Editor }>) {
   const { t } = useText();
   const { images } = useOptions();
-  const alt = useEditorState({
-    editor,
-    selector: ({ editor: current }) => {
-      const value = current.getAttributes("image").alt as unknown;
-      return typeof value === "string" ? value : "";
-    },
-  });
+  const alt = useAttribute(editor, "image", "alt");
   const change = (attributes: { alt?: string; src?: string }) => {
     editor.commands.updateAttributes("image", attributes);
   };

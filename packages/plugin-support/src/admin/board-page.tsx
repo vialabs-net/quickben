@@ -33,6 +33,7 @@ import {
   formatQuery,
   hasFilters,
   isOpen,
+  isSystem,
   NONE,
   parseQuery,
   risingOf,
@@ -496,13 +497,11 @@ export function BoardPage() {
   ).length;
   const process = processes.find(({ id }) => id === query.process);
   const byStep = process?.board === "steps" && columnsBy === "step";
-  const isSystem = (card: Card) =>
-    processes.some(({ id, system }) => id === card.process && system);
   const { filterName, valueName } = useFilterNames(all);
 
   const column = (id: string, title: string, own: readonly Card[], description = ""): Column => {
     const tiles = tilesOf(own, {
-      group: (card) => grouping === "on" && !isSystem(card),
+      group: ({ process }) => grouping === "on" && !isSystem(processes, process),
       apart,
     });
     return {
@@ -718,9 +717,9 @@ export function BoardPage() {
               </button>
             )),
           )}
-          <button type="button" className="qbs-link" onClick={calling(change, { filters: {} })}>
+          <ActionButton look="link" onClick={calling(change, { filters: {} })}>
             {t("board.clearFilters")}
-          </button>
+          </ActionButton>
         </div>
       )}
       <div

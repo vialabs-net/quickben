@@ -31,6 +31,11 @@ export function useCaseOperations() {
       return true;
     })) === true;
 
+  type Field = "status" | "assignee" | "cause" | "severity" | "review";
+  const put = (id: string, field: Field, value: string | null) =>
+    send("PUT", `${paths.incident(id)}/${field}`, { [field]: value });
+  const set = (id: string, field: Field, value: string) => act(() => put(id, field, value));
+
   /** Draw the change now; the answer of the API corrects it. */
   const draw = (id: string, change: Partial<Card>) =>
     mutate<Board>(
@@ -48,19 +53,18 @@ export function useCaseOperations() {
   const personOf = ({ name }: CaseRef) => firstName(name) || t("case.anonymous");
   const restore = ({ id, status, assignee }: CaseRef) =>
     void act(async () => {
-      await send("PUT", `${paths.incident(id)}/status`, { status });
-      if (status === "new") return;
-      await send("PUT", `${paths.incident(id)}/assignee`, { assignee: assignee?.id ?? null });
+      await put(id, "status", status);
+      if (status !== "new") await put(id, "assignee", assignee?.id ?? null);
     });
   const change = async (
     card: CaseRef,
-    [field, value]: readonly [string, string | null],
+    [field, value]: readonly [Field, string | null],
     drawn: Partial<Card>,
     text: string,
   ) => {
     const isDone = await act(async () => {
       await draw(card.id, drawn);
-      await send("PUT", `${paths.incident(card.id)}/${field}`, { [field]: value });
+      await put(card.id, field, value);
     });
     if (!isDone) return;
     notify({
@@ -116,5 +120,5 @@ export function useCaseOperations() {
   };
 
   const read = <T>(path: string) => request<T>(api, "GET", path);
-  return { assign, move, deliver, test, act, run, send, isBusy, read };
+  return { assign, move, set, deliver, test, act, run, send, isBusy, read };
 }

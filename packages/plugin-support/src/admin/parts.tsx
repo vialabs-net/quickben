@@ -30,10 +30,10 @@ import type { ChangeEvent, ReactNode, SyntheticEvent } from "react";
 export const classes = (...names: (string | false | null | undefined)[]): string =>
   names.filter(Boolean).join(" ");
 
-type ButtonLook = "primary" | "secondary" | "ghost" | "danger";
+type ButtonLook = "primary" | "secondary" | "ghost" | "danger" | "link";
 
 export const buttonLook = (look: ButtonLook, isSmall = false): string =>
-  classes("qbs-btn", `qbs-${look}`, isSmall && "qbs-small");
+  look === "link" ? "qbs-link" : classes("qbs-btn", `qbs-${look}`, isSmall && "qbs-small");
 
 export interface ActionButtonProps {
   readonly look?: ButtonLook;
@@ -239,31 +239,35 @@ export function Pair<T extends string>({
 
 export function Choices<T extends string>({
   label,
+  hint,
   options,
   value,
   onChange,
 }: Readonly<{
   label: string;
+  hint?: string;
   options: readonly TabOption<T>[];
   value: T;
   onChange: (value: T) => void;
 }>) {
   const name = useId();
   return (
-    <div className="qbs-choices" role="radiogroup" aria-label={label}>
-      {options.map(({ id, label: text }) => (
-        <label key={id}>
-          <input
-            type="radio"
-            name={name}
-            className="qbs-hidden"
-            checked={id === value}
-            onChange={calling(onChange, id)}
-          />
-          <span>{text}</span>
-        </label>
-      ))}
-    </div>
+    <Field label={label} hint={hint} group>
+      <div className="qbs-choices" role="radiogroup" aria-label={label}>
+        {options.map(({ id, label: text }) => (
+          <label key={id}>
+            <input
+              type="radio"
+              name={name}
+              className="qbs-hidden"
+              checked={id === value}
+              onChange={calling(onChange, id)}
+            />
+            <span>{text}</span>
+          </label>
+        ))}
+      </div>
+    </Field>
   );
 }
 
@@ -310,6 +314,25 @@ export function Missing({
         {t("action.back", { name: back })}
       </Go>
     </Empty>
+  );
+}
+
+/** Under a message: how it is, and its buttons. */
+export function BoxFooter({
+  icon: Icon,
+  text,
+  tone,
+  children,
+}: Readonly<{ icon: LucideIcon; text: string; tone?: "bad"; children: ReactNode }>) {
+  return (
+    <footer>
+      <span className="qbs-state" data-tone={tone} title={text}>
+        <Icon {...line(14)} />
+        <span>{text}</span>
+      </span>
+      <span className="qbs-end" />
+      {children}
+    </footer>
   );
 }
 
@@ -535,10 +558,12 @@ export function Field({
 }
 
 export interface TextInputProps {
+  readonly label: string;
+  readonly hint?: string;
+  /** Without the label to the eye. */
+  readonly bare?: boolean;
   readonly value: string;
   readonly onChange: (value: string) => void;
-  /** Name of the input, when it is not in a {@link Field}. */
-  readonly label?: string;
   readonly placeholder?: string;
   readonly maxLength?: number;
   readonly type?: "text" | "email";
@@ -546,8 +571,10 @@ export interface TextInputProps {
 }
 
 export function TextInput({
-  onChange,
   label,
+  hint,
+  bare = false,
+  onChange,
   type = "text",
   rows,
   maxLength = rows === undefined ? 500 : 5000,
@@ -557,15 +584,19 @@ export function TextInput({
     ...props,
     maxLength,
     className: "qbs-input",
-    "aria-label": label,
+    "aria-label": bare ? label : undefined,
     onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       onChange(event.currentTarget.value);
     },
   };
-  return rows === undefined ? (
-    <input type={type} {...shared} />
+  const input =
+    rows === undefined ? <input type={type} {...shared} /> : <textarea rows={rows} {...shared} />;
+  return bare ? (
+    input
   ) : (
-    <textarea rows={rows} {...shared} />
+    <Field label={label} hint={hint}>
+      {input}
+    </Field>
   );
 }
 

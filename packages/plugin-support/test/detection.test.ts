@@ -4,7 +4,7 @@ import { closeIncident, confirmCause, days, defineProcess, minutes, runSupport }
 import { decide } from "../src/detection";
 
 import { causeByCode, eventsIn, incidentsIn, onlyIncident, typesIn } from "./read";
-import { actor, ago, options, setup, Shop } from "./setup";
+import { actor, ago, options, setup, Shop, withIncident } from "./setup";
 
 import type { Signal } from "../src";
 
@@ -71,9 +71,7 @@ describe("a run", () => {
   });
 
   it("writes nothing when nothing changed", async () => {
-    const { qb, shop } = await setup();
-    shop.order("u1", "rejected");
-    await runSupport(qb);
+    const { qb } = await withIncident();
     const before = await onlyIncident(qb);
     await runSupport(qb);
     expect(await onlyIncident(qb)).toEqual(before);
@@ -132,10 +130,7 @@ describe("a run", () => {
   });
 
   it("keeps the cause that support confirmed", async () => {
-    const { qb, shop } = await setup();
-    shop.order("u1", "rejected");
-    await runSupport(qb);
-    const { id } = await onlyIncident(qb);
+    const { qb, shop, id } = await withIncident();
     const unfinished = await causeByCode(qb, "ORD-UNFINISHED");
     await confirmCause(qb, id, unfinished.id, actor);
     shop.order("u1", "rejected", new Date(Date.now() + 1000));
@@ -190,9 +185,7 @@ describe("a run", () => {
   });
 
   it("records each deadline that passed once", async () => {
-    const { qb, shop } = await setup();
-    shop.order("u1", "rejected");
-    await runSupport(qb);
+    const { qb } = await withIncident();
     const later = new Date(Date.now() + minutes(90));
     expect(await runSupport(qb, later)).toMatchObject({ missedDeadlines: 1 });
     expect(await runSupport(qb, later)).toMatchObject({ missedDeadlines: 0 });

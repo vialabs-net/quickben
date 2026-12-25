@@ -93,6 +93,7 @@ describe("the text of the screens", () => {
     expect(tell("deadline_missed", { kind: "solution" })).toBe(
       "The deadline of the solution passed.",
     );
+    expect(tell("reopened", { reason: "It failed" })).toBe("reopened the case: It failed");
     expect(tell("contact", {})).toBe("corrected the contact data.");
     expect(tell("erased", {})).toBe("deleted the data of the person.");
     expect(tell("sent", {})).toBe("");

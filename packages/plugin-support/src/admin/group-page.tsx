@@ -30,6 +30,7 @@ import { startFrom } from "./message";
 import { useCaseOperations } from "./operations";
 import {
   ActionButton,
+  BoxFooter,
   buttonLook,
   CardPlace,
   Crumbs,
@@ -178,9 +179,9 @@ function Person({
       <span className="qbs-person-note" data-tone={isBad ? "bad" : undefined}>
         {note()}
         {exclusion && canFix(exclusion.reason) && (!state || state.isBad) && (
-          <button type="button" className="qbs-link" onClick={calling(onFix, exclusion)}>
+          <ActionButton look="link" onClick={calling(onFix, exclusion)}>
             {t(fixes[exclusion.reason])}
-          </button>
+          </ActionButton>
         )}
       </span>
     </li>
@@ -301,14 +302,9 @@ function GroupMessage({
           onChange({ ...written, ...change, isUnfinished });
         }}
       />
-      <footer>
-        <span className="qbs-state">
-          <Lock {...line(13)} />
-          <span>{t("group.private")}</span>
-        </span>
-        <span className="qbs-end" />
+      <BoxFooter icon={Lock} text={t("group.private")}>
         {children}
-      </footer>
+      </BoxFooter>
     </div>
   );
 }

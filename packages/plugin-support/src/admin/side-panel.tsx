@@ -3,12 +3,13 @@
 import { ArrowUpRight, Check, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 
+import { isSystem } from "./board";
 import { ReviewMenu } from "./case-menus";
 import { calling, Go, useOptions, useText } from "./context";
 import { DatumDialog } from "./dialogs";
 import { capital, distance, factValues, moment } from "./format";
 import { line, PlaceIcon, StatusIcon } from "./icons";
-import { IconButton } from "./parts";
+import { ActionButton, IconButton } from "./parts";
 
 import type { IncidentDetail } from "../schemas";
 import type { LocalizedText } from "@quickben/core";
@@ -78,7 +79,7 @@ export function SidePanel({ incident, now, asked, onAsk, onContact, children }: 
   const options = useOptions();
   const [datum, setDatum] = useState<{ key: string; value: string | null } | null>(null);
   const { person, related, origin, deadlines } = incident;
-  const isSystem = options.processes.some(({ id, system }) => id === incident.process && system);
+  const isAboutApp = isSystem(options.processes, incident.process);
   const labelOf = (key: string) =>
     i18n.text([...options.data, ...options.variables].find((entry) => entry.key === key)?.label) ||
     key;
@@ -87,7 +88,7 @@ export function SidePanel({ incident, now, asked, onAsk, onContact, children }: 
   const before = factValues(i18n, options, incident.openedFacts);
 
   const deadlineRow = ({ kind, dueAt, metAt }: IncidentDetail["deadlines"][number]): Row => {
-    const isTaken = kind === "firstResponse" && isSystem;
+    const isTaken = kind === "firstResponse" && isAboutApp;
     const label = t(isTaken ? "deadline.take" : `deadline.${kind}`);
     if (metAt) return { label, value: t("panel.met"), note: capital(moment(i18n, metAt, now)) };
     const { text, late } = distance(i18n, dueAt, now);
@@ -107,15 +108,14 @@ export function SidePanel({ incident, now, asked, onAsk, onContact, children }: 
     const label = labelOf(key);
     const question = i18n.text(options.data.find((entry) => entry.key === key)?.ask);
     const ask = onAsk && (
-      <button
-        type="button"
-        className="qbs-link"
+      <ActionButton
+        look="link"
         onClick={() => {
           onAsk(key, question || t("composer.askFor", { name: label }));
         }}
       >
         {t("panel.ask")}
-      </button>
+      </ActionButton>
     );
     const state = requestedAt && t("panel.asked", { when: moment(i18n, requestedAt, now) });
     return {
@@ -123,13 +123,9 @@ export function SidePanel({ incident, now, asked, onAsk, onContact, children }: 
       value: (
         <span className="qbs-choice-pair">
           {asked.includes(key) ? <span>{t("panel.inMessage")}</span> : (state ?? ask)}
-          <button
-            type="button"
-            className="qbs-link"
-            onClick={calling(setDatum, { key, value: null })}
-          >
+          <ActionButton look="link" onClick={calling(setDatum, { key, value: null })}>
             {t("panel.write")}
-          </button>
+          </ActionButton>
         </span>
       ),
     };
@@ -157,23 +153,15 @@ export function SidePanel({ incident, now, asked, onAsk, onContact, children }: 
       : [{ label: t("filter.origin"), value: i18n.text(place?.label) || origin }]),
   ];
   const link = related && (i18n.text(related.label) || related.id);
-  const links: Row[] = [
-    ...(person.href
-      ? [
-          {
-            label: t("panel.record"),
-            value: <AppLink href={person.href}>{t("panel.open")}</AppLink>,
-          },
-        ]
-      : []),
-    ...(related
-      ? [
-          {
-            label: t("panel.related"),
-            value: related.href ? <AppLink href={related.href}>{link}</AppLink> : link,
-          },
-        ]
-      : []),
+  const links = [
+    person.href && {
+      label: t("panel.record"),
+      value: <AppLink href={person.href}>{t("panel.open")}</AppLink>,
+    },
+    related && {
+      label: t("panel.related"),
+      value: related.href ? <AppLink href={related.href}>{link}</AppLink> : link,
+    },
   ];
   const facts = factValues(i18n, options, incident.facts).flatMap((fact) => {
     const section = options.facts.find(({ key }) => key === fact.key)?.section;
@@ -196,7 +184,7 @@ export function SidePanel({ incident, now, asked, onAsk, onContact, children }: 
     return [{ section, row }];
   });
   // In the order the app gave them: first the ones of the person, then the ones of the case.
-  const sections = new Map<string, Row[]>([[t("panel.person"), isSystem ? [] : contact]]);
+  const sections = new Map<string, Row[]>([[t("panel.person"), isAboutApp ? [] : contact]]);
   const add = (section: LocalizedText | null | undefined, other: string, row: Row) => {
     const title = i18n.text(section) || other;
     sections.set(title, [...(sections.get(title) ?? []), row]);
@@ -204,7 +192,7 @@ export function SidePanel({ incident, now, asked, onAsk, onContact, children }: 
   for (const { section, label, value, note } of person.lines) {
     add(section, t("panel.person"), { label: i18n.text(label), value, note: i18n.text(note) });
   }
-  for (const row of links) add(null, t("panel.person"), row);
+  for (const row of links) if (row) add(null, t("panel.person"), row);
   for (const { section, row } of facts) add(section, t("panel.context"), row);
 
   return (
@@ -256,7 +244,7 @@ export function SidePanel({ incident, now, asked, onAsk, onContact, children }: 
           />
         </Section>
       )}
-      {!isSystem && incident.steps.length > 1 && (
+      {!isAboutApp && incident.steps.length > 1 && (
         <Section title={t("panel.progress")}>
           <ol className="qbs-steps">
             {incident.steps.map(({ id, label, state, at }) => (

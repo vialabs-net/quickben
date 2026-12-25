@@ -32,7 +32,7 @@ import { line } from "./icons";
 import { Menu, MenuItem } from "./menu";
 import { BLANK, isBlank, NOTE, propose, startFrom, useChannels, useMissing } from "./message";
 import { useCaseOperations } from "./operations";
-import { ActionButton, IconButton, Tabs } from "./parts";
+import { ActionButton, BoxFooter, IconButton, Tabs } from "./parts";
 
 import type { MessageDocument } from "../document";
 import type { VariableValues } from "../message";
@@ -154,12 +154,7 @@ export function ReplyMenu({
       {others.length > 0 && <h3>{t("composer.ofOthers")}</h3>}
       {others.map(({ reply, title }) => option(reply, title))}
       <hr />
-      <MenuItem
-        icon={<File {...line(15)} />}
-        onSelect={() => {
-          onSelect();
-        }}
-      >
+      <MenuItem icon={<File {...line(15)} />} onSelect={calling(onSelect, undefined)}>
         {t("composer.blank")}
       </MenuItem>
     </Menu>
@@ -189,15 +184,6 @@ export function Outcome({
       <span className="qbs-end" />
       {children}
     </div>
-  );
-}
-
-function SendKeys() {
-  return (
-    <kbd aria-hidden="true">
-      <Command {...line(10)} />
-      <CornerDownLeft {...line(11)} />
-    </kbd>
   );
 }
 
@@ -349,16 +335,11 @@ function NoteBox({ incident, message }: Pick<Shared, "incident" | "message">) {
         }}
         onSend={() => void save()}
       />
-      <footer>
-        <span className="qbs-state">
-          <Lock {...line(13)} />
-          <span>{t("composer.notePrivate")}</span>
-        </span>
-        <span className="qbs-end" />
+      <BoxFooter icon={Lock} text={t("composer.notePrivate")}>
         <ActionButton look="primary" disabled={isDisabled} onClick={() => void save()}>
           {t("composer.saveNote")}
         </ActionButton>
-      </footer>
+      </BoxFooter>
     </>
   );
 }
@@ -435,21 +416,19 @@ function MessageBox({
       ? { icon: File, text: t("composer.new") }
       : { icon: MessageSquareText, text: t("composer.suggested") };
   };
-  const { icon: Mark, text, tone } = progress();
   const { assignee } = incident;
   return (
     <>
       {assignee && assignee.id !== user.id && status !== "resolved" && (
         <p className="qbs-composer-notice">
           <span>{t("composer.theirs", { name: assignee.name ?? t("assignee.none") })}</span>
-          <button
-            type="button"
-            className="qbs-link"
+          <ActionButton
+            look="link"
             disabled={isBusy}
             onClick={() => void assign(incident, user.id)}
           >
             {t("composer.take")}
-          </button>
+          </ActionButton>
         </p>
       )}
       {isEmail && (
@@ -460,9 +439,9 @@ function MessageBox({
               {incident.name && <b>{incident.name}</b>} {state.address}
             </span>
           ) : (
-            <button type="button" className="qbs-link" onClick={onContact}>
+            <ActionButton look="link" onClick={onContact}>
               {t("contact.add")}
-            </button>
+            </ActionButton>
           )}
         </div>
       )}
@@ -489,12 +468,7 @@ function MessageBox({
           onSend={submit}
         />
       )}
-      <footer>
-        <span className="qbs-state" data-tone={tone} title={text}>
-          <Mark {...line(14)} />
-          <span>{text}</span>
-        </span>
-        <span className="qbs-end" />
+      <BoxFooter {...progress()}>
         {isEmail && user.email && (
           <ActionButton
             look="ghost"
@@ -512,9 +486,12 @@ function MessageBox({
           onClick={submit}
         >
           <span>{t("composer.send", { channel: channelName(i18n, channel) })}</span>
-          <SendKeys />
+          <kbd aria-hidden="true">
+            <Command {...line(10)} />
+            <CornerDownLeft {...line(11)} />
+          </kbd>
         </button>
-      </footer>
+      </BoxFooter>
     </>
   );
 }

@@ -20,6 +20,10 @@ export interface BoardQuery {
 
 export const ALL = "all";
 export const NONE = "-";
+
+/** Its cases are about the app, not about a person. */
+export const isSystem = (processes: SupportOptionsData["processes"], process: string): boolean =>
+  processes.some(({ id, system }) => id === process && system);
 const FILTER = "f.";
 
 const isScope = (value: string | null): value is Scope =>

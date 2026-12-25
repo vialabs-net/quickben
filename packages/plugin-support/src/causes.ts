@@ -21,6 +21,7 @@ import { before, days, iso } from "./time";
 import type { SupportState } from "./options";
 import type { Resolver, Severity } from "./process";
 import type { Actor, CauseRecord, IncidentRecord, SavedReply, StaffActor } from "./records";
+import type { CauseInfo } from "./schemas";
 import type { Quickben } from "@quickben/core";
 
 export type ReplyInput = Omit<SavedReply, "id"> & { readonly id?: string };
@@ -186,18 +187,6 @@ export async function mergeCauses(
   return { moved: incidents.length };
 }
 
-export interface CauseCounts {
-  readonly open: number;
-  readonly unanswered: number;
-  readonly recent: number;
-  readonly previous: number;
-  /** Median from opening to closing, in minutes, of the ones closed in the last 90 days. */
-  readonly medianMinutes: number | null;
-  readonly resolved: number;
-  readonly reviewed: number;
-  readonly matched: number;
-}
-
 function median(values: number[]): number | null {
   if (values.length === 0) return null;
   const sorted = values.toSorted((a, b) => a - b);
@@ -209,7 +198,7 @@ function median(values: number[]): number | null {
 const minutesBetween = (from: string, to: string) =>
   (new Date(to).getTime() - new Date(from).getTime()) / 60_000;
 
-function countsOf(incidents: readonly IncidentRecord[], now: Date): CauseCounts {
+function countsOf(incidents: readonly IncidentRecord[], now: Date): CauseInfo["counts"] {
   const month = iso(before(now, days(30)));
   const twoMonths = iso(before(now, days(60)));
   const open = incidents.filter(({ status }) => status !== "resolved");

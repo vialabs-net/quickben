@@ -3,7 +3,7 @@
 import { CircleCheck, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { paths, useBoard } from "./api";
+import { useBoard } from "./api";
 import { isOpen, sortCards } from "./board";
 import { useCausePath } from "./cause-page";
 import { CausePicker, useCauseChoices } from "./cause-picker";
@@ -23,15 +23,14 @@ function Classify({ card, onDone }: Readonly<{ card: Card; onDone: () => void }>
   const { i18n, t } = useText();
   const options = useOptions();
   const now = useNow();
-  const { send, act, isBusy } = useCaseOperations();
+  const { set, isBusy } = useCaseOperations();
   const [creating, setCreating] = useState<string | null>(null);
   const choices = useCauseChoices(card.process, card.step);
   const ideas = rankCauses(card, choices).slice(0, IDEAS);
   const process = options.processes.find(({ id }) => id === card.process);
   const step = process?.steps.find(({ id }) => id === card.step);
   const choose = async (cause: string) => {
-    const path = `${paths.incident(card.id)}/cause`;
-    if (await act(() => send("PUT", path, { cause }))) onDone();
+    if (await set(card.id, "cause", cause)) onDone();
   };
   useEffect(() => {
     const press = (event: KeyboardEvent) => {

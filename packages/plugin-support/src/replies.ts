@@ -24,7 +24,7 @@ import {
 } from "./store";
 import { after, before, iso, minutes } from "./time";
 
-import type { Channel, SendResult } from "./channel";
+import type { Channel, OutgoingMessage, SendResult } from "./channel";
 import type { MessageDocument } from "./document";
 import type { VariableValues } from "./message";
 import type { ActionContent, ActionRecord, Datum, IncidentRecord, StaffActor } from "./records";
@@ -101,13 +101,19 @@ function contentFor(
   const values = variablesOf(qb, incident, sender);
   const source = { body, requests, reply };
   if (format === "text") return { ...source, text: documentToText(body, values) };
-  const {
-    subject: sentSubject,
-    html,
-    text,
-  } = renderEmail({ subject, body }, values, stateOf(qb).brand);
-  return { ...source, subject, sentSubject, html, text };
+  const { subject: sentSubject, ...sent } = renderEmail(
+    { subject, body },
+    values,
+    stateOf(qb).brand,
+  );
+  return { ...source, subject, sentSubject, ...sent };
 }
+
+const deliver = async (
+  channel: Channel,
+  { sentSubject: subject = "", html = "", text = "" }: ActionContent,
+  delivery: Omit<OutgoingMessage, "subject" | "html" | "text">,
+): Promise<SendResult> => channel.send({ ...delivery, subject, html, text });
 
 /** Save the action, or return the one the same request already made. */
 async function record(
@@ -260,13 +266,9 @@ async function run(qb: Quickben, action: ActionRecord, actor: StaffActor): Promi
   if (!(await claim(qb, action, actor))) {
     return (await first<ActionRecord>(qb, ACTIONS, { id: { eq: action.id } })) ?? action;
   }
-  const { sentSubject: subject = "", html = "", text = "" } = action.content;
   const { incident } = await loadChange(qb, action.incident);
-  const result = await channelOf(qb, action.type).send({
+  const result = await deliver(channelOf(qb, action.type), action.content, {
     to: action.recipient ?? "",
-    subject,
-    html,
-    text,
     idempotencyKey: `support-${action.id}`,
     incident,
     user: { id: actor.id },
@@ -377,16 +379,8 @@ export async function sendTest(
   if (channel.format !== "email") throw invalid("channel", "Only emails can be tested");
   check(qb, reply, channel);
   const { incident } = await loadChange(qb, id);
-  const {
-    sentSubject = "",
-    html = "",
-    text = "",
-  } = contentFor(qb, incident, reply, channel, actor.name);
-  return channel.send({
+  return deliver(channel, contentFor(qb, incident, reply, channel, actor.name), {
     to,
-    subject: sentSubject,
-    html,
-    text,
     idempotencyKey: `support-test-${crypto.randomUUID()}`,
     incident,
     user: { id: actor.id },

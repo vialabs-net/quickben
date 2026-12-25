@@ -116,11 +116,10 @@ function CauseLine({
 }: Readonly<{ incident: IncidentDetail; onCreate: (title: string) => void }>) {
   const { i18n, t } = useText();
   const { detector } = useOptions();
-  const { send, act } = useCaseOperations();
+  const { set } = useCaseOperations();
   const { cause, sameCause, detectedCause, events } = incident;
   const canChange = isOpen(incident);
-  const choose = (id: string) =>
-    void act(() => send("PUT", `${paths.incident(incident.id)}/cause`, { cause: id }));
+  const choose = (id: string) => void set(incident.id, "cause", id);
   const chooser = events.findLast(({ type, actorName }) => type === "cause" && actorName);
   const origin = () => {
     if (cause.confirmed) {
@@ -201,7 +200,7 @@ function CaseMore({
   onHandOff,
 }: Readonly<{ incident: IncidentDetail; onHandOff: () => void }>) {
   const { t } = useText();
-  const { send, act } = useCaseOperations();
+  const { send, act, set } = useCaseOperations();
   const takeBack = () =>
     void act(() => send("POST", `${paths.incident(incident.id)}/handoff`, { resolver: "support" }));
   return (
@@ -216,9 +215,7 @@ function CaseMore({
         options={["high", "normal", "low"]}
         value={incident.severity}
         nameOf={(severity) => t(`severity.${severity}`)}
-        onChange={(severity) => {
-          void act(() => send("PUT", `${paths.incident(incident.id)}/severity`, { severity }));
-        }}
+        onChange={(severity) => void set(incident.id, "severity", severity)}
       />
       <hr />
       {incident.resolver === "support" ? (
@@ -240,7 +237,7 @@ function CaseDialogs({
   onClose,
 }: Readonly<{ incident: IncidentDetail; opened: Opened; onClose: () => void }>) {
   const { t } = useText();
-  const { send, act } = useCaseOperations();
+  const { set } = useCaseOperations();
   if (typeof opened === "object") {
     return (
       <CauseDialog
@@ -248,9 +245,7 @@ function CaseDialogs({
         process={incident.process}
         action={t("cause.createAndUse")}
         onClose={onClose}
-        onSaved={(cause) => {
-          void act(() => send("PUT", `${paths.incident(incident.id)}/cause`, { cause }));
-        }}
+        onSaved={(cause) => void set(incident.id, "cause", cause)}
       />
     );
   }
