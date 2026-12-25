@@ -1,5 +1,19 @@
 # @quickben/plugin-support
 
+## 0.4.9
+
+### Patch Changes
+
+- d4ddc38: `templates({ emails })` adds emails whose text people edit in the admin, with drafts, versions, a preview, a test to the signed-in user and a way back to the original text. Define them with `defineEmailKind` and send them with `sendEmailTemplate`, which can limit the emails that each address gets. With only `emails`, the plugin does not add `brands`.
+  
+  The email editor of plugin-support is now in `@quickben/plugin-templates/email/editor`, and the format and HTML of its messages in `@quickben/plugin-templates/email`. plugin-support depends on plugin-templates. To override the texts of the editor, use the namespace `email-editor` instead of `support`.
+  
+  The brand of the emails takes `logoHeight`, the height of the logo in pixels. It is still 28 without it.
+- 89bf6e6: `support({ team })` replaces `staff` and `canUse`: it lists who works in support, each person with the level `agent` or `lead`. Give `lead` to the people who had access before, and nobody loses anything. Only a lead assigns cases to other people, sees the load of the team, writes to groups and edits the catalog of causes. `support({ overdueEmails })` tells the team by email when a deadline passes. `people.describe` and `relatedLink` also get who reads the case, and `StaffActor` has `level`.
+- 5a953c4: `support({ inbox })` reads the emails in a thread, one at a time, so a huge one does not stop the app. An email with more than 1000 parts, or that takes more than 20 seconds or 512 MB, goes to the team with its sender and its subject. The endpoint answers with `503` when 10 emails are being read. A case names up to 30 files of an email and counts the others. `sendgridInbound` checks the signature and reads the form in slices, so the app answers other requests meanwhile.
+- Updated dependencies [d4ddc38]
+  - @quickben/plugin-templates@0.4.9
+
 ## 0.4.8
 
 ### Patch Changes
