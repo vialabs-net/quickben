@@ -163,6 +163,41 @@ describe("the page of a case", () => {
     expect(await seen("Ada: case resolved")).toBeTruthy();
   });
 
+  it("sends nothing before support sees the last message of the person", async () => {
+    const closing = { subject: "It is solved", text: "You can go on." };
+    const app = await openCase({ support: { inbox, closing }, prepare: answered({}) });
+    const { qb, outbox, read } = app;
+    const address = outbox.messages[0]?.replyTo[0]?.address ?? "";
+    const isRefused = async () => {
+      await leave();
+      await seen("The person wrote again. Read their message first.");
+      expect(outbox.messages).toHaveLength(1);
+      expect((await read()).status).toBe("in_progress");
+    };
+    await receiveEmail(qb, mailTo(address, { text: "Not solved" }));
+    click("button", "Resolve");
+    const dialog = await screen.findByRole("dialog", { name: "Resolve the case" });
+    type("Tell it in one sentence", "It works");
+    click("button", "Resolve and tell them", dialog);
+    await isRefused();
+    await seen("Not solved");
+
+    const editor = await editorOf();
+    act(() => {
+      editor.commands.setContent("Try again");
+    });
+    type("Subject", "Your order");
+    await receiveEmail(qb, mailTo(address, { text: "Still not solved" }));
+    click("button", "Send email");
+    await isRefused();
+    await seen("Still not solved");
+    click("button", "Send email");
+    await leave();
+    await waitFor(() => {
+      expect(outbox.messages).toHaveLength(2);
+    });
+  });
+
   it("says when a file does not arrive", async () => {
     const { network } = await openCase({
       support: { inbox },

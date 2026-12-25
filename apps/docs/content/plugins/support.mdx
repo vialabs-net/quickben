@@ -265,7 +265,7 @@ Return `{ status: "failed", error }` when the provider refuses the message. Add 
 
 Every message needs the action of a person. A message to a group goes to at most 200 people and needs the number that person confirmed. If the number changed, the request fails. A person whose case was solved in the meantime does not get it. If the server stops half way, the same request writes only to the people who are left.
 
-Nobody can close a case while a message to that person is leaving, nor while the person has written something that the screen does not show yet.
+Nobody can close a case while a message to that person is leaving. When the person writes something that the screen does not show yet, support cannot answer or close the case until it does.
 
 ## Answers by email
 
