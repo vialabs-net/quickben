@@ -12,7 +12,7 @@ import {
   LOGO_TYPES,
 } from "./brand";
 import { asContent, contentHash } from "./content";
-import { BRANDS, TEMPLATES, VERSIONS } from "./options";
+import { BRANDS, RECIPIENTS, TEMPLATES, VERSIONS } from "./options";
 
 import type { TemplateContent } from "./content";
 import type { ResolvedTemplates, TemplatesAccessRule } from "./options";
@@ -298,6 +298,23 @@ export function versionsCollection(state: TemplatesState) {
   });
 }
 
+const never = () => false;
+
+/** The `email-recipients` collection: when each address got its last emails. For the limit. */
+export function recipientsCollection() {
+  return defineCollection({
+    slug: RECIPIENTS,
+    fields: {
+      /** SHA-256 of the address. */
+      address: f.text({ required: true, unique: true }),
+      sent: f.json({ schema: z.array(z.number()), required: true }),
+    },
+    access: { read: never, create: never, update: never, delete: never },
+    admin: { hidden: true },
+  });
+}
+
+export type RecipientsCollection = ReturnType<typeof recipientsCollection>;
 export type BrandsCollection = ReturnType<typeof brandsCollection>;
 export type TemplatesCollection = ReturnType<typeof templatesCollection>;
 export type VersionsCollection = ReturnType<typeof versionsCollection>;

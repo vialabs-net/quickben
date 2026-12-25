@@ -14,6 +14,11 @@ import type { QuickbenConfig } from "@quickben/core";
 export interface TemplatesAdminOptions {
   /** Same as `createAdminPage`'s `basePath`. Default `/admin`. */
   basePath?: string;
+  /**
+   * Where the browser reaches the API: "Send me a test" calls an endpoint of the plugin.
+   * Default `/api`.
+   */
+  apiUrl?: string;
   /** Sidebar group of the pages. Default `Documents`, translated. */
   group?: AdminText;
   /**
@@ -40,7 +45,7 @@ export function templatesAdmin(
   options: TemplatesAdminOptions = {},
 ): AdminExtension {
   const basePath = normalizeBasePath(options.basePath ?? "/admin");
-  const key = registerTemplatesAdmin({ config, basePath });
+  const key = registerTemplatesAdmin({ config, basePath, apiUrl: options.apiUrl ?? "/api" });
   const t = (i18n: AdminI18n) => i18n.scope(templatesMessages).t;
   const group = options.group ?? ((i18n: AdminI18n) => t(i18n)("nav.group"));
   const hasBrand = config.collections.some(({ slug }) => slug === BRANDS);

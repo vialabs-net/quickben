@@ -4,7 +4,7 @@ import { getRequestContext } from "@quickben/next";
 
 import { emailColor } from "../email";
 import { getTemplatesPlugin, VERSIONS } from "../options";
-import { getTemplate, getTemplateKinds, listTemplates } from "../service";
+import { canManage, getTemplate, getTemplateKinds, listTemplates } from "../service";
 
 import {
   archiveAction,
@@ -15,11 +15,11 @@ import {
   resetAction,
   restoreAction,
   saveDraftAction,
-  testAction,
 } from "./actions";
 import { editorContent } from "./editor-content";
 import { templatesMessages } from "./messages";
-import { canManage, Heading, load, Notice } from "./shared";
+import { getTemplatesAdmin } from "./registry";
+import { Heading, load, Notice } from "./shared";
 import { TemplateWorkspace } from "./workspace";
 
 import type { EmailEditorTools } from "../email/editor";
@@ -178,6 +178,7 @@ async function editorPage({
       back={back}
       catalog={[...known.catalog]}
       email={known.email && toolsOf(known.email)}
+      testUrl={`${getTemplatesAdmin(actionKey)?.apiUrl ?? ""}/email-templates/${kind}/test`}
       initialContent={
         editorContent(qb, detail) ?? { type: "doc", content: [{ type: "paragraph" }] }
       }
@@ -192,7 +193,6 @@ async function editorPage({
         discard: bind(discardDraftAction),
         archive: bind(archiveAction),
         reset: bind(resetAction),
-        test: bind(testAction),
         restore: bind(restoreAction),
         preview: bind(previewAction),
         pdf: bind(pdfAction),

@@ -67,7 +67,7 @@ const { pdf } = await renderPdf(qb, { kind: "invoice", data, reference: "INV-004
 | `document-templates`         | `kind`. One per kind.                                                                                                                        |
 | `document-template-versions` | `template`, `kind`, `number`, `status` (`draft`, `published`, `archived`), `content`, `contentHash`, `publishedAt`, `publishedBy`, and more  |
 
-`brands` is not added when the plugin has only `emails`. The collections are hidden from the generated admin views. The admin extension below has pages for them.
+`brands` is not added when the plugin has only `emails`. `emails.limit` adds `email-recipients`: the hash of each address and when it got its last emails. The collections are hidden from the generated admin views. The admin extension below has pages for them.
 
 ## Options
 
@@ -107,7 +107,7 @@ Every kind also gets `brand.name`, `brand.legalName`, `brand.taxId`, `brand.addr
 ## Emails
 
 ```ts
-import { defineEmailKind, renderEmailTemplate, templates } from "@quickben/plugin-templates";
+import { defineEmailKind, templates } from "@quickben/plugin-templates";
 
 const invitation = defineEmailKind({
   kind: "invitation",
@@ -126,18 +126,32 @@ const invitation = defineEmailKind({
   body: ["Hi {{name}},", { type: "button", attrs: { label: "Sign in", href: "{{link}}" } }],
 });
 
-templates({ emails: { brand: { name: "Acme", color: "#0f766e" }, kinds: [invitation] } });
+templates({
+  emails: {
+    brand: { name: "Acme", color: "#0f766e" },
+    kinds: [invitation],
+    limit: { max: 3, hours: 24 },
+  },
+});
 ```
 
 ```ts nocheck
-const { subject, html, text } = await renderEmailTemplate(qb, "invitation", {
-  name: "Grace",
-  link: "https://example.com/sign-in",
+const result = await sendEmailTemplate(qb, "invitation", {
+  to: "grace@example.com",
+  values: { name: "Grace", link: "https://example.com/sign-in" },
 });
-await qb.config.email.send({ to: "grace@example.com", subject, html, text });
+if (result.status !== "sent") console.warn(result.status);
 ```
 
-`renderEmailTemplate` uses the published version, or the `subject` and `body` of the kind. It escapes the values. It throws `ValidationError` when a link has no valid address. It does not check who asks: call it from server code.
+`sendEmailTemplate` writes the published version, or the `subject` and `body` of the kind, and sends it with the config [`email`](/docs/email). It escapes the values. It throws `ValidationError` when a link has no valid address. It does not check who asks: call it from server code.
+
+| `result.status`            | Meaning                                                            |
+| -------------------------- | ------------------------------------------------------------------ |
+| `sent`                     | The provider accepted the email. `id` is its message id.           |
+| `not_configured`, `failed` | It did not go out. `detail` says why. It does not count.           |
+| `limited`                  | The address already got `limit.max` emails in `limit.hours` hours. |
+
+`result.email` has the `subject`, `html` and `text`. `renderEmailTemplate(qb, kind, values)` writes the email without sending it.
 
 | Variable option | Purpose                                                                           |
 | --------------- | --------------------------------------------------------------------------------- |
@@ -146,7 +160,7 @@ await qb.config.email.send({ to: "grace@example.com", subject, html, text });
 | `type`          | `text` (default) or `link`: the address of a button or a link.                    |
 | `required`      | `link` only: publishing needs a button that opens it.                             |
 
-Publishing is refused with an unknown variable, without a subject or without a required button. "Send me a test" uses the config [`email`](/docs/email) and sends only to the signed-in user, who needs the `manage` rule.
+Publishing is refused with an unknown variable, without a subject or without a required button. "Send me a test" calls the endpoint `POST /email-templates/:kind/test`. It sends only to the signed-in user, who needs the `manage` rule. When the browser does not reach the API at `/api`, set `templatesAdmin(config, { apiUrl })`.
 
 ## Content
 
@@ -263,7 +277,7 @@ It copies each `logo` into `logoFile` and clears `logo`. Brands that already hav
 plugins: [templates({ kinds }), tenancy({ scope: ["posts", ...TEMPLATE_COLLECTIONS] })];
 ```
 
-List `templates()` before `tenancy()`. Each organization then has its own brand, templates and versions. In server code, pass the organization: `renderTemplate(qb, { kind, data, organization })`. For an email, pass a context: `renderEmailTemplate(qb, kind, values, { user: null, overrideAccess: true, organizationId })`.
+List `templates()` before `tenancy()`. Each organization then has its own brand, templates and versions. In server code, pass the organization: `renderTemplate(qb, { kind, data, organization })`. For an email, pass a context: `sendEmailTemplate(qb, kind, { to, values }, { user: null, overrideAccess: true, organizationId })`.
 
 ## Admin languages
 

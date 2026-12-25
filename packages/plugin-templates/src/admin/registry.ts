@@ -4,6 +4,7 @@ import type { QuickbenConfig } from "@quickben/core";
 export interface TemplatesAdminInstance {
   config: QuickbenConfig;
   basePath: string;
+  apiUrl: string;
 }
 
 const registryKey = Symbol.for("quickben.templates.admin");

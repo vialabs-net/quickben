@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from "@quickben/core";
+import { checkAccess, NotFoundError, QuickbenError, ValidationError } from "@quickben/core";
 
 import { internal } from "./collections";
 import { asContent } from "./content";
@@ -246,6 +246,20 @@ export async function getVersion(
   const version = await qb.findById(VERSIONS, versionId, {}, ctx);
   if (version.kind !== kind) throw new NotFoundError("Version not found");
   return detail(version);
+}
+
+/** Whether the user may change documents of a collection (create and update allowed). */
+export async function canManage(qb: Quickben, slug: string, ctx: RequestContext): Promise<boolean> {
+  const collection = qb.collections[slug];
+  if (!collection) return false;
+  try {
+    const create = await checkAccess(collection, "create", ctx, { qb });
+    const update = await checkAccess(collection, "update", ctx, { qb });
+    return create !== false && update !== false;
+  } catch (error) {
+    if (error instanceof QuickbenError) return false;
+    throw error;
+  }
 }
 
 /** The published version of a kind, or `null`. */

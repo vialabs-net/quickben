@@ -1,13 +1,12 @@
 "use server";
 
-import { ForbiddenError, getQuickben, NotFoundError, QuickbenError } from "@quickben/core";
+import { getQuickben, QuickbenError } from "@quickben/core";
 import { getRequestContext } from "@quickben/next";
 import { redirect } from "next/navigation";
 
 import { toBase64 } from "../brand";
 import { asContent } from "../content";
 import { sampleOf } from "../emails";
-import { VERSIONS } from "../options";
 import { RendererUnavailableError } from "../pdf";
 import { renderPdf, renderTemplate } from "../render";
 import {
@@ -28,7 +27,6 @@ import { brandInput } from "./brand-input";
 import { editorContent } from "./editor-content";
 import { errorCode, issuesOf } from "./feedback";
 import { getTemplatesAdmin } from "./registry";
-import { canManage } from "./shared";
 
 import type { TemplateContent, TemplateIssue } from "../content";
 import type { SampleEmail } from "../email/editor";
@@ -124,28 +122,6 @@ export async function resetAction(
   return attempt(async () => ({
     content: editorContent(qb, await resetTemplate(qb, kind, ctx)),
   }));
-}
-
-/** Send unsaved content with sample data to the signed-in user, and to nobody else. */
-export async function testAction(
-  key: string,
-  kind: string,
-  content: unknown,
-): Promise<ActionResult<{ to: string }>> {
-  const { qb, ctx } = await scopeFor(key);
-  const sent = await attempt(async () => {
-    const { email } = getTemplateKind(qb, kind);
-    if (!email) throw new NotFoundError(`"${kind}" is not an email`);
-    if (!(await canManage(qb, VERSIONS, ctx))) throw new ForbiddenError();
-    const to = ctx.user?.email ?? "";
-    const { subject, html, text } = sampleOf(asContent(content), email);
-    const result = await qb.config.email?.send({ to, subject, html, text });
-    return result?.status === "sent" ? { to } : null;
-  });
-  if (!sent.ok) return sent;
-  return sent.value
-    ? { ok: true, value: sent.value }
-    : { ok: false, code: "test-failed", issues: [] };
 }
 
 /** Copy a version into the draft; returns the draft content. */

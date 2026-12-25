@@ -30,8 +30,6 @@ export interface WorkspaceActions {
   archive: () => Promise<ActionResult<null>>;
   /** Emails: back to the original text. */
   reset?: () => Promise<ActionResult<{ content: TemplateContent | null }>>;
-  /** Emails: send it to the signed-in user. */
-  test?: (content: unknown) => Promise<ActionResult<{ to: string }>>;
   restore: (versionId: string) => Promise<ActionResult<{ content: TemplateContent | null }>>;
   /** `reference` is printed as the document reference, in the admin's language. */
   preview: (content: unknown, reference?: string) => Promise<ActionResult<PreviewResult>>;
@@ -49,6 +47,8 @@ export interface WorkspaceProps {
   catalog: CatalogVariable[];
   /** What the editor of emails offers. `null` or missing: it is a document. */
   email?: EmailEditorTools | null;
+  /** Emails: the endpoint of "Send me a test". */
+  testUrl?: string;
   initialContent: TemplateContent;
   draft: { number: number } | null;
   published: { number: number } | null;
@@ -114,6 +114,18 @@ function download(base64: string, fileName: string) {
   setTimeout(() => {
     URL.revokeObjectURL(url);
   }, 10_000);
+}
+
+/** The browser asks for the test, because the API may be on another server than the admin. */
+async function sendTest(url: string, content: unknown): Promise<ActionResult<{ to: string }>> {
+  const response = await fetch(url, {
+    method: "POST",
+    credentials: "include",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ content }),
+  }).catch(() => null);
+  if (!response?.ok) return { ok: false, code: "test-failed", issues: [] };
+  return { ok: true, value: (await response.json()) as { to: string } };
 }
 
 function History({
@@ -542,14 +554,11 @@ export function TemplateWorkspace(props: Readonly<WorkspaceProps>) {
       },
     );
 
-  const test = async () => {
-    const { test: send } = actions;
-    if (send)
-      await run(
-        () => send(content()),
-        ({ to }) => t("done.tested", { to }),
-      );
-  };
+  const test = () =>
+    run(
+      () => sendTest(props.testUrl ?? "", content()),
+      ({ to }) => t("done.tested", { to }),
+    );
 
   // Ctrl/Cmd+S saves the draft.
   const saveRef = useRef(save);

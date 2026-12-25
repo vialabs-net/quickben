@@ -22,6 +22,7 @@ export type TemplatesAccessRule = (args: AccessArgs) => boolean | Promise<boolea
 export const BRANDS = "brands";
 export const TEMPLATES = "document-templates";
 export const VERSIONS = "document-template-versions";
+export const RECIPIENTS = "email-recipients";
 
 /** Every collection of the plugin. Add them to `tenancy({ scope })` for one brand and set of templates per organization. */
 export const TEMPLATE_COLLECTIONS = [BRANDS, TEMPLATES, VERSIONS] as const;
@@ -42,7 +43,12 @@ export interface TemplatesOptions {
   /** The kinds of document of the product. See `defineTemplateKind`. */
   kinds?: readonly TemplateKindDefinition[];
   /** The emails of the product and how they look. See `defineEmailKind`. */
-  emails?: { brand: EmailBrand; kinds: readonly EmailKindDefinition[] };
+  emails?: {
+    brand: EmailBrand;
+    kinds: readonly EmailKindDefinition[];
+    /** `sendEmailTemplate` sends at most `max` emails to one address every `hours`. */
+    limit?: { max: number; hours: number };
+  };
   /**
    * Who may read templates and the brand (`read`), and who may change them (`manage`).
    * Default: signed-in users. With tenancy, the organization's capabilities also apply.
@@ -70,6 +76,7 @@ export interface TemplatesOptions {
 /** Options after defaults. Read them with {@link getTemplatesPlugin}. */
 export interface ResolvedTemplates {
   readonly kinds: ReadonlyMap<string, ResolvedKind>;
+  readonly emailLimit: { readonly max: number; readonly hours: number } | null;
   readonly access: { read?: TemplatesAccessRule; manage?: TemplatesAccessRule };
   readonly format: ResolvedFormat;
   readonly page: ResolvedPage;
@@ -94,6 +101,10 @@ export function resolveOptions(options: TemplatesOptions): ResolvedTemplates {
     }
     kinds.set(kind.kind, kind);
   }
+  const emailLimit = emails?.limit ?? null;
+  if (emailLimit && !(emailLimit.max >= 1 && emailLimit.hours > 0)) {
+    throw new ConfigError("templates: the limit of the emails needs a `max` and `hours`");
+  }
   const fonts = options.fonts ?? [];
   const fontKeys = [
     ...systemFonts.map((font) => font.key),
@@ -107,6 +118,7 @@ export function resolveOptions(options: TemplatesOptions): ResolvedTemplates {
   }
   return {
     kinds,
+    emailLimit,
     access: options.access ?? {},
     format: resolveFormat(options.format),
     page: resolvePage(options.page),

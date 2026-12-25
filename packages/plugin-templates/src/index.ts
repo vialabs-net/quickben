@@ -35,6 +35,7 @@ export { RendererUnavailableError } from "./pdf";
 export { templates } from "./plugin";
 export { loadBrand, renderDocument, renderPdf, renderTemplate } from "./render";
 export { renderEmailTemplate } from "./render-email";
+export { sendEmailTemplate } from "./send-email";
 export { escapeHtml, PAGE_SIZES } from "./serialize";
 export {
   archiveTemplate,
@@ -101,6 +102,7 @@ export type {
   RenderedVersion,
   RenderTemplateInput,
 } from "./render";
+export type { SentEmailTemplate } from "./send-email";
 export type { PageOptions, ResolvedPage } from "./serialize";
 export type { TemplateDetail, TemplateSummary, VersionDetail, VersionSummary } from "./service";
 export type { FormatOptions, ResolvedFormat, TemplateData } from "./values";

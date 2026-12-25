@@ -15,11 +15,11 @@ import { brandLimits, CUSTOM_FONT, defaultBrand, systemFonts } from "../brand";
 import { resolveKind } from "../kinds";
 import { BRANDS, getTemplatesPlugin } from "../options";
 import { loadBrand, renderDocument, renderTemplate } from "../render";
-import { getBrand, getTemplateKinds } from "../service";
+import { canManage, getBrand, getTemplateKinds } from "../service";
 
 import { saveBrandAction } from "./actions";
 import { templatesMessages } from "./messages";
-import { canManage, Feedback, Field, Heading, load, Notice } from "./shared";
+import { Feedback, Field, Heading, load, Notice } from "./shared";
 
 import type { CustomFont } from "../brand";
 import type { TemplateContent } from "../content";
