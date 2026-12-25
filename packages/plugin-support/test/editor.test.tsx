@@ -2,8 +2,6 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { toMessage } from "../src/admin/editor-content";
-
 import { choose, click, editorOf, openConsole, seen, type } from "./console";
 import { causeByCode } from "./read";
 import { images, PNG } from "./setup";
@@ -35,7 +33,8 @@ async function openEditor(content: string, options: OpenOptions = {}) {
   return { ...app, editor };
 }
 
-const types = (editor: Editor) => toMessage(editor.getJSON()).content.map((node) => node.type);
+const blocks = (editor: Editor) => editor.getJSON().content;
+const types = (editor: Editor) => blocks(editor).map((node) => node.type);
 
 const press = (editor: Editor, key: string, more: KeyboardEventInit = {}) => {
   act(() => {
@@ -89,9 +88,10 @@ describe("the editor of a message", () => {
     write(editor, "/button");
     await screen.findByRole("option", { name: "Button" });
     click("option", "Button");
-    const button = toMessage(editor.getJSON()).content.find((node) => node.type === "button");
+    const button = blocks(editor).find((node) => node.type === "button");
     expect(button).toMatchObject({
-      attrs: { label: "Continue", href: "https://shop.example/orders" },
+      attrs: { href: "https://shop.example/orders" },
+      content: [{ text: "Continue" }],
     });
     press(editor, "Enter");
     write(editor, "/nothing");
@@ -115,9 +115,8 @@ describe("the editor of a message", () => {
       target: { files: [new File([PNG], "a.png", { type: "image/png" })] },
     });
     await waitFor(() => {
-      expect(types(editor)).toContain("image");
+      expect(JSON.stringify(blocks(editor))).toContain("https://shop.example/api/support/images/");
     });
-    expect(JSON.stringify(editor.getJSON())).toContain("https://shop.example/api/support/images/");
   });
 
   it("changes the style of what is selected", async () => {

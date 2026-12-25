@@ -101,9 +101,12 @@ function tooDeep(value: unknown): boolean {
   return true;
 }
 
-export const messageDocument = z
+export interface MessageDocument {
+  type: "doc";
+  content: Block[];
+}
+
+export const messageDocument: z.ZodType<MessageDocument> = z
   .unknown()
   .refine((value) => !tooDeep(value), "The message has too many levels")
   .pipe(z.object({ type: z.literal("doc"), content: z.array(block).min(1).max(500) }));
-
-export type MessageDocument = z.infer<typeof messageDocument>;

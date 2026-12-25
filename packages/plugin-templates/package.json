@@ -34,6 +34,14 @@
       "types": "./dist/admin/index.d.ts",
       "default": "./dist/admin/index.js"
     },
+    "./email": {
+      "types": "./dist/email/index.d.ts",
+      "default": "./dist/email/index.js"
+    },
+    "./email/editor": {
+      "types": "./dist/email/editor/index.d.ts",
+      "default": "./dist/email/editor/index.js"
+    },
     "./styles.css": "./dist/styles.css",
     "./package.json": "./package.json"
   },
@@ -56,6 +64,7 @@
     "clean": "rm -rf dist coverage .turbo"
   },
   "dependencies": {
+    "lucide-react": "^1.95.0",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
@@ -63,11 +72,15 @@
     "@quickben/core": "workspace:^",
     "@quickben/next": "workspace:^",
     "@tiptap/core": "^3.33.1",
+    "@tiptap/extension-drag-handle": "^3.33.1",
+    "@tiptap/extension-drag-handle-react": "^3.33.1",
     "@tiptap/extension-table": "^3.33.1",
     "@tiptap/extension-text-align": "^3.33.1",
+    "@tiptap/extensions": "^3.33.1",
     "@tiptap/pm": "^3.33.1",
     "@tiptap/react": "^3.33.1",
     "@tiptap/starter-kit": "^3.33.1",
+    "@tiptap/suggestion": "^3.33.1",
     "next": ">=15.0.0",
     "pdf-lib": "^1.17.1",
     "playwright-core": "^1.50.0",
@@ -84,10 +97,19 @@
     "@tiptap/core": {
       "optional": true
     },
+    "@tiptap/extension-drag-handle": {
+      "optional": true
+    },
+    "@tiptap/extension-drag-handle-react": {
+      "optional": true
+    },
     "@tiptap/extension-table": {
       "optional": true
     },
     "@tiptap/extension-text-align": {
+      "optional": true
+    },
+    "@tiptap/extensions": {
       "optional": true
     },
     "@tiptap/pm": {
@@ -97,6 +119,9 @@
       "optional": true
     },
     "@tiptap/starter-kit": {
+      "optional": true
+    },
+    "@tiptap/suggestion": {
       "optional": true
     },
     "next": {
@@ -126,11 +151,17 @@
     "@tailwindcss/cli": "4.3.5",
     "@testing-library/react": "16.3.3",
     "@tiptap/core": "3.33.1",
+    "@tiptap/extension-collaboration": "3.33.1",
+    "@tiptap/extension-drag-handle": "3.33.1",
+    "@tiptap/extension-drag-handle-react": "3.33.1",
+    "@tiptap/extension-node-range": "3.33.1",
     "@tiptap/extension-table": "3.33.1",
     "@tiptap/extension-text-align": "3.33.1",
+    "@tiptap/extensions": "3.33.1",
     "@tiptap/pm": "3.33.1",
     "@tiptap/react": "3.33.1",
     "@tiptap/starter-kit": "3.33.1",
+    "@tiptap/suggestion": "3.33.1",
     "@types/node": "22.20.7",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",

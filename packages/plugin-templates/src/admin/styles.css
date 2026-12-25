@@ -16,6 +16,7 @@
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme) prefix(qbt);
 @import "tailwindcss/utilities.css";
+@import "../email/editor/styles.css" layer(components);
 @source "./";
 
 /* Same semantic names as `@theme inline` in @quickben/admin/src/styles.css. */

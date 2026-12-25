@@ -1,12 +1,12 @@
 "use client";
 
+import { CloseContext, Menu, MenuItem } from "@quickben/plugin-templates/email/editor";
 import { ChevronDown, Plus } from "lucide-react";
 import { Fragment, use, useState } from "react";
 
 import { useCauses } from "./api";
 import { calling, useOptions, useText } from "./context";
 import { line } from "./icons";
-import { CloseContext, Menu, MenuItem } from "./menu";
 import { SearchBox } from "./parts";
 import { plainText } from "./search";
 

@@ -1,27 +1,15 @@
 "use client";
 
-import {
-  Mail,
-  Monitor,
-  Phone,
-  Server,
-  Smartphone,
-  Store,
-  type LucideIcon,
-  type LucideProps,
-} from "lucide-react";
+import { line } from "@quickben/plugin-templates/email/editor";
+import { Mail, Monitor, Phone, Server, Smartphone, Store, type LucideIcon } from "lucide-react";
 
 import type { SupportIcon } from "../options";
 import type { Status } from "../records";
 import type { ReactNode } from "react";
 
-type IconProps = Readonly<{ size?: number; className?: string }>;
+export { line } from "@quickben/plugin-templates/email/editor";
 
-export const line = (size: number): LucideProps => ({
-  size,
-  strokeWidth: 1.7,
-  "aria-hidden": true,
-});
+type IconProps = Readonly<{ size?: number; className?: string }>;
 
 function Drawing({
   size = 16,

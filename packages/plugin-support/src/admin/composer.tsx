@@ -1,6 +1,13 @@
 "use client";
 
 import {
+  documentToText,
+  fillKnown,
+  isEmptyDocument,
+  textToDocument,
+} from "@quickben/plugin-templates/email";
+import { Menu, MenuItem, Sheet } from "@quickben/plugin-templates/email/editor";
+import {
   ArrowRight,
   ChevronDown,
   CircleAlert,
@@ -21,85 +28,21 @@ import {
   Send,
   type LucideIcon,
 } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
-
-import { documentToText, fillKnown, isEmptyDocument, textToDocument } from "../message";
+import { useState } from "react";
 
 import { paths, useCauses } from "./api";
 import { ReviewMenu } from "./case-menus";
 import { calling, useOptions, useSupport, useText } from "./context";
 import { channelName, clock, firstName, moment, personName } from "./format";
 import { line } from "./icons";
-import { Menu, MenuItem } from "./menu";
 import { BLANK, isBlank, NOTE, propose, startFrom, useChannels, useMissing } from "./message";
 import { useCaseOperations } from "./operations";
 import { ActionButton, BoxFooter, IconButton, Tabs } from "./parts";
 
-import type { MessageDocument } from "../document";
-import type { VariableValues } from "../message";
 import type { IncidentDetail, SavedReplyInfo } from "../schemas";
-import type { MessageState, Written } from "./message";
+import type { MessageState } from "./message";
+import type { MessageDocument, VariableValues } from "@quickben/plugin-templates/email";
 import type { ReactNode } from "react";
-
-const MessageEditor = lazy(() => import("./message-editor"));
-
-export interface SheetProps {
-  readonly written: Pick<Written, "subject" | "body">;
-  readonly version: number | string;
-  readonly values: VariableValues | null;
-  readonly replies?: readonly SavedReplyInfo[];
-  readonly onReply?: (reply: SavedReplyInfo) => void;
-  readonly onChange: (
-    change: { subject?: string; body?: MessageDocument },
-    unfinished?: boolean,
-  ) => void;
-  readonly onSend?: () => void;
-}
-
-const nothing: readonly SavedReplyInfo[] = [];
-
-export function Sheet({
-  written,
-  version,
-  values,
-  replies = nothing,
-  onReply = () => undefined,
-  onChange,
-  onSend,
-}: SheetProps) {
-  const { t } = useText();
-  return (
-    <>
-      <label className="qbs-line">
-        <span>{t("composer.subject")}</span>
-        <input
-          maxLength={200}
-          value={written.subject}
-          placeholder={t("composer.subjectHint")}
-          onChange={(event) => {
-            onChange({ subject: event.currentTarget.value });
-          }}
-        />
-      </label>
-      <div className="qbs-page">
-        <Suspense fallback={<span className="qbs-bone qbs-bone-text" aria-busy="true" />}>
-          <MessageEditor
-            key={version}
-            initial={written.body}
-            values={values}
-            label={t("composer.body")}
-            replies={replies}
-            onReply={onReply}
-            onChange={(body, unfinished) => {
-              onChange({ body }, unfinished);
-            }}
-            onSend={onSend}
-          />
-        </Suspense>
-      </div>
-    </>
-  );
-}
 
 const MAX_OTHERS = 8;
 
@@ -475,7 +418,10 @@ function MessageBox({
           version={version}
           values={variables}
           replies={cause.replies}
-          onReply={onReply}
+          onReply={(id) => {
+            const reply = cause.replies.find((entry) => entry.id === id);
+            if (reply) onReply(reply);
+          }}
           onChange={message.change}
           onSend={submit}
         />

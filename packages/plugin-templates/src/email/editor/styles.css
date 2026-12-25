@@ -1,0 +1,809 @@
+/*
+ * Styles of the email editor and its preview. `styles.css` of this package and the one of
+ * plugin-support include them. Every class starts with `qbs-` and applies inside `.qbs`. Colors,
+ * radius and fonts read the admin's public tokens.
+ */
+.qbs {
+  --_paper: var(--qb-surface);
+  --_wash: var(--qb-surface-muted);
+  --_ink: var(--qb-text);
+  --_mid: color-mix(in oklab, var(--qb-text) 76%, var(--qb-surface));
+  --_soft: var(--qb-text-muted);
+  --_line: var(--qb-border);
+  --_line-strong: var(--qb-border-strong);
+  --_hover: var(--qb-selected);
+  --_tint: color-mix(in oklab, var(--qb-text) 7%, var(--qb-surface));
+  --_tint-strong: color-mix(in oklab, var(--qb-text) 12%, var(--qb-surface));
+  --_bad: var(--qb-danger-strong);
+  --_bad-soft: color-mix(in oklab, var(--qb-danger) 8%, var(--qb-surface));
+  --_blue: var(--qb-info);
+  --_blue-soft: color-mix(in oklab, var(--qb-info) 11%, var(--qb-surface));
+  --_focus: var(--qb-focus-ring);
+  --_radius: var(--qb-radius);
+  --_border: 1px solid var(--_line);
+  --_edge: inset 0 0 0 1px var(--_line-strong);
+  --_float: 0 0 0 1px color-mix(in oklab, var(--qb-text) 9%, transparent), 0 6px 26px #1214161f;
+  --_gap: clamp(18px, 2.1vw, 38px);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: var(--qbs-height, 100dvh);
+  min-height: 0;
+  overflow: hidden;
+  background: var(--_wash);
+  color: var(--_ink);
+  font-family: var(--qb-font-sans);
+  font-size: 13px;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+  container: qbs / inline-size;
+  -webkit-font-smoothing: antialiased;
+}
+.qbs :is(*, *::before, *::after) {
+  box-sizing: border-box;
+}
+:where(.qbs) :is(button, input, textarea) {
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+:where(.qbs) button {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: start;
+  cursor: pointer;
+}
+:where(.qbs) :is(h1, h2, h3, h4, p, dl, dd, dt, ol, ul, figure, blockquote, fieldset, legend) {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: inherit;
+  font-weight: inherit;
+}
+:where(.qbs) :is(ol, ul) {
+  list-style: none;
+}
+:where(.qbs) a {
+  color: inherit;
+  text-decoration: none;
+}
+:where(.qbs) i {
+  font-style: normal;
+}
+:where(.qbs) svg {
+  display: block;
+  flex-shrink: 0;
+}
+.qbs button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+:where(.qbs) :is(input, textarea)::placeholder {
+  color: var(--_soft);
+  opacity: 1;
+}
+.qbs input[type="search"]::-webkit-search-cancel-button {
+  display: none;
+}
+.qbs input:is([type="checkbox"], [type="radio"]) {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--qb-accent);
+}
+
+/* What several parts share */
+.qbs-cut,
+.qbs-two :is(b, i) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.qbs-menu,
+.qbs-preview,
+.qbs-page {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.qbs-btn,
+.qbs-tool,
+.qbs-link,
+.qbs-image-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.qbs-menu h3,
+.qbs-two i,
+.qbs-mailbox > h3 {
+  font-size: 12px;
+  font-weight: 400;
+}
+.qbs-hint {
+  color: var(--_mid);
+  text-wrap: pretty;
+}
+.qbs-item,
+.qbs-address,
+.qbs-bubble,
+.qbs-line {
+  display: flex;
+  align-items: center;
+}
+.qbs-icon-btn,
+.qbs-box,
+.qbs-insert-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+}
+.qbs-two > span {
+  display: grid;
+  min-width: 0;
+}
+.qbs-item[aria-checked="true"] {
+  color: var(--_ink);
+  font-weight: 550;
+}
+.qbs-two b,
+.qbs-line b,
+.qbs-line input {
+  color: var(--_ink);
+  font-weight: 530;
+}
+.qbs-item .qbs-end:not(.qbs-switch) {
+  color: var(--_soft);
+  font-weight: 400;
+}
+:is(.qbs-ghost, .qbs-icon-btn):is(:hover, [aria-expanded="true"]) {
+  background: var(--_hover);
+  color: var(--_ink);
+}
+.qbs :is(button, a, input, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--_focus);
+  outline-offset: 2px;
+}
+.qbs-menu h3,
+.qbs-prose li::marker {
+  color: var(--_soft);
+}
+.qbs-ghost {
+  color: var(--_mid);
+}
+.qbs-danger,
+.qbs-item.qbs-bad {
+  color: var(--_bad);
+}
+.qbs-slash .qbs-item[data-active="true"] {
+  background: var(--_hover);
+}
+.qbs-secondary:hover {
+  background: var(--_wash);
+}
+.qbs-danger:hover {
+  background: var(--_bad-soft);
+}
+.qbs-slash .qbs-insert-icon + .qbs-cut {
+  flex-shrink: 0;
+}
+.qbs-end {
+  margin-inline-start: auto;
+}
+.qbs-num {
+  font-variant-numeric: tabular-nums;
+}
+.qbs-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.qbs-link {
+  gap: 3px;
+  color: var(--_blue);
+  font-weight: 530;
+}
+.qbs-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Buttons */
+.qbs-btn {
+  flex-shrink: 0;
+  justify-content: center;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: var(--qb-button-radius);
+  font-weight: 540;
+}
+.qbs-primary {
+  background: var(--qb-accent);
+  color: var(--qb-accent-text);
+  box-shadow: var(--qb-card-shadow);
+}
+.qbs-primary:hover {
+  background: var(--qb-accent-hover);
+}
+.qbs-secondary,
+.qbs-danger {
+  background: var(--_paper);
+  box-shadow: var(--_edge);
+}
+.qbs-small {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: min(6px, var(--qb-button-radius));
+}
+.qbs-btn kbd {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  height: 17px;
+  margin-inline-end: -4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--qb-accent-text) 16%, transparent);
+}
+.qbs-icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--_soft);
+}
+.qbs-tool {
+  min-width: 0;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: var(--_radius);
+  color: var(--_mid);
+  font-weight: 510;
+}
+.qbs-tool:is(:hover, [aria-expanded="true"]) {
+  background: var(--_wash);
+  color: var(--_ink);
+}
+.qbs-tool > b {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--_mid);
+  color: var(--_paper);
+  font-size: 10px;
+  font-weight: 580;
+  line-height: 16px;
+  text-align: center;
+}
+.qbs-pair {
+  display: flex;
+  margin-inline-start: 4px;
+  padding: 2px;
+  border-radius: var(--_radius);
+  background: var(--_hover);
+}
+.qbs-pair button {
+  justify-content: center;
+  width: 30px;
+  height: 28px;
+  border-radius: calc(var(--_radius) - 2px);
+  color: var(--_soft);
+}
+.qbs-pair button[aria-pressed="true"] {
+  background: light-dark(var(--_paper), var(--_tint-strong));
+  color: var(--_ink);
+  box-shadow: 0 1px 2px #1012151f;
+}
+/* Inputs without a box: what they are in shows the focus. */
+:is(.qbs-line, .qbs-address) input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none !important;
+  background: none;
+  color: var(--_ink);
+}
+
+/* People and short texts */
+.qbs-avatar {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--_tint-strong);
+  color: var(--_mid);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+/* Menus */
+.qbs-menu {
+  position: fixed;
+  inset: auto;
+  width: max-content;
+  min-width: 200px;
+  max-width: min(300px, 100vw - 16px);
+  margin: 0;
+  padding: 5px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--_paper);
+  color: var(--_ink);
+  box-shadow: var(--_float);
+  font-size: 13px;
+  font-weight: 400;
+}
+.qbs-menu h3 {
+  padding: 7px 9px 5px;
+  font-weight: 550;
+}
+.qbs-menu hr {
+  margin: 5px -5px;
+  border: 0;
+  border-top: var(--_border);
+}
+.qbs-item {
+  gap: 10px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 9px;
+  border-radius: calc(var(--_radius) - 1px);
+  color: var(--_mid);
+}
+.qbs-item:hover:not(:disabled) {
+  background: var(--_wash);
+  color: var(--_ink);
+}
+.qbs .qbs-item:focus-visible {
+  outline: none;
+  background: var(--_hover);
+}
+.qbs-item .qbs-plain {
+  display: contents;
+}
+.qbs-item .qbs-end:not(.qbs-cut) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.qbs-two i {
+  color: var(--_soft);
+  line-height: 16px;
+}
+.qbs-box {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  box-shadow: var(--_edge);
+  color: var(--qb-accent-text);
+}
+[aria-checked="true"] > :is(.qbs-box, .qbs-switch) {
+  background: var(--qb-accent);
+  box-shadow: none;
+}
+.qbs-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 28px;
+  height: 16px;
+  border-radius: 9px;
+  background: color-mix(in oklab, var(--_ink) 26%, var(--_paper));
+}
+.qbs-switch::after {
+  position: absolute;
+  inset: 2px auto auto 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--_paper);
+  content: "";
+  transition: translate 0.15s;
+}
+[aria-checked="true"] > .qbs-switch::after {
+  translate: 12px;
+}
+.qbs-menu-none {
+  padding: 10px 9px !important;
+  color: var(--_soft);
+}
+
+/* Notices and states */
+.qbs-bone {
+  display: block;
+  height: 11px;
+  border-radius: 4px;
+  background: var(--_tint);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .qbs-bone {
+    animation: qbs-pulse 1.4s ease-in-out infinite alternate;
+  }
+  @keyframes qbs-pulse {
+    to {
+      opacity: 0.5;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .qbs * {
+    transition: none !important;
+  }
+}
+
+/* A finger needs 44px, also where the control looks smaller. iOS zooms in on letters under 16px. */
+@media (width <= 660px), (pointer: coarse) {
+  .qbs :is(a, button).qbs-item {
+    min-height: 44px;
+  }
+  .qbs :is(input, textarea) {
+    font-size: 16px;
+  }
+  .qbs :is(.qbs-btn, .qbs-link, .qbs-icon-btn, th button) {
+    position: relative;
+  }
+  :is(.qbs-btn, .qbs-link, .qbs-icon-btn, th button)::after {
+    position: absolute;
+    inset: min(0px, 50% - 22px);
+    content: "";
+  }
+}
+@container qbs (max-width: 900px) {
+  .qbs > * {
+    --_gap: 16px;
+  }
+}
+
+/* The paper of the preview is always light: it is how the email arrives. */
+.qbs-preview {
+  flex: 1;
+  padding: 18px;
+  background: var(--_wash);
+}
+.qbs-mailbox {
+  max-width: 340px;
+  margin: 0 auto;
+}
+.qbs-mailbox[data-device="computer"] {
+  max-width: 640px;
+}
+.qbs-mailbox > h3 {
+  padding-bottom: 6px;
+  color: var(--_soft);
+}
+.qbs-sheet {
+  overflow: hidden;
+  border-radius: 14px;
+  background: #fff;
+  color: #1b1d21;
+  box-shadow: 0 0 0 1px var(--_line);
+}
+.qbs-sheet + h3 {
+  margin-top: 16px;
+}
+.qbs-sender {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0 10px;
+  padding: 14px 20px;
+  color: #62666d;
+  line-height: 18px;
+}
+.qbs-sender > .qbs-avatar {
+  grid-row: span 2;
+  align-self: center;
+  width: 36px;
+  height: 36px;
+  background: #f0f1f2;
+  color: #53575f;
+  font-size: 12px;
+}
+.qbs-sender b {
+  color: #1b1d21;
+  font-weight: 600;
+}
+.qbs-sender time {
+  font-size: 12px;
+}
+.qbs-sender time ~ .qbs-cut {
+  grid-column: 2 / -1;
+}
+.qbs-sheet h4 {
+  padding: 2px 20px 6px;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 26px;
+  letter-spacing: -0.018em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.qbs-sheet iframe {
+  display: block;
+  width: 100%;
+  border: 0;
+  color-scheme: light;
+  pointer-events: none;
+}
+.qbs-bone-sheet {
+  max-width: 340px;
+  height: 320px;
+  margin: 0 auto;
+  border-radius: 14px;
+}
+@container qbs (max-width: 660px) {
+  .qbs-preview {
+    padding: 16px;
+  }
+  .qbs-preview .qbs-mailbox {
+    max-width: none;
+  }
+}
+
+.qbs-line {
+  flex-shrink: 0;
+  gap: 8px;
+  height: 38px;
+  padding: 0 8px 0 var(--_side, 18px);
+  border-bottom: var(--_border);
+  color: var(--_soft);
+}
+.qbs-line > span:first-child {
+  flex-shrink: 0;
+  width: 46px;
+}
+label.qbs-line:focus-within {
+  border-color: var(--_focus);
+  box-shadow: inset 0 -1px 0 var(--_focus);
+  cursor: text;
+}
+
+/* The page someone writes on */
+.qbs-page {
+  position: relative;
+  flex: 1;
+  overscroll-behavior: contain;
+}
+.qbs-editor {
+  max-width: 720px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 20px 60px 26px;
+}
+.qbs-bone-text {
+  height: 120px;
+  margin: 20px 60px;
+}
+.qbs-prose {
+  min-height: 120px;
+  outline: none !important;
+  font-size: 15px;
+  line-height: 1.6;
+  letter-spacing: -0.006em;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+.qbs-prose > * {
+  border-radius: 5px;
+}
+.qbs-prose p {
+  padding: 3px 0;
+}
+.qbs-prose h2 {
+  padding: 12px 0 3px;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.018em;
+}
+.qbs-prose h3 {
+  padding: 9px 0 2px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.012em;
+}
+.qbs-prose :is(ul, ol) {
+  padding: 3px 0 3px 24px;
+  list-style: decimal outside;
+}
+.qbs-prose ul {
+  list-style: disc outside;
+}
+.qbs-prose li p {
+  padding: 2px 0;
+}
+.qbs-prose blockquote {
+  margin: 4px 0;
+  padding-inline-start: 14px;
+  border-inline-start: 2px solid var(--_line-strong);
+  border-radius: 0;
+  color: var(--_mid);
+}
+.qbs-prose hr {
+  margin: 14px 0;
+  border: 0;
+  border-top: 1px solid var(--_line-strong);
+}
+.qbs-prose a {
+  color: var(--_blue);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.qbs-prose strong {
+  font-weight: 600;
+}
+.qbs-prose .is-empty:not(.qbs-link-button)::before {
+  float: inline-start;
+  height: 0;
+  color: color-mix(in oklab, var(--_soft) 80%, var(--_paper));
+  content: attr(data-placeholder);
+  pointer-events: none;
+}
+.qbs-prose ::selection {
+  background: color-mix(in oklab, var(--_focus) 22%, var(--_paper));
+}
+.qbs-variable {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--_blue-soft);
+  color: var(--_blue);
+  white-space: nowrap;
+  cursor: default;
+}
+.qbs-variable[data-missing] {
+  background: var(--_bad-soft);
+  color: var(--_bad);
+}
+.qbs-variable.qbs-selected {
+  box-shadow: 0 0 0 1.5px var(--_focus);
+}
+.qbs-callout {
+  margin: 5px 0;
+  padding: 10px 14px;
+  border-radius: 8px !important;
+  background: var(--_tint);
+}
+.qbs-link-button {
+  padding: 7px 0;
+}
+.qbs-link-button > span {
+  display: inline-block;
+  min-width: 60px;
+  padding: 9px 18px;
+  border-radius: 8px;
+  background: var(--qbs-email-color, var(--qb-accent));
+  color: #fff;
+  font-weight: 600;
+  line-height: 22px;
+}
+.qbs-image {
+  padding: 6px 0;
+}
+.qbs-image img {
+  display: block;
+  max-width: 100%;
+  border-radius: 8px;
+}
+.qbs-image.qbs-selected > *,
+.qbs-image-input:focus-within,
+.qbs-prose hr.ProseMirror-selectednode {
+  outline: 2px solid var(--_focus);
+  outline-offset: 2px;
+}
+.qbs-image-input {
+  position: relative;
+  color: var(--_mid);
+  font-size: 13px;
+  font-weight: 510;
+  cursor: pointer;
+}
+.qbs-image > .qbs-image-input {
+  display: flex;
+  justify-content: center;
+  height: 112px;
+  border: 1px dashed var(--_line-strong);
+  border-radius: 8px;
+  background: var(--_wash);
+}
+.qbs-image-input[aria-busy="true"] {
+  opacity: 0.5;
+}
+/* The size is fixed: it is placed before its button is drawn. */
+.qbs-handle {
+  width: 28px;
+  height: 30px;
+}
+.qbs-grip {
+  width: 22px;
+  cursor: grab;
+}
+
+/* Menus of the editor */
+.qbs-slash {
+  width: 304px;
+}
+.qbs-slash .qbs-item {
+  min-height: 34px;
+  padding: 4px 9px 4px 5px;
+  color: var(--_ink);
+}
+.qbs-slash .qbs-item:hover {
+  background: none;
+}
+.qbs-insert-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: var(--_paper);
+  box-shadow: inset 0 0 0 1px var(--_line);
+  color: var(--_mid);
+}
+.qbs-slash kbd {
+  flex-shrink: 0;
+  min-width: 20px;
+  color: var(--_soft);
+  font-family: inherit;
+  font-size: 12px;
+  text-align: end;
+}
+.qbs-bubble {
+  z-index: 60;
+  gap: 2px;
+  height: 38px;
+  max-width: calc(100cqw - 24px);
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--_paper);
+  box-shadow: var(--_float);
+  white-space: nowrap;
+}
+.qbs-bubble > i {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--_line);
+}
+.qbs-bubble > .qbs-tool {
+  gap: 4px;
+  height: 28px;
+}
+.qbs-bubble .qbs-icon-btn[aria-pressed="true"] {
+  background: var(--_blue-soft);
+  color: var(--_blue);
+}
+.qbs-address {
+  gap: 4px;
+}
+.qbs-address > input {
+  flex-basis: 220px;
+  padding: 0 8px;
+}
+
+@container qbs (max-width: 660px) {
+  .qbs-page .qbs-editor {
+    padding-inline: 16px;
+  }
+  .qbs-handle {
+    display: none !important;
+  }
+  .qbs-line {
+    height: 44px;
+  }
+}

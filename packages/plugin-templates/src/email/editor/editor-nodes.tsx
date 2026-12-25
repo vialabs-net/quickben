@@ -4,13 +4,10 @@
 import { mergeAttributes, Node } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
 import { ImagePlus } from "lucide-react";
-import { createContext, use } from "react";
+import { createContext, use, useState } from "react";
 
-import { useAction } from "./action";
-import { request } from "./api";
-import { useOptions, useSupport, useText } from "./context";
-import { line } from "./icons";
-import { classes } from "./parts";
+import { EmailEditorContext, useEmailText as useText } from "./context";
+import { classes, line } from "./parts";
 
 import type { VariableValues } from "../message";
 import type { ReactNodeViewProps } from "@tiptap/react";
@@ -21,7 +18,7 @@ const textOf = (value: unknown): string => (typeof value === "string" ? value : 
 
 function VariableView({ node, selected }: Readonly<ReactNodeViewProps>) {
   const { i18n, t } = useText();
-  const { variables } = useOptions();
+  const { variables } = use(EmailEditorContext);
   const values = use(ValuesContext);
   const name = textOf(node.attrs.name);
   const label = i18n.text(variables.find(({ key }) => key === name)?.label) || name;
@@ -94,29 +91,12 @@ export const LinkButton = Node.create({
   },
 });
 
-const MAX_MB = 5;
-
-/** Ask for an image and upload it. Gives its address. */
-export function useImageUpload() {
-  const { api, notify } = useSupport();
-  const { t } = useText();
-  const { run, isBusy } = useAction();
-  const upload = async (file: File): Promise<string | null> => {
-    if (!file.type.startsWith("image/") || file.size > MAX_MB * 1024 * 1024) {
-      notify({ text: t("editor.imageLimit", { size: MAX_MB }), tone: "bad" });
-      return null;
-    }
-    const saved = await run(() => request<{ url: string }>(api, "POST", "/support/images", file));
-    return saved?.url ?? null;
-  };
-  return { upload, isBusy };
-}
-
 export function ImageInput({
   onUpload,
   children,
 }: Readonly<{ onUpload: (src: string, name: string) => void; children: string }>) {
-  const { upload, isBusy } = useImageUpload();
+  const { upload } = use(EmailEditorContext);
+  const [isBusy, setBusy] = useState(false);
   return (
     <label className="qbs-image-input" aria-busy={isBusy}>
       <ImagePlus {...line(16)} />
@@ -128,10 +108,15 @@ export function ImageInput({
         disabled={isBusy}
         onChange={(event) => {
           const [file] = event.currentTarget.files ?? [];
-          if (!file) return;
-          void upload(file).then((src) => {
-            if (src) onUpload(src, file.name);
-          });
+          if (!file || !upload) return;
+          setBusy(true);
+          void upload(file)
+            .then((src) => {
+              if (src) onUpload(src, file.name);
+            })
+            .finally(() => {
+              setBusy(false);
+            });
         }}
       />
     </label>

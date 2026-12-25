@@ -1,8 +1,8 @@
 /** Shapes of the API, for validation, OpenAPI and the types of the screens. */
+import { messageDocument } from "@quickben/plugin-templates/email";
 import { z } from "zod";
 
 import { reviews } from "./deadlines";
-import { messageDocument } from "./document";
 import { supportIcons } from "./options";
 import { actorKinds, deadlineKinds, eventTypes, resolvers, severities, statuses } from "./records";
 import { exclusions, groupOutcomes, outcomes } from "./replies";

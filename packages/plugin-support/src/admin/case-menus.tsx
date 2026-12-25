@@ -1,11 +1,12 @@
 "use client";
 
+import { Menu, MenuItem } from "@quickben/plugin-templates/email/editor";
+
 import { statuses } from "../records";
 
 import { useOptions, useText } from "./context";
 import { moment } from "./format";
 import { StatusIcon } from "./icons";
-import { Menu, MenuItem } from "./menu";
 import { useCaseOperations } from "./operations";
 import { Avatar } from "./parts";
 

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { ApiError } from "./api";
+import { ApiError, request } from "./api";
 import { useSupport, useText } from "./context";
 
 import type { SupportMessageKey } from "./messages";
@@ -61,4 +61,21 @@ export function useAction() {
     }
   };
   return { run, isBusy };
+}
+
+const MAX_MB = 5;
+
+/** Saves an image of a message and gives its address. */
+export function useImageUpload() {
+  const { api, notify } = useSupport();
+  const { t } = useText();
+  const { run } = useAction();
+  return async (file: File): Promise<string | null> => {
+    if (!file.type.startsWith("image/") || file.size > MAX_MB * 1024 * 1024) {
+      notify({ text: t("editor.imageLimit", { size: MAX_MB }), tone: "bad" });
+      return null;
+    }
+    const saved = await run(() => request<{ url: string }>(api, "POST", "/support/images", file));
+    return saved?.url ?? null;
+  };
 }

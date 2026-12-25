@@ -1,7 +1,7 @@
 import { ConflictError } from "@quickben/core";
+import { textToDocument } from "@quickben/plugin-templates/email";
 
 import { CAUSES } from "./collections";
-import { textToDocument } from "./message";
 import { unclassifiedCode } from "./process";
 import { all, system } from "./store";
 

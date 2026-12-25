@@ -11,6 +11,7 @@
  * The console fills `--qbs-height`, `100dvh` by default. In a layout with its own header, set
  * the height that is left: `.my-page { --qbs-height: calc(100dvh - 4rem); }`.
  */
+@import "../../../plugin-templates/src/email/editor/styles.css";
 @import "./styles/base.css";
 @import "./styles/board.css";
 @import "./styles/case.css";

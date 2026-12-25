@@ -3,9 +3,7 @@
 import { Check } from "lucide-react";
 import { createContext, use, useEffect, useRef, useState } from "react";
 
-import { calling } from "./context";
-import { line } from "./icons";
-import { classes } from "./parts";
+import { calling, classes, line } from "./parts";
 
 import type { KeyboardEvent, ReactNode } from "react";
 

@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { cleanEmail, documentToText, messageDocument, renderEmail, textToDocument } from "../src";
-import { isEmptyDocument } from "../src/message";
+import {
+  documentToText,
+  isEmptyDocument,
+  messageDocument,
+  renderEmail,
+  textToDocument,
+} from "../../src/email";
 
-import type { MessageDocument } from "../src";
+import type { MessageDocument } from "../../src/email";
 
 const values = { name: "Ana", step: "Payment" };
 const brand = { name: "Acme <Shop>", color: "#0f766e" };
@@ -154,11 +159,5 @@ describe("the message", () => {
     expect(isEmptyDocument(textToDocument("  "))).toBe(true);
     expect(isEmptyDocument({ type: "doc", content: [{ type: "horizontalRule" }] })).toBe(true);
     expect(isEmptyDocument(rich)).toBe(false);
-  });
-
-  it("reads one address", () => {
-    expect(cleanEmail(" Ana@Example.com ")).toBe("ana@example.com");
-    expect(cleanEmail("ana@")).toBeNull();
-    expect(cleanEmail(null)).toBeNull();
   });
 });

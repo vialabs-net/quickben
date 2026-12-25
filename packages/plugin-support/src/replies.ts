@@ -4,19 +4,19 @@
  * a person decides.
  */
 import { localize, NotFoundError, sha256Hex } from "@quickben/core";
-
-import { ACTIONS, INCIDENTS } from "./collections";
-import { isPending, meetDeadlines, startReview } from "./deadlines";
-import { renderEmail } from "./email";
-import { report, SupportError } from "./errors";
-import { giveReplyCode, replyToOf } from "./inbox";
-import { assertKnown, assertReopens, invalid, takeIfFree } from "./incidents";
 import {
+  renderEmail,
   documentToText,
   hasLooseVariable,
   isEmptyDocument,
   variablesOf as namesIn,
-} from "./message";
+} from "@quickben/plugin-templates/email";
+
+import { ACTIONS, INCIDENTS } from "./collections";
+import { isPending, meetDeadlines, startReview } from "./deadlines";
+import { report, SupportError } from "./errors";
+import { giveReplyCode, replyToOf } from "./inbox";
+import { assertKnown, assertReopens, invalid, takeIfFree } from "./incidents";
 import { clockOf, firstName, stateOf } from "./options";
 import {
   all,
@@ -33,8 +33,6 @@ import {
 import { before, iso } from "./time";
 
 import type { Channel, OutgoingMessage, SendResult } from "./channel";
-import type { MessageDocument } from "./document";
-import type { VariableValues } from "./message";
 import type {
   ActionContent,
   ActionRecord,
@@ -45,6 +43,7 @@ import type {
 } from "./records";
 import type { Change } from "./store";
 import type { LocalizedText, Quickben } from "@quickben/core";
+import type { MessageDocument, VariableValues } from "@quickben/plugin-templates/email";
 
 const PARALLEL = 5;
 const GROUP_LIMIT = 200;

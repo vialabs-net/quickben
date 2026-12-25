@@ -6,7 +6,6 @@ import { minutes } from "./time";
 
 import type { Channel } from "./channel";
 import type { Clock, Terms } from "./deadlines";
-import type { EmailBrand } from "./email";
 import type { WorkingHours } from "./hours";
 import type {
   Facts,
@@ -27,6 +26,7 @@ import type {
   QuickbenUser,
 } from "@quickben/core";
 import type { FileLibrary } from "@quickben/plugin-files";
+import type { EmailBrand } from "@quickben/plugin-templates/email";
 
 /** Icons an origin or the value of a fact can have. */
 export const supportIcons = [

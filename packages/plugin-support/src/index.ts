@@ -25,9 +25,12 @@ export { createCause, listCauses, mergeCauses, readCause, updateCause } from "./
 export { previewReply, sendGroupReply, sendReply, sendTest } from "./replies";
 export { readBoard, readIncident } from "./board";
 export { SupportError } from "./errors";
-export { messageDocument } from "./document";
-export { documentToText, textToDocument } from "./message";
-export { renderEmail } from "./email";
+export {
+  documentToText,
+  messageDocument,
+  renderEmail,
+  textToDocument,
+} from "@quickben/plugin-templates/email";
 export { SUPPORT_COLLECTIONS } from "./collections";
 
 export type { SupportPlugin } from "./plugin";
@@ -75,9 +78,12 @@ export type {
   OutgoingMessage,
   SendResult,
 } from "./channel";
-export type { MessageDocument } from "./document";
-export type { VariableValues } from "./message";
-export type { EmailBrand, RenderedEmail } from "./email";
+export type {
+  EmailBrand,
+  MessageDocument,
+  RenderedEmail,
+  VariableValues,
+} from "@quickben/plugin-templates/email";
 export type { WorkingHours } from "./hours";
 export type { DetectionResult } from "./detection";
 export type { SupportRun } from "./run";

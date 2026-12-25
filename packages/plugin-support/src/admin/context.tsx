@@ -12,6 +12,8 @@ import type { SupportMessageKey } from "./messages";
 import type { Outbox } from "./outbox";
 import type { AnchorHTMLAttributes, MouseEvent } from "react";
 
+export { calling } from "@quickben/plugin-templates/email/editor";
+
 export interface Notice {
   readonly text: string;
   readonly tone?: "bad";
@@ -96,12 +98,6 @@ export function Go({
     </a>
   );
 }
-
-/** A handler that calls `work` with `value`. */
-export const calling =
-  <T,>(work: (value: T) => unknown, value: T) =>
-  () =>
-    void work(value);
 
 /** The current time, updated twice a minute: the deadlines are relative to it. */
 export function useNow(): Date {
