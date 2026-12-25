@@ -6,13 +6,13 @@ import { emailColor } from "./email";
 import { workdayMinutes } from "./hours";
 import { textToDocument } from "./message";
 import { cleanFacts, clockOf, isDefined, stateOf, timeZoneOf } from "./options";
-import { isContact } from "./records";
+import { deadlineKinds, isContact } from "./records";
 import { readDraft, readFailed, variablesOf } from "./replies";
 import { all, first, system } from "./store";
 
 import type { Named, SupportState } from "./options";
 import type { Subject } from "./process";
-import type { CauseRecord, Deadline, DeadlineKind, EventRecord, IncidentRecord } from "./records";
+import type { CauseRecord, EventRecord, IncidentRecord } from "./records";
 import type { Board, IncidentDetail, SupportOptionsData } from "./schemas";
 import type { LocalizedText, Quickben, QuickbenUser } from "@quickben/core";
 
@@ -52,11 +52,11 @@ export async function readOptions(qb: Quickben, user: QuickbenUser): Promise<Sup
       label,
       board: board ?? "status",
       system: system ?? false,
-      steps: steps.map(({ id: step, label: name, rule = null, hidden = false }) => ({
+      steps: steps.map(({ id: step, label: name, rule = null, last = false }) => ({
         id: step,
         label: name,
         rule,
-        hidden,
+        last,
       })),
     })),
     staff: (await state.staff(qb)).map(({ id, name }) => ({ id, name })),
@@ -138,14 +138,7 @@ function cardOf(
   };
 }
 
-type CardData = ReturnType<typeof cardOf>;
-
-function byUrgency(a: CardData, b: CardData): number {
-  if (a.resolvedAt && b.resolvedAt) return b.resolvedAt.localeCompare(a.resolvedAt);
-  return (a.deadline?.dueAt ?? "9").localeCompare(b.deadline?.dueAt ?? "9");
-}
-
-/** Open incidents of every process and the ones resolved today. The screens filter them. */
+/** Open incidents of every process and the ones resolved today. The screens filter and sort them. */
 export async function readBoard(qb: Quickben, now = new Date()): Promise<Board> {
   const state = stateOf(qb);
   const timeZone = timeZoneOf(qb);
@@ -161,14 +154,12 @@ export async function readBoard(qb: Quickben, now = new Date()): Promise<Board> 
   ]);
   const causeById = new Map(causes.map((cause) => [cause.id, cause]));
   return {
-    incidents: incidents
-      .map((incident) => ({
-        ...cardOf(state, incident, causeById.get(incident.cause), now),
-        terms: [incident.phone, ...Object.values(incident.data).map(({ value }) => value)].filter(
-          (term) => typeof term === "string",
-        ),
-      }))
-      .sort(byUrgency),
+    incidents: incidents.map((incident) => ({
+      ...cardOf(state, incident, causeById.get(incident.cause), now),
+      terms: [incident.phone, ...Object.values(incident.data).map(({ value }) => value)].filter(
+        (term) => typeof term === "string",
+      ),
+    })),
     total,
   };
 }
@@ -274,9 +265,10 @@ async function personOf(qb: Quickben, incident: IncidentRecord): Promise<Inciden
 }
 
 const deadlinesOf = ({ deadlines }: IncidentRecord): IncidentDetail["deadlines"] =>
-  (Object.entries(deadlines) as [DeadlineKind, Deadline][]).map(
-    ([kind, { dueAt, metAt = null, missedAt = null }]) => ({ kind, dueAt, metAt, missedAt }),
-  );
+  deadlineKinds.flatMap((kind) => {
+    const deadline = deadlines[kind];
+    return deadline ? [{ kind, metAt: null, missedAt: null, ...deadline }] : [];
+  });
 
 /** One incident with everything its page shows. `user` is who reads it: it includes their draft. */
 export async function readIncident(

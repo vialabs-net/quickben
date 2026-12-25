@@ -182,6 +182,12 @@ const ordersProcess = defineProcess({
       label: { en: "Shipping", es: "Envío" },
       rule: { en: "Opens after two days without a pickup", es: "Se abre tras dos días sin retiro" },
     },
+    {
+      id: "delivered",
+      label: { en: "Delivered", es: "Entregado" },
+      rule: { en: "Closes on its own", es: "Se cierra solo" },
+      last: true,
+    },
   ],
   causes: [
     {

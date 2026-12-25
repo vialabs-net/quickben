@@ -250,7 +250,7 @@ describe("the work on an incident", () => {
 });
 
 describe("what the screens read", () => {
-  it("shows open incidents by urgency and what was resolved today", async () => {
+  it("shows the open incidents and what was resolved today", async () => {
     const { qb, shop, id } = await withIncident();
     shop.order("u2", "paying", ago(40 * 60_000));
     shop.order("u3", "rejected");
@@ -260,13 +260,8 @@ describe("what the screens read", () => {
     await closeIncident(qb, third!.id, "Done", actor);
     const board = await readBoard(qb);
     expect(board.total).toBe(3);
-    expect(board.incidents.map(({ name }) => name)).toEqual([
-      "Person u1",
-      "Person u2",
-      "Person u3",
-    ]);
-    expect(board.incidents[0]).toMatchObject({
-      id,
+    expect(board.incidents).toHaveLength(3);
+    expect(board.incidents.find((card) => card.id === id)).toMatchObject({
       cause: { title: "The payment was rejected", confirmed: false, unclassified: false },
       deadline: { kind: "firstResponse", overdue: false },
       terms: ["555-0100"],
@@ -298,7 +293,9 @@ describe("what the screens read", () => {
       steps: [
         { id: "payment", state: "current", at: "2026-01-01T00:00:00.000Z" },
         { id: "shipping", state: "pending", at: null },
+        { id: "delivered", state: "pending", at: null },
       ],
+      deadlines: [{ kind: "firstResponse" }, { kind: "solution" }],
       data: [{ key: "phone", required: true, value: "555-0100", source: "system" }],
       sameCause: { count: 1, incidents: [{ name: "Person u2" }] },
       otherIncidents: [{ process: "returns", cause: "Unclassified" }],

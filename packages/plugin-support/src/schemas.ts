@@ -59,7 +59,7 @@ export const optionsOutput = z.object({
           id: z.string(),
           label: localized,
           rule: localized.nullable(),
-          hidden: z.boolean(),
+          last: z.boolean(),
         }),
       ),
     }),
@@ -393,11 +393,9 @@ export type Board = z.infer<typeof boardOutput>;
 export type Card = Board["incidents"][number];
 export type IncidentDetail = z.infer<typeof incidentOutput>;
 export type IncidentEvent = IncidentDetail["events"][number];
-export type RelatedIncident = IncidentDetail["otherIncidents"][number];
 export type ReplyPreview = z.infer<typeof previewOutput>;
 export type GroupResult = z.infer<typeof groupReplyOutput>;
 export type CauseInfo = z.infer<typeof causeOutput>;
 export type CauseDetail = z.infer<typeof causeDetailOutput>;
 export type SavedReplyInfo = z.infer<typeof savedReply>;
-export type CauseFields = z.infer<typeof causeInput>;
 export type PersonMatches = z.infer<typeof peopleOutput>["people"];

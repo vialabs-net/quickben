@@ -511,14 +511,8 @@ export function BoardPage() {
       hasMore: tiles.length > PER_COLUMN,
     };
   };
-  const statusColumn = (status: Status) =>
-    column(
-      status,
-      t(status === "resolved" ? "status.resolvedToday" : `status.${status}`),
-      cards.filter((card) => card.status === status),
-    );
   const stepColumns = ({ steps }: ProcessInfo) => {
-    const shown = steps.filter(({ hidden }) => !hidden);
+    const shown = steps.filter(({ last }) => !last);
     const inStep = (step: string | null) =>
       cards.filter((card) => isOpen(card) && card.step === step);
     // Open cases in no column, e.g. the ones opened by hand without a step.
@@ -532,12 +526,25 @@ export function BoardPage() {
       ),
     ];
   };
+  const end = byStep ? process.steps.find(({ last }) => last) : undefined;
+  const resolved = column(
+    "resolved",
+    i18n.text(end?.label) || t("status.resolvedToday"),
+    cards.filter((card) => !isOpen(card)),
+    i18n.text(end?.rule),
+  );
   const openColumns = byStep
     ? stepColumns(process)
-    : (["new", "in_progress", "waiting"] as const).map(statusColumn);
+    : (["new", "in_progress", "waiting"] as const).map((status) =>
+        column(
+          status,
+          t(`status.${status}`),
+          cards.filter((card) => card.status === status),
+        ),
+      );
   const columns = [
     ...(query.scope === "resolved" ? [] : openColumns),
-    ...(query.scope === "open" || query.scope === "resolved" ? [statusColumn("resolved")] : []),
+    ...(query.scope === "open" || query.scope === "resolved" ? [resolved] : []),
   ];
 
   const moveTo = (card: Card, status: Status) => {
@@ -761,7 +768,7 @@ export function BoardPage() {
             }}
             renderColumnIcon={({ id }) => {
               const status = statuses.find((candidate) => candidate === id);
-              return status && <StatusIcon status={status} size={17} />;
+              return status && !end && <StatusIcon status={status} size={17} />;
             }}
             renderColumnFooter={({ id, total: count = 0 }) =>
               columns.some((candidate) => candidate.id === id && candidate.hasMore) && (

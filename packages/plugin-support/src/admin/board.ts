@@ -93,8 +93,11 @@ export function toggleFilter(filters: Filters, name: string, value: string): Fil
   return Object.fromEntries(next.length === 0 ? others : [...others, [name, next]]);
 }
 
+/** Without dots, dashes or spaces, so an id or a phone matches however it is typed. */
+const compact = (text: string) => plainText(text).replaceAll(/[\s.+-]/g, "");
+
 const searchText = (card: Card): string =>
-  plainText(
+  compact(
     [
       String(card.number),
       card.name,
@@ -111,7 +114,7 @@ export function visibleCards(
   { process, scope, search, filters }: BoardQuery,
   user: string,
 ): Card[] {
-  const words = plainText(search).split(" ").filter(Boolean);
+  const words = search.split(/\s+/).map(compact).filter(Boolean);
   return cards.filter(
     (card) =>
       (process === ALL || card.process === process) &&

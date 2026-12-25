@@ -191,11 +191,11 @@ export function placeOf(
   const icons = [origin?.icon, ...facts.map(({ icon }) => icon)].filter(
     (icon) => icon !== null && icon !== undefined,
   );
-  const shown = facts.filter(({ key, icon }) => isShown.has(key) && icon === null);
+  const shown = facts.filter(({ key }) => isShown.has(key));
   const isAboutApp = isSystem(options.processes, card.process);
   const unknown = options.facts.filter(({ key, card: isCard }) => isCard && !card.facts[key]);
   const texts = [
-    ...shown.map(({ value }) => value),
+    ...shown.filter(({ icon }) => icon === null).map(({ value }) => value),
     ...(isAboutApp ? [] : unknown).map(({ label }) =>
       i18n.scope(supportMessages).t("fact.unknownOne", { name: i18n.text(label) }),
     ),
@@ -203,7 +203,7 @@ export function placeOf(
   return {
     icons: [...new Set(icons)].slice(0, 2),
     texts: icons.length === 0 && texts.length === 0 && name ? [name] : texts,
-    title: [name, ...facts.map(({ label, value }) => `${label}: ${value}`)]
+    title: [name, ...shown.map(({ label, value }) => `${label}: ${value}`)]
       .filter(Boolean)
       .join(", "),
   };

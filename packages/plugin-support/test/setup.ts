@@ -90,6 +90,7 @@ export function options(shop: Shop, overrides: Partial<SupportOptions> = {}): Su
     steps: [
       { id: "payment", label: { en: "Payment", es: "Pago" } },
       { id: "shipping", label: { en: "Shipping", es: "Envío" } },
+      { id: "delivered", label: "Delivered", rule: "Closes alone", last: true },
     ],
     causes: [
       {

@@ -192,7 +192,7 @@ export function SidePanel({ incident, now, asked, onAsk, onContact, children }: 
   for (const { section, label, value, note } of person.lines) {
     add(section, t("new.person"), { label: i18n.text(label), value, note: i18n.text(note) });
   }
-  for (const row of links) if (row) add(null, t("new.person"), row);
+  for (const row of links) if (row) add(person.lines[0]?.section, t("new.person"), row);
   for (const { section, row } of facts) add(section, t("panel.context"), row);
 
   return (

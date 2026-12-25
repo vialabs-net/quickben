@@ -67,7 +67,7 @@ describe("the editor of a message", () => {
     press(editor, "ArrowDown");
     press(editor, "ArrowUp");
     press(editor, "ArrowUp");
-    expect(screen.getByRole("option", { selected: true }).textContent).toContain("Subheading");
+    await screen.findByRole("option", { name: /^Subheading/, selected: true });
     press(editor, "Enter");
     expect(editor.isActive("heading", { level: 3 })).toBe(true);
     expect(editor.getText()).toBe("");

@@ -15,7 +15,6 @@ import {
   changeIncident,
   first,
   isErased,
-  loadChange,
   openIncident,
   openKeyOf,
   reopenIncident,
@@ -361,8 +360,4 @@ export async function setContact(
       .set({ ...contact, contact: { ...change.incident.contact, ...contact } })
       .log(actor, "contact", { data: { fields: Object.keys(contact) } });
   });
-}
-
-export async function readIncidentRecord(qb: Quickben, id: string): Promise<IncidentRecord> {
-  return (await loadChange(qb, id)).incident;
 }

@@ -33,7 +33,7 @@ export interface StaffActor extends Actor {
   readonly name: string;
 }
 
-export const deadlineKinds = ["firstResponse", "solution", "review"] as const;
+export const deadlineKinds = ["firstResponse", "review", "solution"] as const;
 export type DeadlineKind = (typeof deadlineKinds)[number];
 
 export interface Deadline {

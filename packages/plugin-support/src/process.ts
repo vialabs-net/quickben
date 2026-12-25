@@ -96,8 +96,8 @@ export interface ProcessStep {
   readonly label: LocalizedText;
   /** What opens or closes an incident here, shown on the column of the board. */
   readonly rule?: LocalizedText;
-  /** Not a column: nothing opens in this step. */
-  readonly hidden?: boolean;
+  /** The end of the process: its column has the cases solved today. */
+  readonly last?: boolean;
 }
 
 export type Severity = "low" | "normal" | "high";

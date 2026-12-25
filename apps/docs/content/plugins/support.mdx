@@ -52,7 +52,7 @@ const orders = defineProcess({
   prefix: "ORD",
   steps: [
     { id: "payment", label: { en: "Payment", es: "Pago" }, rule: "Rejected, or 30 minutes open" },
-    { id: "shipping", label: { en: "Shipping", es: "Envío" } },
+    { id: "delivered", label: { en: "Delivered", es: "Entregado" }, rule: "Paid", last: true },
   ],
   causes: [
     {
@@ -118,6 +118,8 @@ export default defineConfig({
   ],
 });
 ```
+
+With `board: "steps"`, the board has a column for each step. `rule` is the line under its title. The step with `last: true` is the end of the process: its column has the cases solved today.
 
 Call `runSupport` from a scheduled job, every few minutes:
 

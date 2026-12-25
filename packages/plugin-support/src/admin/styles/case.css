@@ -431,7 +431,7 @@
   }
   .qbs-crumbs > .qbs-phone-only {
     display: block;
-    margin-inline-start: 6px;
+    margin-inline: 6px 9px;
   }
   .qbs-facts > .qbs-phone-only {
     display: flex;
@@ -462,6 +462,7 @@
     height: 44px;
   }
   .qbs-title {
+    gap: 0;
     margin-top: 0;
   }
   .qbs-title > div {

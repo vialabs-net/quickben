@@ -47,6 +47,8 @@ describe("the board", () => {
     type(/^Search by name/, "GRACE rejected");
     await gone("Ada Lovelace");
     expect(globalThis.location.search).toBe("?q=GRACE+rejected");
+    type(/^Search by name/, "gr.ace-");
+    expect(cardsOf("New")).toHaveLength(1);
     type(/^Search by name/, "nobody at all");
     await seen("No results");
     click("button", "Clear the search and the filters");
@@ -161,6 +163,8 @@ describe("the board", () => {
     await seen("Ada Lovelace");
     expect(cardsOf("Payment")).toHaveLength(3);
     expect(lane("Shipping").textContent).toContain("Nobody at this step");
+    expect(lane("Delivered").textContent).toContain("Closes alone");
+    expect(lane("Delivered").textContent).toContain("Nothing resolved yet");
     await press("button", "View");
     click("menuitemradio", "By status");
     expect(cardsOf("New")).toHaveLength(3);
