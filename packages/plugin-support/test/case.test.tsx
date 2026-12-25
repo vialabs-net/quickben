@@ -6,6 +6,7 @@ import {
   addNote,
   closeIncident,
   handOff,
+  readIncident,
   runSupport,
   sendReply,
   setSeverity,
@@ -203,11 +204,16 @@ describe("the page of a case", () => {
   });
 
   it("leaves notes only for the team", async () => {
-    const { outbox } = await openCase();
+    const { qb, id, outbox } = await openCase();
+    const draft = async () => (await readIncident(qb, id, actor)).draft;
     click("tab", "Internal note");
     type("Internal note", "I called the bank");
+    await waitFor(async () => {
+      expect((await draft())?.channel).toBe("note");
+    });
     click("button", "Save the note");
     expect(await within(history()).findByText("I called the bank")).toBeTruthy();
+    expect(await draft()).toBeNull();
     expect(outbox.messages).toHaveLength(0);
   });
 

@@ -21,6 +21,7 @@ import { listPermissions, setPermission } from "./permissions";
 import {
   clearDraft,
   previewReply,
+  readDraft,
   saveDraft,
   sendGroupReply,
   sendReply,
@@ -225,7 +226,11 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
         summary: "Write a note that only support reads",
       },
       schemas.noteInput,
-      ({ qb, id }, { body }, actor) => addNote(qb, id, body, actor),
+      async ({ qb, id }, { body }, actor) => {
+        await addNote(qb, id, body, actor);
+        const draft = await readDraft(qb, id, actor.id);
+        if (draft?.channel === "note") await clearDraft(qb, id, actor.id);
+      },
     ),
     edit(
       {
