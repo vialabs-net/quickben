@@ -89,10 +89,7 @@ function assertShort(raw: Uint8Array): void {
 
 function isAutomatic({ headers }: Email, returnPath: string, from: string | null): boolean {
   const value = (name: string) =>
-    headers
-      .find(({ key }) => key === name)
-      ?.value.trim()
-      .toLowerCase() ?? "";
+    (headers.find(({ key }) => key === name)?.value ?? "").trim().toLowerCase();
   return (
     returnPath === "" ||
     !/^(?:no\b|$)/.test(value("auto-submitted")) ||

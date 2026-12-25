@@ -44,10 +44,7 @@ export function replyToOf(qb: Quickben, { replyCode }: IncidentRecord): { replyT
 
 const codeOf = (address: string) => /^<?case-([\da-f]{32})@/i.exec(address)?.[1]?.toLowerCase();
 
-/**
- * The incident that has the case of this code now: the one it was joined with, or the open one.
- * `null` when that one is of another person.
- */
+/** The incident of a code now: joined or opened again, but never of another person. */
 async function incidentOf(qb: Quickben, code: string): Promise<IncidentRecord | null> {
   const start = await first<IncidentRecord>(qb, INCIDENTS, { replyCode: { eq: code } });
   let incident = start;
@@ -65,10 +62,7 @@ async function incidentOf(qb: Quickben, code: string): Promise<IncidentRecord | 
   return incident?.person === start?.person ? incident : null;
 }
 
-/**
- * The type of a file to keep. HEIC, the photos of an iPhone, is only for these downloads:
- * `sniffMime` leaves it out because most browsers do not show it.
- */
+/** The type of a file to keep. `sniffMime` leaves HEIC out: most browsers do not show it. */
 const typeOf = (bytes: Uint8Array): string | null => {
   const start = new TextDecoder("latin1").decode(bytes.subarray(4, 12));
   if (/^ftyp(hei[cx]|hevc)$/.test(start)) return "image/heic";

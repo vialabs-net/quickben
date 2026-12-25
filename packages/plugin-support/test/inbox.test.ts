@@ -147,6 +147,8 @@ describe.each(databases("support_inbox_test"))("an email from a person on %s", (
     await expect(closeIncident(qb, id, "Done", actor)).rejects.toMatchObject(again);
     await expect(closeIncident(qb, id, "Done", actor, seen)).rejects.toMatchObject(again);
     await expect(setStatus(qb, id, "waiting", actor, seen)).rejects.toMatchObject(again);
+    const answer = sendReply(qb, id, { ...message, wroteAt: seen ?? null }, "late", actor);
+    await expect(answer).rejects.toMatchObject(again);
     const { status, deadlines } = await onlyIncident(qb);
     expect(status).toBe("in_progress");
     expect(deadlines.response?.metAt).toBeUndefined();
