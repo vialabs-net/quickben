@@ -1,0 +1,264 @@
+---
+title: Support
+description: Cases opened by detectors, boards by process, a catalog of causes, deadlines and replies by email or chat with @quickben/plugin-support.
+---
+
+# Support
+
+`@quickben/plugin-support` is a support desk for the processes of your app. A detector reads your data and says who is stuck. The plugin opens a case, shows it on a board, keeps the deadlines and closes it when the person gets through. Staff answers by email, or by a channel your app defines.
+
+```sh
+pnpm add @quickben/plugin-support
+```
+
+## Setup
+
+```ts filename="lib/shop.ts"
+export interface Payment {
+  readonly id: string;
+  readonly userId: string;
+  readonly status: "open" | "rejected" | "paid";
+  readonly createdAt: Date;
+}
+
+export interface Customer {
+  readonly id: string;
+  readonly name: string;
+  readonly email: string;
+}
+
+/** Payments since a date, and the ones of these users whatever their age. */
+export declare function findPayments(filter: {
+  since: Date;
+  orUsers: string[];
+}): Promise<Payment[]>;
+export declare function findCustomers(ids: string[]): Promise<Customer[]>;
+export declare function findStaff(): Promise<{ id: string; name: string }[]>;
+```
+
+```ts filename="quickben.config.ts"
+import { defineConfig, memoryEmail } from "@quickben/core";
+import { memoryAdapter } from "@quickben/db-memory";
+import { defineProcess, hours, minutes, support, watch } from "@quickben/plugin-support";
+
+import { findCustomers, findPayments, findStaff } from "./lib/shop";
+
+import type { Payment } from "./lib/shop";
+
+const orders = defineProcess({
+  id: "orders",
+  label: { en: "Orders", es: "Pedidos" },
+  board: "steps",
+  prefix: "ORD",
+  steps: [
+    { id: "payment", label: { en: "Payment", es: "Pago" }, rule: "Rejected, or 30 minutes open" },
+    { id: "shipping", label: { en: "Shipping", es: "Envío" } },
+  ],
+  causes: [
+    {
+      code: "ORD-REJECTED",
+      step: "payment",
+      title: "The bank rejected the payment",
+      severity: "high",
+      firstResponseMinutes: 120,
+      solutionMinutes: 24 * 60,
+      replies: [
+        {
+          name: "Pay with another card",
+          subject: "Your order is waiting",
+          text: "Hi {{name}},\n\nYou can pay again with another card.\n\n{{sender}}",
+        },
+      ],
+    },
+    {
+      code: "ORD-UNFINISHED",
+      step: "payment",
+      title: "The payment did not finish",
+      firstResponseMinutes: 240,
+      solutionMinutes: 48 * 60,
+    },
+  ],
+  detect: watch<Payment>({
+    key: "payment",
+    load: ({ since, open }) => findPayments({ since, orUsers: open }),
+    owner: ({ userId }) => userId,
+    at: ({ createdAt }) => createdAt,
+    who: async (ids) =>
+      new Map(
+        (await findCustomers(ids)).map(({ id, name, email }) => [
+          id,
+          { subject: { key: `user:${id}`, person: id, origin: "web", name, email } },
+        ]),
+      ),
+    signal: ({ id, status, createdAt }, { before }) => {
+      if (status === "paid") return { kind: "done", summary: "Paid" };
+      if (status === "rejected") {
+        return { kind: "problem", cause: "ORD-REJECTED", evidence: id, summary: "Rejected" };
+      }
+      return createdAt < before(minutes(30))
+        ? { kind: "problem", cause: "ORD-UNFINISHED", evidence: id, summary: "Still open" }
+        : { kind: "progress", step: "payment" };
+    },
+    window: hours(24 * 14),
+  }),
+});
+
+export default defineConfig({
+  db: memoryAdapter(),
+  collections: [],
+  email: memoryEmail({ from: "Acme <support@example.com>" }),
+  plugins: [
+    support({
+      processes: [orders],
+      brand: { name: "Acme", color: "#0f766e", footer: "Acme, 12 Main Street" },
+      staff: () => findStaff(),
+      origins: { web: { label: "Web", icon: "monitor" } },
+      canUse: ({ roles }) => roles?.includes("support") === true,
+    }),
+  ],
+});
+```
+
+Call `runSupport` from a scheduled job, every few minutes:
+
+```ts filename="scripts/support.ts"
+import { createQuickben } from "@quickben/core";
+import { runSupport } from "@quickben/plugin-support";
+
+import config from "../quickben.config";
+
+const qb = await createQuickben(config);
+const { detection, missedDeadlines } = await runSupport(qb);
+console.log({ detection, missedDeadlines });
+```
+
+It opens, updates, closes and reopens cases, and records the deadlines that passed. It writes to nobody. Two runs at the same time do not repeat anything: each open case has a unique key.
+
+## Detectors
+
+`watch` covers the common case: load the rows, group them by owner, and say what the newest one means.
+
+| Option   | Purpose                                                                                            |
+| -------- | -------------------------------------------------------------------------------------------------- |
+| `key`    | Name of what is watched, unique in the process.                                                    |
+| `load`   | Rows of the time window, and the rows of the owners in `open`. Without those, a case never closes. |
+| `owner`  | Whose row it is. Rows without an owner are skipped.                                                |
+| `at`     | Date of the row. The newest one of each owner counts.                                              |
+| `pick`   | Chooses the row that counts instead of the newest.                                                 |
+| `signal` | What the row says: `problem`, `progress` or `done`.                                                |
+| `who`    | The person of each owner, with where the case comes from. Owners it leaves out are skipped.        |
+| `window` | How far back `since` goes. Default 30 days.                                                        |
+
+| Signal     | Effect                                                                                          |
+| ---------- | ----------------------------------------------------------------------------------------------- |
+| `problem`  | Opens a case with this cause, or updates the open one. A closed case opens again if it repeats. |
+| `progress` | Moves the open case to the step. It stays open.                                                 |
+| `done`     | Closes the open case.                                                                           |
+
+`evidence` identifies the problem. After staff closes a case, the same evidence does not open it again. New evidence does.
+
+For anything else, `detect` takes a function that returns observations, or a list of functions.
+
+## Options
+
+| Option          | Default               | Purpose                                                                                     |
+| --------------- | --------------------- | ------------------------------------------------------------------------------------------- |
+| `processes`     | required              | What support watches. Each one has a board.                                                 |
+| `brand`         | required              | `{ name, logoUrl, color, footer }` of the emails.                                           |
+| `staff`         | required              | Who can take a case.                                                                        |
+| `people`        | none                  | `{ search, load, describe }`: find a person to open a case by hand, and data for the panel. |
+| `data`          | none                  | Data a case may need, by key. Causes list them in `requiredData`.                           |
+| `facts`         | none                  | Context of the cases, such as the app version. See below.                                   |
+| `origins`       | none                  | Names and icons of where cases come from.                                                   |
+| `channels`      | `[emailChannel()]`    | Ways to write to people.                                                                    |
+| `variables`     | `defaultVariables`    | `{{name}}`, `{{step}}`, `{{sender}}`, and yours.                                            |
+| `links`         | none                  | Addresses the editor offers for buttons.                                                    |
+| `workingHours`  | day and night         | `{ days, from, to, holidays }`. Deadlines count only these hours, in `admin.timeZone`.      |
+| `relatedLink`   | none                  | Link to the record of a case.                                                               |
+| `canUse`        | role `platform-admin` | Who works in support.                                                                       |
+| `canManage`     | same as `canUse`      | Who changes the permissions of an automated agent.                                          |
+| `images`        | off                   | `{ publicUrl }`: upload images for the emails to the config `storage`.                      |
+| `groupLimit`    | 200                   | Most people one message can go to.                                                          |
+| `reviewMinutes` | 24 hours              | When a case comes back to the list after a reply without an answer.                         |
+| `onChange`      | none                  | Called after each change a person makes, for your audit log.                                |
+
+| Fact option | Purpose                                                                           |
+| ----------- | --------------------------------------------------------------------------------- |
+| `label`     | Name.                                                                             |
+| `values`    | Names and icons of known values.                                                  |
+| `card`      | Shown on the cards.                                                               |
+| `filter`    | A filter of the board.                                                            |
+| `warn`      | `(value) => boolean`: highlights a value, such as an app version that is too old. |
+| `anonymous` | Says nothing about who the person is. Kept after `eraseSubject`.                  |
+
+## Channels
+
+`emailChannel()` uses the config `email`. Add others with `defineChannel`:
+
+```ts
+import { defineChannel } from "@quickben/plugin-support";
+
+declare function sendSms(to: string, text: string): Promise<string>;
+
+export const sms = defineChannel({
+  id: "sms",
+  label: "SMS",
+  format: "text",
+  availability: ({ phone }) =>
+    phone ? { available: true, address: phone } : { available: false, reason: "No phone" },
+  send: async ({ to, text }) => ({ status: "sent", id: await sendSms(to, text) }),
+});
+```
+
+Return `{ status: "failed", error }` when the provider refuses the message. Throw only when you do not know whether it left: the plugin then asks staff to check it and does not send it again.
+
+Every message needs the action of a person. A message to a group needs the number of people that person confirmed. If the number changed, the request fails.
+
+## Screens
+
+In the admin:
+
+```tsx filename="app/admin/[[...segments]]/page.tsx" nocheck
+import { supportAdmin } from "@quickben/plugin-support/admin";
+
+export default createAdminPage(config, { serverFunction, extensions: [supportAdmin()] });
+```
+
+In a page of your app:
+
+```tsx filename="app/support/[[...segments]]/page.tsx"
+import { AdminI18nProvider } from "@quickben/admin/i18n";
+import { SupportConsole } from "@quickben/plugin-support/admin";
+
+export default function Page() {
+  return (
+    <div className="qb-root">
+      <AdminI18nProvider value={{ locale: "en", timeZone: "UTC", overrides: {} }}>
+        <SupportConsole apiUrl="/api" basePath="/support" />
+      </AdminI18nProvider>
+    </div>
+  );
+}
+```
+
+Import the styles in the layout, in this order:
+
+```css
+@import "@quickben/admin/styles.css";
+@import "@quickben/plugin-support/styles.css";
+```
+
+| Setting        | Purpose                                                                                    |
+| -------------- | ------------------------------------------------------------------------------------------ |
+| `--qbs-height` | Height of the console. Default `100dvh`. Set it when your app has a header.                |
+| `--qb-*`       | Colors, radius and font, the same as the admin.                                            |
+| `color-scheme` | Set `light`, `dark` or `light dark` in the CSS of the page. The colors use `light-dark()`. |
+
+Peers: `@quickben/admin`, `@dnd-kit/core` and `@tiptap/*`. `@tiptap/extension-drag-handle` also needs `@tiptap/extension-collaboration` and `@tiptap/extension-node-range`.
+
+## People who leave
+
+| Helper                      | What it does                                                                                             |
+| --------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `eraseSubject(qb, id)`      | Deletes names, addresses, notes, messages and data of a person. The figures of each cause stay the same. |
+| `moveSubject(qb, from, to)` | Moves the cases of a person to another id, for apps that merge accounts.                                 |

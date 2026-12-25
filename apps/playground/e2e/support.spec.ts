@@ -1,0 +1,69 @@
+import { expect, test } from "@playwright/test";
+
+import type { Page } from "@playwright/test";
+
+// Runs only with support on: QUICKBEN_SUPPORT=1. Emails stay in memory.
+test.skip(process.env.QUICKBEN_SUPPORT !== "1", "needs QUICKBEN_SUPPORT=1");
+
+const lane = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
+const card = (page: Page, name: string) => page.getByRole("article", { name: new RegExp(name) });
+
+test("staff moves a case with the mouse and answers it", async ({ page }) => {
+  await page.goto("/admin/support");
+  await expect(page.getByRole("heading", { level: 1, name: "Support" })).toBeVisible();
+
+  const target = await lane(page, "In progress").boundingBox();
+  const start = await card(page, "Tim Berners-Lee").boundingBox();
+  if (!target || !start) throw new Error("The board is not visible");
+  await page.mouse.move(start.x + 60, start.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 90, start.y + 40, { steps: 5 });
+  await page.mouse.move(target.x + 80, target.y + 120, { steps: 10 });
+  await page.mouse.up();
+  await expect(page.getByRole("status").filter({ hasText: "Tim moved to" })).toBeVisible();
+  await expect(lane(page, "In progress").getByRole("article")).toHaveCount(1);
+
+  await card(page, "Tim Berners-Lee")
+    .getByRole("button", { name: /^Open / })
+    .click();
+  await expect(page.getByRole("heading", { level: 1, name: "Tim Berners-Lee" })).toBeVisible();
+  const editor = page.getByRole("textbox", { name: "Message" });
+  await expect(editor).toContainText("Hi Tim,");
+
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/callout");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("It leaves tomorrow.");
+  await expect(page.getByText(/^Draft saved/)).toBeVisible();
+  await page.getByRole("tab", { name: "Preview" }).last().click();
+  await expect(page.frameLocator("iframe").getByText("It leaves tomorrow.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Send email" }).click();
+  await expect(page.getByText("Sent to Tim Berners-Lee")).toBeVisible();
+  await page.getByRole("link", { name: "Back to the board" }).click();
+  await expect(lane(page, "Waiting for an answer").getByRole("article")).toHaveCount(1);
+});
+
+test("one answer goes to everyone with the same cause", async ({ page }) => {
+  await page.goto("/admin/support");
+  await page.getByRole("button", { name: /^Open The bank rejected the payment, 5 people/ }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("5 people with the same cause");
+  await page.getByRole("checkbox", { name: /^Ada Lovelace/ }).uncheck();
+  await page.getByRole("button", { name: "Review and send to 4" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Send to 4 people?" });
+  await expect(dialog).not.toContainText("Ada Lovelace");
+  await dialog.getByRole("button", { name: "Send 4 emails" }).click();
+  await expect(page.getByText("4 emails sent")).toBeVisible();
+});
+
+test("the catalog says what stops people", async ({ page }) => {
+  await page.goto("/admin/support/causes");
+  await page.getByRole("link", { name: "The carrier did not pick up the order" }).click();
+  await expect(page.getByText("Suggested replies")).toBeVisible();
+  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByLabel("When it happens").fill("The order waits for the carrier.");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("The order waits for the carrier.")).toBeVisible();
+});

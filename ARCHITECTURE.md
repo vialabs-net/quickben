@@ -33,6 +33,7 @@ This file describes what exists. Sections marked **Planned** describe agreed des
 | `packages/plugin-tenancy`    | `@quickben/plugin-tenancy`                  | Exists |
 | `packages/plugin-doc-reader` | `@quickben/plugin-doc-reader`               | Exists |
 | `packages/plugin-templates`  | `@quickben/plugin-templates`                | Exists |
+| `packages/plugin-support`    | `@quickben/plugin-support`                  | Exists |
 | `packages/storage-local`     | `@quickben/storage-local`                   | Exists |
 | `packages/storage-gcs`       | `@quickben/storage-gcs`                     | Exists |
 | `packages/storage-s3`        | `@quickben/storage-s3`                      | Exists |
@@ -469,6 +470,18 @@ export default createAdminPage(config, { serverFunction }); // async server comp
 - With tenancy, add `TEMPLATE_COLLECTIONS` to the scope: one brand and set of templates per organization.
 - The brand logo is the `logoFile` file field (option `storage`, default the config `storage`). Without storage the brand form keeps the old `data:` URL `logo`. `migrateBrandLogos(qb)` moves old logos.
 - `@quickben/plugin-templates/admin`: Templates list, editor (TipTap, lazy-loaded) with variable panel, live preview and publishing, and a Brand page. Its CSS uses its own `qbt:` prefix.
+
+### `@quickben/plugin-support`
+
+- `support(options)` adds `support-incidents`, `support-causes`, `support-events`, `support-actions` and `support-permissions`, hidden from the generic admin and closed to the REST CRUD. The endpoints under `/support` are the only way in for users, and `canUse` guards all of them.
+- The app describes its processes with `defineProcess`: steps, starting causes and detectors. A detector reads the app's own tables and returns observations; it never writes. `watch` builds one from `load`, `owner`, `signal` and `who`.
+- One open incident per process, cause and subject: a unique `openKey`, empty when the incident closes. Repeated or simultaneous runs of `runSupport` cannot duplicate it, and need no transaction shared with the app's database.
+- Every change raises `revision` and writes its events in the same transaction, with unique event keys. A conflict reads again and repeats.
+- Messages: an action row with a unique request key is saved before the provider is called. A repeated request returns the first result. An action whose result is not known is closed as `failed` with a mark, and is never sent again on its own. A group message carries the number of recipients the person confirmed.
+- Message bodies are a closed JSON document (Zod). The server builds the HTML and the plain text from it; no HTML comes from the client. Links are `http(s)`, `mailto` or `tel`.
+- Deadlines count in minutes, over `workingHours` when it is set. Causes are merged, not deleted: old codes point to the cause that stays.
+- `eraseSubject` clears free text, addresses, stored messages and drafts, and keeps the facts marked `anonymous`, so the figures of each cause do not change.
+- `@quickben/plugin-support/admin`: `supportAdmin()` is one admin page that renders `SupportConsole`, a client component that apps can also mount in their own layout. It routes with `history.pushState` under `basePath` and reads the endpoints with SWR.
 
 ### `@quickben/plugin-doc-reader`
 

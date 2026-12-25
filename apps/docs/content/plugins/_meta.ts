@@ -5,6 +5,7 @@ const meta: MetaRecord = {
   connections: "Connections",
   templates: "Document templates",
   "doc-reader": "Document reading",
+  support: "Support",
 };
 
 export default meta;

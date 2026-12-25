@@ -157,4 +157,24 @@ describe("Kanban", () => {
     expect(screen.getByRole("button", { name: "Abrir Invoice" })).toBeDefined();
     expect(screen.getByRole("combobox", { name: "Mover Invoice a" })).toBeDefined();
   });
+
+  it("puts a control on each card, outside the button that opens it", () => {
+    const onOpen = vi.fn();
+    render(
+      <Kanban
+        {...props}
+        columns={[...props.columns, { id: "done", title: "Done", items: [] }]}
+        onOpen={onOpen}
+        empty={({ title }) => `No cards in ${title}`}
+        renderCardAction={({ key }, column) => (
+          <button type="button">{`Options of ${key} in ${column.title}`}</button>
+        )}
+      />,
+    );
+    const [column] = props.columns;
+    const name = `Options of ${item.key} in ${column?.title ?? ""}`;
+    fireEvent.click(screen.getByRole("button", { name }));
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(screen.getByText("No cards in Done")).toBeDefined();
+  });
 });

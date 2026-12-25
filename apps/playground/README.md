@@ -74,6 +74,10 @@ The admin gets an organization switcher in the sidebar, a Members page and an Or
 
 Start with `QUICKBEN_DOC_READER=1` (or `pnpm dev:doc-reader`) to add `@quickben/plugin-doc-reader` with a fake vision model: no API key, no network. The admin gets Document types, Readings and Usage pages. Files go to `./.doc-reader-files`. `e2e/doc-reader.spec.ts` runs only in this mode.
 
+## Support
+
+Start with `QUICKBEN_SUPPORT=1` (or `pnpm dev:support`) to add `@quickben/plugin-support` with a demo bookshop. The admin gets a Support page with open cases and a month of history. Emails and texts stay in memory. `e2e/support.spec.ts` runs only in this mode.
+
 ## Better Auth
 
 Start with `QUICKBEN_AUTH=better-auth` (or `pnpm dev:better-auth`) to sign in with `@quickben/auth-better-auth` instead of the role switcher. Users are stored in SQLite (`node:sqlite`) in `./.better-auth.sqlite`, or in memory with `QUICKBEN_DB=memory`.

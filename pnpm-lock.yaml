@@ -253,6 +253,9 @@ importers:
       '@quickben/plugin-doc-reader':
         specifier: workspace:^
         version: link:../../packages/plugin-doc-reader
+      '@quickben/plugin-support':
+        specifier: workspace:^
+        version: link:../../packages/plugin-support
       '@quickben/plugin-templates':
         specifier: workspace:^
         version: link:../../packages/plugin-templates
