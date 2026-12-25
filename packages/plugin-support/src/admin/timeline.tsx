@@ -33,10 +33,10 @@ const icons: Partial<Record<IncidentEvent["type"], LucideIcon>> = {
   handoff: ArrowRight,
 };
 
-/** The first line of what was written, without the greeting. */
+/** The first paragraph of what was written, without the greeting. */
 const excerptOf = (body: string): string => {
-  const lines = body.split(/\n+/).filter(Boolean);
-  return (lines.length > 1 && (lines[0]?.length ?? 0) < 30 ? lines.slice(1) : lines).join(" ");
+  const [first = "", second] = body.split(/\n+/).filter(Boolean);
+  return first.length < 30 && second !== undefined ? second : first;
 };
 
 function Message({ event }: Readonly<{ event: IncidentEvent }>) {

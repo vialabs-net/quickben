@@ -325,9 +325,11 @@
   outline: 2px solid var(--qb-focus-ring);
   outline-offset: 2px;
 }
+/* The size is fixed: it is placed before its button is drawn. */
 .qbs-handle {
   display: flex;
   align-items: center;
+  width: 28px;
   height: 30px;
   padding-inline-end: 6px;
 }
