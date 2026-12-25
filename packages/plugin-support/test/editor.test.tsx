@@ -58,8 +58,8 @@ describe("the editor of a message", () => {
     const { editor } = await openEditor("<p></p>");
     write(editor, "/");
     const menu = await screen.findByRole("listbox", { name: "Insert" });
-    expect(menu.textContent).toContain("Data of the person");
-    write(editor, "head");
+    expect(menu.textContent).toContain("Data of each person");
+    write(editor, "title");
     await waitFor(() => {
       expect(screen.getAllByRole("option")).toHaveLength(2);
     });

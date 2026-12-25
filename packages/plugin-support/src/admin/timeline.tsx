@@ -17,7 +17,7 @@ import { useOptions, useText } from "./context";
 import { eventText } from "./event-text";
 import { capital, clock, dayName, dayOffset, excerptOf, factValues, firstName } from "./format";
 import { line, PlaceIcon } from "./icons";
-import { Avatar, classes } from "./parts";
+import { Avatar } from "./parts";
 
 import type { IncidentDetail, IncidentEvent } from "../schemas";
 
@@ -39,7 +39,8 @@ function Message({ event }: Readonly<{ event: IncidentEvent }>) {
   const { data, body, actorName, at } = event;
   const isFailed = event.type === "send_failed";
   const text = body ?? "";
-  const state = isFailed ? t("event.notSent") : clock(i18n, at);
+  const time = clock(i18n, at);
+  const state = isFailed ? t("event.notSentAt", { time }) : time;
   const problem = isText(data.error) ? data.error : t("event.unknownError");
   return (
     <li className="qbs-event-card">
@@ -148,13 +149,9 @@ export function Timeline({ incident, now }: Readonly<{ incident: IncidentDetail;
     const element = list.current;
     if (element) element.scrollTop = element.scrollHeight;
   }, [last]);
-  const isNewDay = (index: number) => {
-    const [event, before] = [events[index], events[index - 1]];
-    return (
-      event !== undefined &&
-      (!before || dayOffset(i18n, event.at, now) !== dayOffset(i18n, before.at, now))
-    );
-  };
+  const days = events.map(({ at }) => dayOffset(i18n, at, now));
+  const isOlder = days.some((day) => day < 0);
+  const isNewDay = (index: number) => isOlder && days[index] !== days[index - 1];
   return (
     <div
       ref={list}
@@ -166,7 +163,7 @@ export function Timeline({ incident, now }: Readonly<{ incident: IncidentDetail;
       <ol>
         {events.map((event, index) => [
           isNewDay(index) && (
-            <li key={`day:${event.id}`} className={classes("qbs-event-day")}>
+            <li key={`day:${event.id}`} className="qbs-event-day">
               {dayName(i18n, event.at, now)}
             </li>
           ),

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   addNote,
+  assignIncident,
   closeIncident,
   createIncident,
   handOff,
@@ -14,7 +15,18 @@ import {
   textToDocument,
 } from "../src";
 
-import { choose, click, editorOf, gone, openConsole, press, refusing, seen, type } from "./console";
+import {
+  choose,
+  click,
+  editorOf,
+  gone,
+  leave,
+  openConsole,
+  press,
+  refusing,
+  seen,
+  type,
+} from "./console";
 import { causeByCode, incidentsIn } from "./read";
 import { actor, ago, hour, second } from "./setup";
 
@@ -66,13 +78,13 @@ const sendButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "
 describe("the page of a case", () => {
   it("tells what happened and what support has to know", async () => {
     await openCase();
-    expect(history().textContent).toContain("Ada Lovelace placed an order");
+    expect(history().textContent).toContain("Ada placed an order");
     expect(history().textContent).toContain("The system opened the case: Rejected by the bank");
     const data = panel().textContent;
     for (const text of ["Payment", "iPhone", "Springfield", "555-0100", "from the order"]) {
       expect(data).toContain(text);
     }
-    expect(within(panel()).getByRole("link", { name: "Ada Lovelace" })).toBeTruthy();
+    expect(within(panel()).getByRole("link", { name: "Open" })).toBeTruthy();
     expect(within(panel()).getByRole("link", { name: "Order o1" }).getAttribute("href")).toBe(
       "/orders/o1",
     );
@@ -87,12 +99,21 @@ describe("the page of a case", () => {
     });
     expect(outbox.messages).toHaveLength(0);
     click("button", "Send email");
-    await seen("Sent to Ada Lovelace");
+    await seen("Leaving…");
+    click("button", "Undo");
+    await editorOf();
+    await leave();
+    expect(outbox.messages).toHaveLength(0);
+    click("button", "Send email");
+    await leave();
+    await seen("Sent to Ada");
     expect(screen.queryByRole("tab", { name: "Preview" })).toBeNull();
     expect(outbox.messages).toHaveLength(1);
     expect(outbox.messages[0]).toMatchObject({ to: [{ address: "ada@example.com" }] });
     expect((await read()).status).toBe("waiting");
-    await seen(/^Back on your list/);
+    await seen(/^Without an answer, it is back on your list/);
+    await choose("Change when to look at it again", /^In two days/, "menuitem");
+    await within(history()).findByText(/will look at it again: in two days/);
     click("button", "Write another");
     const editor = await editorOf();
     expect(editor.getText()).toBe("");
@@ -101,10 +122,11 @@ describe("the page of a case", () => {
     });
     type("Subject", "One more thing");
     click("button", "Send email");
-    await seen("Sent to Ada Lovelace");
+    await leave();
+    await seen("Sent to Ada");
     expect(outbox.messages).toHaveLength(2);
     click("button", "Next", screen.getByRole("region", { name: "History and reply" }));
-    await gone("Sent to Ada Lovelace");
+    await gone("Sent to Ada");
     expect(screen.queryByRole("heading", { name: "Ada Lovelace" })).toBeNull();
   });
 
@@ -137,6 +159,20 @@ describe("the page of a case", () => {
     expect((await editorOf()).getText()).toContain("Your payment was rejected.");
   });
 
+  it("brings back the draft a suggested reply replaced", async () => {
+    await openCase();
+    const editor = await editorOf();
+    act(() => {
+      editor.commands.setContent("<p>My own words</p>");
+    });
+    await choose("Suggested replies", /^Try another card/);
+    await seen("Your draft was replaced");
+    click("button", "Undo");
+    await waitFor(async () => {
+      expect((await editorOf()).getText()).toBe("My own words");
+    });
+  });
+
   it("shows the email as the person will get it", async () => {
     await openCase();
     await editorOf();
@@ -145,8 +181,8 @@ describe("the page of a case", () => {
     expect(frame.getAttribute("srcdoc")).toContain("Your payment was rejected.");
     expect(frame.getAttribute("sandbox")).toBe("allow-same-origin");
     click("button", "As on a computer");
-    click("button", "Write in the whole page");
-    await screen.findByRole("button", { name: "See the history" });
+    click("button", "Write with a preview");
+    await screen.findByRole("button", { name: "Back to the history" });
     await screen.findByTitle("Preview");
   });
 
@@ -155,20 +191,19 @@ describe("the page of a case", () => {
     const { read } = await openCase({ email });
     await editorOf();
     click("button", "Send email");
-    await seen("Email: the message was not sent");
-    expect(screen.getAllByText("The mailbox does not exist").length).toBeGreaterThan(0);
+    await leave();
+    await seen("Email: it was not sent");
+    expect(screen.getAllByText(/The mailbox does not exist/).length).toBeGreaterThan(0);
     click("button", "Edit the message");
     await editorOf();
-    act(() => {
-      screen.getByLabelText("Subject").focus();
-    });
-    click("button", "Correct the email");
-    const dialog = await screen.findByRole("dialog", { name: "Correct the email" });
+    click("button", "Correct the address");
+    const dialog = await screen.findByRole("dialog", { name: "Correct the address" });
     fireEvent.change(within(dialog).getByLabelText("Email"), {
       target: { value: "ada@new.example" },
     });
     click("button", "Save and send again", dialog);
-    await seen("The address is saved and the message was sent");
+    await leave();
+    await seen("Sent to Ada");
     expect(outbox.messages).toMatchObject([{ to: [{ address: "ada@new.example" }] }]);
     expect((await read()).status).toBe("waiting");
   });
@@ -182,8 +217,9 @@ describe("the page of a case", () => {
     });
     expect(screen.getAllByRole("button", { name: "Add their email" })).toHaveLength(2);
     click("tab", "SMS");
-    await seen("SMS cannot be used now");
-    expect(screen.getByText("No phone")).toBeTruthy();
+    await seen("We do not have their phone");
+    click("button", "Ask by email");
+    expect((await editorOf()).getText()).toContain("What is your phone number?");
   });
 
   it("writes in the other channels of the app", async () => {
@@ -193,13 +229,15 @@ describe("the page of a case", () => {
         app.order("ada", "rejected", ago(hour));
       },
     });
+    await editorOf();
     click("tab", "SMS");
     const box = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "SMS" });
-    expect(box.value).toBe("Hi Ada,\n\nYour payment was rejected.");
-    expect(screen.getByRole("button", { name: "Send by SMS" })).toBeTruthy();
+    expect(box.value).toBe("");
+    expect(screen.getByRole("button", { name: "Send SMS" })).toBeTruthy();
     fireEvent.change(box, { target: { value: "Your order is safe" } });
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
-    await seen("Sent to Ada Lovelace");
+    await leave();
+    await seen("Sent to Ada");
     expect(shop.texts).toEqual([{ to: "555-0111", text: "Your order is safe" }]);
     expect(within(history()).getByText("Your order is safe")).toBeTruthy();
   });
@@ -212,6 +250,40 @@ describe("the page of a case", () => {
     });
     const tab = await screen.findByRole("tab", { name: "Internal note" });
     expect(tab.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("opens on the channel the person wrote through, while it can be used", async () => {
+    const origins = { sms: "SMS" };
+    const { qb, go, shop } = await openConsole({ support: { origins } });
+    const isChosen = async (person: string, tab: string) => {
+      const input = { process: "returns", person, origin: "sms", summary: "Where is it?" };
+      const { id } = await createIncident(qb, input, actor);
+      act(() => {
+        go(`/incidents/${id}`);
+      });
+      await waitFor(() => {
+        expect(screen.getByRole("tab", { name: tab }).getAttribute("aria-selected")).toBe("true");
+      });
+    };
+    await isChosen("linus", "SMS");
+    expect(shop.people.get("ada")?.phone).toBeNull();
+    await isChosen("ada", "Email");
+  });
+
+  it("is signed by who sends it, not by who has the case", async () => {
+    const { outbox, read } = await openCase({
+      prepare: ({ qb, id }) => assignIncident(qb, id, "leo", second),
+    });
+    await seen("Leo has this case. If you reply, it is signed with your name.");
+    const editor = await editorOf();
+    act(() => {
+      editor.commands.setContent('<p>Your support,</p><p><span data-variable="sender"></span></p>');
+    });
+    click("button", "Send email");
+    await leave();
+    await seen("Sent to Ada");
+    expect(outbox.messages[0]?.text).toMatch(/Your support,\s+Ana/);
+    expect((await read()).assignee).toBe("leo");
   });
 
   it("leaves notes only for the team", async () => {
@@ -231,36 +303,36 @@ describe("the page of a case", () => {
   it("changes the state, the person, the severity and who solves it", async () => {
     const { read } = await openCase();
     await choose("Status: New", "In progress");
-    await seen("Ada moved to “In progress”");
+    await seen("Ada moved to In progress");
     // Who starts with a case keeps it.
     await choose("Person of support: Ana", "Nobody");
     await seen("Ada has no person of support");
     await choose("Person of support: Nobody", "Leo");
-    await seen("Ada is assigned to Leo");
+    await seen("Ada is with Leo");
     await choose("More options", "Low");
     await waitFor(async () => {
       expect((await read()).severity).toBe("low");
     });
     await choose("More options", "Hand off…", "menuitem");
     const dialog = await screen.findByRole("dialog", { name: "Hand off the case" });
-    click("radio", "A provider", dialog);
-    type(/^Name/, "The bank");
-    type("What they need to know", "The charge was refused twice");
+    click("radio", "Provider", dialog);
+    type(/^Which one/, "The bank");
+    type("What they have to solve", "The charge was refused twice");
     click("button", "Hand off", dialog);
-    await seen("Handed off to A provider");
+    await seen("Handed off to Provider");
     expect(await read()).toMatchObject({ resolver: "provider", resolverName: "The bank" });
-    await within(history()).findByText(/handed it off to The bank/);
+    await within(history()).findByText(/handed the case off to The bank/);
     const lines = history().textContent;
-    expect(lines).toContain("changed the status to “In progress”");
-    expect(lines).toContain("assigned it to Leo");
-    expect(lines).toContain("left it without a person");
+    expect(lines).toContain("moved the case to “In progress”");
+    expect(lines).toContain("assigned the case to Leo");
+    expect(lines).toContain("left the case without a person");
     expect(lines).toContain("changed the severity to Low");
   });
 
   it("confirms the cause, changes it and creates the one that is missing", async () => {
     const { qb, read } = await openCase();
     await press("button", "Confirm");
-    await seen("Confirmed");
+    await seen("Confirmed by Ana");
     await press("button", "Change");
     type("Search for a cause", "finish");
     fireEvent.keyDown(screen.getByLabelText("Search for a cause"), { key: "Enter" });
@@ -291,9 +363,9 @@ describe("the page of a case", () => {
     type("Value", "");
     click("button", "Save", dialog);
     await seen("We need to know");
-    click("button", "Ask in the message");
-    await seen("Phone is in the message");
-    expect((await editorOf()).getText()).toContain("To help you we need this: Phone.");
+    click("button", "Ask");
+    await seen("In the message");
+    expect((await editorOf()).getText()).toContain("What is your phone number?");
     click("button", "Write it");
     type("Value", "555-0123");
     click("button", "Save", await screen.findByRole("dialog", { name: "Phone" }));
@@ -301,8 +373,6 @@ describe("the page of a case", () => {
       expect(await read()).toMatchObject({ phone: "555-0123" });
     });
     expect(history().textContent).toContain("deleted Phone");
-    click("button", "Put First name in the message");
-    expect((await editorOf()).getHTML()).toContain('data-variable="name"');
   });
 
   it("resolves with what worked before, and opens again with a reason", async () => {
@@ -316,13 +386,46 @@ describe("the page of a case", () => {
     const dialog = await screen.findByRole("dialog", { name: "Resolve the case" });
     fireEvent.click(await within(dialog).findByLabelText(/^They used another card/));
     click("button", "Resolve", dialog);
-    await seen("Ada Lovelace is resolved");
+    await seen("Ada: case resolved");
     expect((await read()).status).toBe("resolved");
     await press("button", "Reopen");
     type("Why does it open again?", "The card failed too");
     click("button", "Reopen", screen.getByRole("dialog"));
-    await seen("Ada is open again");
+    await seen("Ada: case open again");
     await within(history()).findByText(/reopened the case: The card failed too/);
+  });
+
+  it("tells the person when it is resolved, and leaves it open if the email does not arrive", async () => {
+    const { email, outbox, refused } = refusing("ada@example.com");
+    const { read } = await openCase({
+      email,
+      support: { closing: { subject: "It is solved", text: "Hi {{name}},\n\nYou can go on." } },
+    });
+    const resolve = async () => {
+      click("button", "Resolve");
+      const dialog = await screen.findByRole("dialog", { name: "Resolve the case" });
+      type("Tell it in one sentence", "They used another card");
+      return dialog;
+    };
+    const dialog = await resolve();
+    const tell = await within(dialog).findByLabelText<HTMLInputElement>("Tell them by email");
+    expect(tell.checked).toBe(false);
+    fireEvent.click(tell);
+    expect(dialog.textContent).toContain("Hi Ada,");
+    click("button", "Resolve and tell them", dialog);
+    await seen("The message to Ada is leaving");
+    await leave();
+    await seen("The message was not sent");
+    expect((await read()).status).not.toBe("resolved");
+
+    refused.clear();
+    const again = await resolve();
+    fireEvent.click(within(again).getByLabelText("Tell them by email"));
+    click("button", "Resolve and tell them", again);
+    await leave();
+    await seen("The case is resolved.");
+    expect((await read()).status).toBe("resolved");
+    expect(outbox.messages).toHaveLength(1);
   });
 
   it("goes to the cases around it with the filters of the board", async () => {
@@ -340,14 +443,14 @@ describe("the page of a case", () => {
     expect(globalThis.location.search).toBe("?process=orders");
     click("button", "Previous case");
     await screen.findByRole("heading", { name: "Ada Lovelace" });
-    click("link", "Back to the board");
+    click("link", "Back to Support");
     expect(globalThis.location.search).toBe("?process=orders");
   });
 
   it("says when the case is not there or cannot be read", async () => {
     const { network } = await openConsole({ path: "/incidents/nothing" });
     await seen("This case does not exist");
-    click("link", "Back to the board");
+    click("link", "Back to Support");
     await seen("Ada Lovelace");
     network.isDown = true;
     act(() => {
@@ -374,7 +477,7 @@ describe("the page of a case", () => {
     });
     const text = history().textContent;
     expect(text).toContain("closed the case: the person got through");
-    expect(text).toContain("handed it off to Development");
+    expect(text).toContain("handed the case off to Development");
     expect(text).toContain("See the logs");
     click("button", /^Hello/, history());
     expect(history().textContent).toContain("Hi Ada,");

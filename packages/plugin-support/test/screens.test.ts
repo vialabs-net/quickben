@@ -26,10 +26,14 @@ import type { MessageDocument } from "../src";
 
 const i18n = createAdminI18n({ locale: "en", timeZone: "America/New_York", overrides: {} });
 const now = new Date("2026-05-20T16:00:00Z");
+const options = { processes: [] };
+const common = { process: "orders", severity: "high" } as const;
 const at = (iso: string, kind: "firstResponse" | "solution" | "review" = "firstResponse") =>
   dueOf(
     i18n,
+    options,
     {
+      ...common,
       status: "new",
       resolvedAt: null,
       deadline: { kind, dueAt: iso, overdue: new Date(iso) < now },
@@ -48,13 +52,16 @@ describe("the text of the screens", () => {
     expect(at("2026-05-21T16:00:00Z").text).toBe("Due tomorrow");
     expect(at("2026-05-20T13:55:00Z")).toMatchObject({ text: "2 h 5 min late", tone: "bad" });
     expect(at("2026-05-21T16:00:00Z", "review").text).toBe("Review tomorrow");
-    const resolved = { status: "resolved", deadline: null } as const;
-    expect(dueOf(i18n, { ...resolved, resolvedAt: "2026-05-20T15:00:00Z" }, now).text).toBe(
-      "11:00 AM",
+    expect(at("2026-05-20T16:40:00Z").title).toBe(
+      "High severity. First answer: due today at 12:40 PM",
     );
-    expect(dueOf(i18n, { ...resolved, resolvedAt: "2026-05-18T15:00:00Z" }, now).text).toBe(
-      "Mon, May 18",
-    );
+    const resolved = { ...common, status: "resolved", deadline: null } as const;
+    expect(
+      dueOf(i18n, options, { ...resolved, resolvedAt: "2026-05-20T15:00:00Z" }, now).text,
+    ).toBe("11:00 AM");
+    expect(
+      dueOf(i18n, options, { ...resolved, resolvedAt: "2026-05-18T15:00:00Z" }, now).text,
+    ).toBe("Mon, May 18");
   });
 
   it("writes terms in hours and working days", () => {
@@ -70,22 +77,24 @@ describe("the text of the screens", () => {
   it("tells each event in one line", () => {
     const names = {
       processes: [],
-      data: [{ key: "phone", label: "Phone" }],
+      data: [{ key: "phone", label: "Phone", ask: null }],
     };
     const tell = (type: Parameters<typeof eventText>[3]["type"], data: Record<string, unknown>) =>
-      eventText(i18n, names, "orders", { type, data });
-    expect(tell("cause", { cause: "B", from: "A" })).toBe("merged the cause “A” into “B”");
-    expect(tell("cause", { cause: "B", changed: false })).toBe("confirmed the cause “B”");
-    expect(tell("datum", { key: "phone" })).toBe("wrote down Phone");
-    expect(tell("step", { step: "payment" })).toBe("moved on to “payment”");
+      eventText(i18n, names, "orders", { type, data, actorName: "Ana" });
+    expect(tell("cause", { cause: "B", from: "A" })).toBe("merged the cause “A” into “B”.");
+    expect(tell("cause", { cause: "B", changed: false })).toBe("confirmed the cause.");
+    expect(tell("assigned", { id: "ana", name: "Ana" })).toBe("took the case.");
+    expect(tell("assigned", { id: "leo", name: "Leo" })).toBe("assigned the case to Leo.");
+    expect(tell("datum", { key: "phone" })).toBe("wrote down Phone.");
+    expect(tell("step", { step: "payment" })).toBe("moved on to “payment”.");
     expect(tell("resolved", { type: "duplicate", number: 7 })).toBe(
-      "closed it as a duplicate of 7",
+      "closed it as a duplicate of 7.",
     );
     expect(tell("deadline_missed", { kind: "solution" })).toBe(
-      "The deadline of the solution passed",
+      "The deadline of the solution passed.",
     );
-    expect(tell("contact", {})).toBe("corrected the contact data");
-    expect(tell("erased", {})).toBe("deleted the data of the person");
+    expect(tell("contact", {})).toBe("corrected the contact data.");
+    expect(tell("erased", {})).toBe("deleted the data of the person.");
     expect(tell("sent", {})).toBe("");
   });
 });

@@ -28,7 +28,7 @@ describe("the board", () => {
       "Ada Lovelace. The payment was rejected",
       "Linus Torvalds. The payment did not finish",
     ]);
-    expect(within(lane("New")).getAllByText("High severity")).toHaveLength(2);
+    expect(within(lane("New")).getAllByTitle(/^High severity/)).toHaveLength(2);
     expect(within(lane("New")).getAllByText(/^Due/)).toHaveLength(3);
     expect(lane("Resolved today").textContent).toContain("Nothing resolved yet");
   });
@@ -37,7 +37,7 @@ describe("the board", () => {
     await openConsole({ locale: "es" });
     await seen("Ada Lovelace");
     expect(cardsOf("Nuevo")).toHaveLength(3);
-    expect(screen.getByRole("button", { name: "Nueva incidencia" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Nuevo caso" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Pedidos/ })).toBeTruthy();
   });
 
@@ -65,13 +65,14 @@ describe("the board", () => {
     go("?f.cause=-");
     await seen("No results");
     await press("button", /^Filters/);
-    click("menuitem", "Remove the filters");
+    click("menuitem", "Remove all");
     await seen("Linus Torvalds");
   });
 
   it("says when a view has nothing", async () => {
     const { go } = await openConsole({ fill: () => undefined });
-    await seen("Nobody is stopped now");
+    await seen("No open cases");
+    expect(screen.getByText(/^When the system finds a problem/)).toBeTruthy();
     for (const [scope, text] of [
       ["mine", "You have no open cases."],
       ["free", "Every open case has someone."],
@@ -85,18 +86,23 @@ describe("the board", () => {
 
   it("assigns and moves a case, and takes it back", async () => {
     const { qb } = await openConsole();
-    await choose("Options of the case of Ada Lovelace", "Assign to me", "menuitem");
-    await seen("Ada is assigned to you");
+    await choose("Options of the case of Ada Lovelace", "Assign to me");
+    await seen("Ada is with you");
     expect((await incidentsIn(qb)).map(({ assignee }) => assignee)).toEqual(["ana", null, null]);
     click("button", "Undo");
     await waitFor(async () => {
-      expect((await incidentsIn(qb))[0]?.assignee).toBeNull();
+      expect((await incidentsIn(qb))[0]).toMatchObject({ assignee: null, status: "new" });
     });
-    await choose("Options of the case of Grace Hopper", "Leo", "menuitem");
-    await seen("Grace is assigned to Leo");
+    await choose("Options of the case of Grace Hopper", "Leo");
+    await seen("Grace is with Leo");
+    await waitFor(() => {
+      expect(cardsOf("In progress")).toEqual(["Grace Hopper. The payment was rejected"]);
+    });
+    await choose("Options of the case of Grace Hopper", "New");
+    await seen("Grace moved to New");
 
-    await choose("Options of the case of Linus Torvalds", "In progress", "menuitem");
-    await seen("Linus moved to “In progress”");
+    await choose("Options of the case of Linus Torvalds", "In progress");
+    await seen("Linus moved to In progress");
     expect(cardsOf("In progress")).toEqual(["Linus Torvalds. The payment did not finish"]);
     click("button", "Undo");
     await waitFor(() => {
@@ -106,25 +112,29 @@ describe("the board", () => {
 
   it("resolves a case with what solved it, and opens it again", async () => {
     const { qb } = await openConsole();
-    await choose("Options of the case of Linus Torvalds", "Resolve…", "menuitem");
+    await choose("Options of the case of Linus Torvalds", "Resolve…");
     const dialog = await screen.findByRole("dialog", { name: "Resolve the case" });
     const button = within(dialog).getByRole<HTMLButtonElement>("button", { name: "Resolve" });
     expect(button.disabled).toBe(true);
-    type("What solved it, in one sentence", "They paid with another card");
+    type("Tell it in one sentence", "They paid with another card");
     fireEvent.click(button);
-    await seen("Linus Torvalds is resolved");
+    await seen("Linus: case resolved");
     await waitFor(() => {
       expect(cardsOf("Resolved today")).toHaveLength(1);
     });
     const { knownSolution } = await causeByCode(qb, "ORD-UNFINISHED");
     expect(knownSolution).toBe("They paid with another card");
 
-    await choose("Options of the case of Linus Torvalds", "New", "menuitem");
+    await choose("Options of the case of Linus Torvalds", "New");
     await screen.findByRole("dialog", { name: "Reopen the case" });
     type("Why does it open again?", "It happened again");
     click("button", "Reopen");
-    await seen("Linus is open again");
-    expect((await incidentsIn(qb)).map(({ status }) => status)).toEqual(["new", "new", "new"]);
+    await seen("Linus: case open again");
+    expect((await incidentsIn(qb)).map(({ status }) => status)).toEqual([
+      "new",
+      "new",
+      "in_progress",
+    ]);
   });
 
   it("shows one card for the people with the same cause", async () => {
@@ -147,7 +157,7 @@ describe("the board", () => {
     await openConsole({ path: "?process=orders" });
     await seen("Ada Lovelace");
     expect(cardsOf("Payment")).toHaveLength(3);
-    expect(lane("Shipping").textContent).toContain("Nobody is stopped at this step");
+    expect(lane("Shipping").textContent).toContain("Nobody at this step");
     await press("button", "View");
     click("menuitemradio", "By status");
     expect(cardsOf("New")).toHaveLength(3);
@@ -156,7 +166,7 @@ describe("the board", () => {
     click("menuitemradio", "Newest");
     expect(cardsOf("New")).toHaveLength(3);
     click("button", /^Returns/);
-    await seen("Nobody is stopped now");
+    await seen("No open cases");
   });
 
   it("is a list too, and the case keeps the view", async () => {
@@ -170,18 +180,18 @@ describe("the board", () => {
 
   it("lets support choose which cases to see", async () => {
     await openConsole();
-    await choose("Options of the case of Ada Lovelace", "Assign to me", "menuitem");
-    await seen("Ada is assigned to you");
+    await choose("Options of the case of Ada Lovelace", "Assign to me");
+    await seen("Ada is with you");
     await choose("Which cases to see", "Mine");
     expect(globalThis.location.search).toBe("?scope=mine");
-    expect(cardsOf("New")).toEqual(["Ada Lovelace. The payment was rejected"]);
+    expect(cardsOf("In progress")).toEqual(["Ada Lovelace. The payment was rejected"]);
   });
 
   it("says when the board cannot be loaded, and tries again", async () => {
     const { network } = await openConsole({ path: "?scope=free" });
     await seen("Ada Lovelace");
     network.isDown = true;
-    await choose("Options of the case of Ada Lovelace", "In progress", "menuitem");
+    await choose("Options of the case of Ada Lovelace", "In progress");
     expect(await seen("There is no connection. Try again.")).toBeTruthy();
   });
 

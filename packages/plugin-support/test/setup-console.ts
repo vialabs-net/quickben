@@ -42,5 +42,6 @@ afterEach(() => {
     cleanup();
     globalThis.localStorage.clear();
   }
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });

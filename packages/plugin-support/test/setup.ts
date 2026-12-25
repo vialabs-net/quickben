@@ -170,7 +170,10 @@ export function options(shop: Shop, overrides: Partial<SupportOptions> = {}): Su
           person ? { href: `/people/${person}`, lines: [{ label: "Orders", value: "2" }] } : null,
         ),
     },
-    data: { phone: { en: "Phone", es: "Teléfono" }, receipt: { en: "Receipt", es: "Boleta" } },
+    data: {
+      phone: { label: { en: "Phone", es: "Teléfono" }, ask: "What is your phone number?" },
+      receipt: { en: "Receipt", es: "Boleta" },
+    },
     facts: {
       platform: {
         label: "Platform",

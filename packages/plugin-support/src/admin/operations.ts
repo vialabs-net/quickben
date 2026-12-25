@@ -75,12 +75,12 @@ export function useCaseOperations() {
   const assign = (card: CaseRef, assignee: string | null) => {
     const name = staff.find(({ id }) => id === assignee)?.name ?? user.name;
     const person = personOf(card);
-    const text = assignee === user.id ? "notice.taken" : "notice.assigned";
+    const own = assignee === user.id ? "notice.taken" : "notice.assigned";
     return change(
       card,
       ["assignee", assignee],
       { assignee: assignee === null ? null : { id: assignee, name } },
-      assignee === null ? t("notice.unassigned") : t(text, { person, name }),
+      t(assignee === null ? "notice.unassigned" : own, { person, name }),
     );
   };
   const move = (card: CaseRef, status: OpenStatus) =>

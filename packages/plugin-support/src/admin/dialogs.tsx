@@ -49,10 +49,9 @@ export function ResolveDialog({
   const email = channels.find(({ format }) => format === "email");
   const hasAddress = incident?.channels.some(({ id, address }) => id === email?.id && address);
   const goodbye = !isSystem && email && hasAddress ? closing : null;
-  // By default, only to who wrote or already got a message.
-  const tells =
-    goodbye !== null &&
-    (isTelling ?? (card.summary !== null || (incident !== undefined && isAnswered(incident))));
+  // By default, only to who asked for help or already got a message.
+  const isWaiting = incident && (incident.detectedCause === null || isAnswered(incident));
+  const tells = goodbye !== null && (isTelling ?? isWaiting === true);
   const path = paths.incident(card.id);
   const person = firstName(card.name) || t("case.anonymous");
   const resolve = async () => {

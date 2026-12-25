@@ -44,7 +44,7 @@ describe("the catalog", () => {
     expect(column.getAttribute("aria-sort")).toBe("descending");
     type(/^Search by name/, "ORD-UNF");
     expect(rows()).toEqual(["The payment did not finish"]);
-    click("button", "Classify");
+    click("link", "Classify");
     await screen.findByRole("heading", { name: "Without a cause" });
   });
 
@@ -101,7 +101,8 @@ describe("a cause", () => {
     });
     const page = document.body.textContent;
     for (const text of [
-      "1 of 1",
+      "100%",
+      "Support confirmed 1 of 1",
       "They used another card",
       "ORD-REJECTED",
       "1 day",
@@ -224,15 +225,15 @@ describe("a new case", () => {
     });
     await press("button", "New case");
     const dialog = await screen.findByRole("dialog", { name: "New case" });
-    type(/^Who is it/, "nobody");
+    type("Person Optional", "nobody");
     await seen("Nobody was found with “nobody”.");
-    type(/^Who is it/, "ada");
+    type("Person Optional", "ada");
     await press("option", /Ada Lovelace/);
-    type("What happens to them?", "I cannot see my order");
+    type("What happened", "I cannot see my order");
     click("radio", "Returns", dialog);
     click("radio", "Orders", dialog);
     await choose("Without a cause", "The payment did not finish");
-    click("button", "Open the case", dialog);
+    click("button", "Create the case", dialog);
     await screen.findByRole("heading", { name: "Ada Lovelace" });
     expect((await incidentsIn(qb)).at(-1)).toMatchObject({
       name: "Ada Lovelace",
@@ -244,11 +245,11 @@ describe("a new case", () => {
     await openConsole({ path: "?process=orders" });
     await press("button", "New case");
     const dialog = await screen.findByRole("dialog", { name: "New case" });
-    type(/^Who is it/, "ada");
+    type("Person Optional", "ada");
     await press("option", /Ada Lovelace/);
-    type("What happens to them?", "Again");
+    type("What happened", "Again");
     await choose("Without a cause", "The payment was rejected");
-    click("button", "Open the case", dialog);
+    click("button", "Create the case", dialog);
     expect(await seen(/^This person already has an open case: \d+\.$/)).toBeTruthy();
   });
 });

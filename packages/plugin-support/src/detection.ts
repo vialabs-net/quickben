@@ -202,11 +202,7 @@ const opens = (decision: Decision) => decision === "create" || decision === "rep
 /** Support moved it to another process: this detector only lets it go when the problem ends. */
 const isAway = (holder: IncidentRecord, { process }: Target) => holder.process !== process.id;
 
-async function letGo(
-  qb: Quickben,
-  holder: IncidentRecord,
-  { kind }: Signal,
-): Promise<Decision> {
+async function letGo(qb: Quickben, holder: IncidentRecord, { kind }: Signal): Promise<Decision> {
   if (kind === "done") {
     await new Change(qb, holder).set({ detectionKey: null, signalKey: null }).save();
   }

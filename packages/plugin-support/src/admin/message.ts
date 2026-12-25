@@ -152,7 +152,7 @@ export function useMessage(incident: IncidentDetail) {
     setWritten(message);
     setUnfinished(false);
     setRequests([]);
-    setVersion(version + 1);
+    setVersion((current) => current + 1);
     if (keep) save(message);
   };
   /** Nothing is left to save. */
@@ -177,7 +177,7 @@ export function useMessage(incident: IncidentDetail) {
     };
     setRequests([...new Set([...requests, datum])]);
     setWritten({ ...written, channel, body });
-    setVersion(version + 1);
+    setVersion((current) => current + 1);
     save({ ...written, channel, body });
   };
   /** Show what happened with the last message in place of the editor. */

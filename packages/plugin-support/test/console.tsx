@@ -2,11 +2,12 @@
 import { AdminI18nProvider } from "@quickben/admin/i18n";
 import { memoryEmail, memoryStorage } from "@quickben/core";
 import { handleEndpointRequest } from "@quickben/core/http";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { vi } from "vitest";
 
 import { defaultVariables, runSupport } from "../src";
 import { SupportConsole } from "../src/admin/console";
+import { GRACE } from "../src/admin/outbox";
 
 import { ago, ana, hour, setup } from "./setup";
 
@@ -64,6 +65,7 @@ export async function openConsole({
     const response = await handleEndpointRequest(app.config, request, { user: ana });
     return response ?? new Response(null, { status: 404 });
   });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
   const go = (to: string) => {
     globalThis.history.pushState(null, "", `/support${to}`);
   };
@@ -102,6 +104,9 @@ export async function editorOf(): Promise<Editor> {
   const box = await screen.findByRole("textbox", { name: "Message" });
   return (box as HTMLElement & { editor: Editor }).editor;
 }
+
+/** Let the messages on their way out leave. */
+export const leave = () => act(() => vi.advanceTimersByTimeAsync(GRACE));
 
 type Name = string | RegExp;
 

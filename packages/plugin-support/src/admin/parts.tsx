@@ -460,8 +460,7 @@ export function Field({
   return (
     <Tag className="qbs-field">
       <span>
-        {label}
-        {hint && <i>{hint}</i>}
+        {label} {hint && <i>{hint}</i>}
       </span>
       {children}
     </Tag>

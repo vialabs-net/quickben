@@ -41,6 +41,8 @@ import {
 import { PreviewFrame, usePreview } from "./preview";
 
 import type { Card, CauseDetail, GroupResult, ReplyPreview } from "../schemas";
+import type { SupportText } from "./context";
+import type { Written } from "./message";
 import type { Delivery } from "./outbox";
 
 type Exclusion = ReplyPreview["excluded"][number];
@@ -56,6 +58,13 @@ interface PersonState {
   readonly icon: LucideIcon;
   readonly text: string;
   readonly isBad?: boolean;
+}
+
+function stateOf(t: SupportText, { result, sending }: Delivery, id: string): PersonState {
+  if (!result && sending?.includes(id)) return { icon: Send, text: t("outbox.leaving") };
+  return result?.failed.some(({ incident }) => incident === id)
+    ? { icon: MailX, text: t("event.notSent"), isBad: true }
+    : { icon: Check, text: t("group.done") };
 }
 
 /** What happened with the email of the group. */
@@ -169,6 +178,8 @@ function Person({
   );
 }
 
+const isComplete = ({ subject, body }: Written) => subject.trim() !== "" && !isEmptyDocument(body);
+
 const toggled = (marked: ReadonlySet<string>, id: string): ReadonlySet<string> =>
   new Set(marked.has(id) ? [...marked].filter((other) => other !== id) : [...marked, id]);
 
@@ -274,15 +285,13 @@ function Group({
     people.map(({ updatedAt }) => updatedAt).join(),
   );
   const excluded = new Map(preview?.excluded.map((entry) => [entry.id, entry]));
-  const isOut = (id: string) => canFix(excluded.get(id)?.reason);
+  const isOut = (id: string) => {
+    const reason = excluded.get(id)?.reason;
+    return reason === "resolved" || canFix(reason);
+  };
   const chosen = ids.filter((id) => marked.has(id) && !isOut(id));
   const recipients = (preview?.recipients ?? []).filter(({ id }) => marked.has(id));
-  const isReady =
-    !isBusy &&
-    recipients.length > 0 &&
-    written.subject.trim() !== "" &&
-    !isEmptyDocument(written.body) &&
-    !isUnfinished;
+  const isReady = !isBusy && recipients.length > 0 && isComplete(written) && !isUnfinished;
 
   /** `before` already got it, when it is sent again to the ones that failed. */
   const deliver = (incidents: readonly string[], before = 0) => {
@@ -301,20 +310,13 @@ function Group({
       },
     );
   };
-  const failed = result?.failed.map(({ incident }) => incident) ?? [];
-  const again = failed.filter((id) => preview?.recipients.some((person) => person.id === id));
+  const again = (result?.failed ?? [])
+    .map(({ incident }) => incident)
+    .filter((id) => preview?.recipients.some((person) => person.id === id));
 
-  const stateOf = ({ id }: Card): PersonState => {
-    if (!result && delivery?.sending?.includes(id)) {
-      return { icon: Send, text: t("outbox.leaving") };
-    }
-    return failed.includes(id)
-      ? { icon: MailX, text: t("event.notSent"), isBad: true }
-      : { icon: Check, text: t("group.done") };
-  };
   const noteOf = (card: Card) => {
     const exclusion = excluded.get(card.id);
-    if (exclusion && (canFix(exclusion.reason) || marked.has(card.id))) return reasonOf(exclusion);
+    if (exclusion && (isOut(card.id) || marked.has(card.id))) return reasonOf(exclusion);
     if (card.status === "waiting") return t("group.written");
     return card.status === "in_progress"
       ? [t("status.in_progress"), firstName(card.assignee?.name ?? null)].filter(Boolean).join(", ")
@@ -343,7 +345,7 @@ function Group({
         setConfirming(true);
       }}
     >
-      {t("group.sendTo", { count: chosen.length })}
+      {t("group.sendTo", { count: preview ? recipients.length : chosen.length })}
     </ActionButton>
   );
   const view = part === "preview" ? "preview" : panel;
@@ -477,7 +479,7 @@ function Group({
                   const { id } = card;
                   const exclusion = excluded.get(id);
                   const reason = exclusion?.reason;
-                  const state = delivery ? stateOf(card) : null;
+                  const state = delivery ? stateOf(t, delivery, id) : null;
                   return (
                     <Person
                       key={id}
@@ -515,7 +517,7 @@ function Group({
           preview={{
             ...preview,
             recipients,
-            excluded: preview.excluded.filter(({ id, reason }) => canFix(reason) || marked.has(id)),
+            excluded: preview.excluded.filter(({ id }) => isOut(id) || marked.has(id)),
           }}
           onClose={() => {
             setConfirming(false);
