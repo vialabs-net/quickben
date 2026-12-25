@@ -1,5 +1,6 @@
 /** Times, deadlines and names as the screens write them. */
 import { dateInTimeZone } from "@quickben/core";
+import { clock } from "@quickben/plugin-templates/email/editor";
 
 import { isSystem } from "./board";
 import { supportMessages } from "./messages";
@@ -8,15 +9,14 @@ import type { SupportIcon } from "../options";
 import type { Card, CauseInfo, SupportOptionsData } from "../schemas";
 import type { AdminI18n } from "@quickben/admin/i18n";
 
+export { clock, excerptOf, initials } from "@quickben/plugin-templates/email/editor";
+
 const MINUTE = 60_000;
 const HOUR = 60;
 const DAY = 24 * HOUR;
 
 export const minutesBetween = (from: Date, to: Date): number =>
   Math.round((to.getTime() - from.getTime()) / MINUTE);
-
-export const clock = (i18n: AdminI18n, at: string | Date): string =>
-  i18n.dateTime(at, { hour: "numeric", minute: "2-digit" });
 
 export function dayOffset(i18n: AdminI18n, at: string | Date, now: Date): number {
   const [day, today] = [new Date(at), now].map((date) =>
@@ -136,15 +136,6 @@ export const capital = (text: string): string => text.charAt(0).toUpperCase() + 
 
 export const firstName = (name: string | null): string => name?.trim().split(/\s+/)[0] ?? "";
 
-export const initials = (name: string | null): string =>
-  (name ?? "")
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part.charAt(0))
-    .join("")
-    .toUpperCase();
-
 export interface FactValue {
   readonly key: string;
   readonly label: string;
@@ -244,9 +235,3 @@ export const channelName = (
   i18n: AdminI18n,
   { label, format }: SupportOptionsData["channels"][number],
 ): string => (format === "email" ? i18n.lower(i18n.text(label)) : i18n.text(label));
-
-/** The first sentence of a message, without the greeting. */
-export function excerptOf(body: string): string {
-  const [first = "", second] = body.split(/\n+/).filter(Boolean);
-  return /^.{0,40}[,:]$/.test(first) && second !== undefined ? second : first;
-}

@@ -1,10 +1,14 @@
 /** Reads and writes messages without validating them, so the screens can use it too. */
 import type { Block, Inline, List, MessageDocument } from "./document";
 
-export const linkPattern = /^(?:https?:\/\/|mailto:|tel:)\S+$/i;
+/** An address, or the variable that has it: `{{name}}`. */
+export const linkPattern = /^(?:(?:https?:\/\/|mailto:|tel:)\S+|\{\{[a-z][\w-]{0,39}\}\})$/i;
 export const imagePattern = /^https:\/\/\S+$/i;
 
 export type VariableValues = Readonly<Record<string, string>>;
+
+const read = (values: VariableValues, name: string): string | undefined =>
+  Object.hasOwn(values, name) ? values[name] : undefined;
 
 const TOKEN = /\{\{\s*([a-z][\w-]{0,39})\s*\}\}/i;
 
@@ -60,7 +64,7 @@ export function fillInline(
       filled.push(node);
       continue;
     }
-    const value = values[node.attrs.name];
+    const value = read(values, node.attrs.name);
     if (value) {
       filled.push({ type: "text", text: value, marks: node.marks });
       continue;
@@ -82,7 +86,7 @@ export const fillKnown = (line: string, values: VariableValues): string =>
     .map((node) => {
       if (node.type === "text") return node.text;
       if (node.type !== "variable") return "";
-      const value = values[node.attrs.name] ?? "";
+      const value = read(values, node.attrs.name) ?? "";
       return value === "" ? `{{${node.attrs.name}}}` : value;
     })
     .join("");
@@ -163,6 +167,29 @@ interface AnyNode {
 
 const namesIn = ({ type, attrs, content = [] }: AnyNode): string[] =>
   type === "variable" && attrs && "name" in attrs ? [String(attrs.name)] : content.flatMap(namesIn);
+
+/** The variable that has the address of a link, or `undefined`. */
+export const linkVariable = (href: string): string | undefined =>
+  /^\{\{([\w-]+)\}\}$/.exec(href)?.[1];
+
+/** The message with the values in place of the addresses that are a variable. */
+export const fillLinks = (document: MessageDocument, values: VariableValues): MessageDocument =>
+  JSON.parse(JSON.stringify(document), (key, value: unknown) =>
+    key === "href" && typeof value === "string"
+      ? (read(values, linkVariable(value) ?? "") ?? value)
+      : value,
+  ) as MessageDocument;
+
+/** The variables that are the address of a link or a button. */
+export function linkVariablesOf(document: MessageDocument): string[] {
+  const names = new Set<string>();
+  JSON.stringify(document, (key, value: unknown) => {
+    const name = key === "href" && typeof value === "string" ? linkVariable(value) : undefined;
+    if (name) names.add(name);
+    return value;
+  });
+  return [...names];
+}
 
 /** Whether a variable is typed by hand or broken: it would arrive as `{{name}}`. */
 export const hasLooseVariable = (subject: string, { content }: MessageDocument): boolean =>

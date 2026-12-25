@@ -1,7 +1,7 @@
 import { ConfigError } from "@quickben/core";
 
-import type { Block } from "./document";
 import type { LocalizedText, Quickben } from "@quickben/core";
+import type { Block } from "@quickben/plugin-templates/email";
 
 /** Values that say where a case comes from, by the keys of the `facts` option. */
 export type Facts = Readonly<Record<string, string | null | undefined>>;

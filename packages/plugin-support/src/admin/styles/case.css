@@ -342,84 +342,6 @@
   font-weight: 530;
 }
 
-/* The paper of the preview is always light: it is how the email arrives. */
-.qbs-preview {
-  flex: 1;
-  padding: 18px;
-  background: var(--_wash);
-}
-.qbs-mailbox {
-  max-width: 340px;
-  margin: 0 auto;
-}
-.qbs-mailbox[data-device="computer"] {
-  max-width: 640px;
-}
-.qbs-mailbox > h3 {
-  padding-bottom: 6px;
-  color: var(--_soft);
-}
-.qbs-sheet {
-  overflow: hidden;
-  border-radius: 14px;
-  background: #fff;
-  color: #1b1d21;
-  box-shadow: 0 0 0 1px var(--_line);
-}
-.qbs-sheet + h3 {
-  margin-top: 16px;
-}
-.qbs-sender {
-  display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 0 10px;
-  padding: 14px 20px;
-  color: #62666d;
-  line-height: 18px;
-}
-.qbs-sender > .qbs-avatar {
-  grid-row: span 2;
-  align-self: center;
-  width: 36px;
-  height: 36px;
-  background: #f0f1f2;
-  color: #53575f;
-  font-size: 12px;
-}
-.qbs-sender b {
-  color: #1b1d21;
-  font-weight: 600;
-}
-.qbs-sender time {
-  font-size: 12px;
-}
-.qbs-sender time ~ .qbs-cut {
-  grid-column: 2 / -1;
-}
-.qbs-sheet h4 {
-  padding: 2px 20px 6px;
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 26px;
-  letter-spacing: -0.018em;
-  overflow-wrap: anywhere;
-  text-wrap: balance;
-}
-.qbs-sheet iframe {
-  display: block;
-  width: 100%;
-  border: 0;
-  color-scheme: light;
-  pointer-events: none;
-}
-.qbs-bone-sheet {
-  max-width: 340px;
-  height: 320px;
-  margin: 0 auto;
-  border-radius: 14px;
-}
-
 @media (hover: none) {
   .qbs-facts dd > .qbs-icon-btn {
     opacity: 1;
@@ -518,11 +440,5 @@
   }
   .qbs-others {
     display: none;
-  }
-  .qbs-preview {
-    padding: 16px;
-  }
-  .qbs-preview .qbs-mailbox {
-    max-width: none;
   }
 }

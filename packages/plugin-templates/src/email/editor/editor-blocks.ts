@@ -16,19 +16,18 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { plainText } from "./search";
+import { plainText } from "./parts";
 
-import type { SavedReplyInfo } from "../schemas";
-import type { SupportMessageKey } from "./messages";
+import type { EmailEditorMessageKey } from "./messages";
 import type { ChainedCommands, Editor, JSONContent, Range } from "@tiptap/core";
 
 export interface BlockKind {
   readonly id: string;
-  readonly label: SupportMessageKey;
+  readonly label: EmailEditorMessageKey;
   readonly icon: LucideIcon;
   /** What to type at the start of a line to get it. */
   readonly shortcut?: string;
-  readonly words: SupportMessageKey;
+  readonly words: EmailEditorMessageKey;
   readonly isActive: (editor: Editor) => boolean;
   readonly apply: (chain: ChainedCommands) => ChainedCommands;
 }
@@ -116,13 +115,20 @@ export interface Insertion {
   readonly insert: (editor: Editor, range: Range) => void;
 }
 
+/** A saved text that takes the place of the message. */
+export interface Snippet {
+  readonly id: string;
+  readonly name: string;
+  readonly subject: string;
+}
+
 export interface InsertionOptions {
-  readonly t: (key: SupportMessageKey) => string;
+  readonly t: (key: EmailEditorMessageKey) => string;
   readonly variables: readonly { readonly name: string; label: string; value: string }[];
   readonly images: boolean;
   readonly href: string;
-  readonly replies: readonly SavedReplyInfo[];
-  readonly onReply: (reply: SavedReplyInfo) => void;
+  readonly replies: readonly Snippet[];
+  readonly onReply: (id: string) => void;
 }
 
 const at = (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range);
@@ -223,7 +229,7 @@ export function insertionsOf({
       icon: FileText,
       words: reply.subject,
       insert: () => {
-        onReply(reply);
+        onReply(reply.id);
       },
     })),
   ];

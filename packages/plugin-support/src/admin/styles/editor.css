@@ -19,8 +19,7 @@
   max-height: none;
 }
 .qbs-composer > header,
-.qbs-composer > footer,
-.qbs-line {
+.qbs-composer > footer {
   flex-shrink: 0;
   gap: 4px;
   height: 44px;
@@ -44,20 +43,6 @@
   border-bottom: var(--_border);
   background: var(--_wash);
   color: var(--_mid);
-}
-.qbs-line {
-  gap: 8px;
-  height: 38px;
-  color: var(--_soft);
-}
-.qbs-line > span:first-child {
-  flex-shrink: 0;
-  width: 46px;
-}
-label.qbs-line:focus-within {
-  border-color: var(--_focus);
-  box-shadow: inset 0 -1px 0 var(--_focus);
-  cursor: text;
 }
 .qbs-composer > footer {
   gap: 6px;
@@ -100,228 +85,8 @@ textarea.qbs-plain {
   overflow-wrap: anywhere;
 }
 
-/* The page someone writes on */
-.qbs-page {
-  position: relative;
-  flex: 1;
-  overscroll-behavior: contain;
-}
-.qbs-editor {
-  max-width: 720px;
-  min-height: 100%;
-  margin: 0 auto;
-  padding: 20px 60px 26px;
-}
-.qbs-bone-text {
-  height: 120px;
-  margin: 20px 60px;
-}
-.qbs-prose {
-  min-height: 120px;
-  outline: none !important;
-  font-size: 15px;
-  line-height: 1.6;
-  letter-spacing: -0.006em;
-  overflow-wrap: break-word;
-  white-space: pre-wrap;
-}
-.qbs-prose > * {
-  border-radius: 5px;
-}
-.qbs-prose p {
-  padding: 3px 0;
-}
-.qbs-prose h2 {
-  padding: 12px 0 3px;
-  font-size: 19px;
-  font-weight: 600;
-  line-height: 1.35;
-  letter-spacing: -0.018em;
-}
-.qbs-prose h3 {
-  padding: 9px 0 2px;
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.4;
-  letter-spacing: -0.012em;
-}
-.qbs-prose :is(ul, ol) {
-  padding: 3px 0 3px 24px;
-  list-style: decimal outside;
-}
-.qbs-prose ul {
-  list-style: disc outside;
-}
-.qbs-prose li p {
-  padding: 2px 0;
-}
-.qbs-prose blockquote {
-  margin: 4px 0;
-  padding-inline-start: 14px;
-  border-inline-start: 2px solid var(--_line-strong);
-  border-radius: 0;
-  color: var(--_mid);
-}
-.qbs-prose hr {
-  margin: 14px 0;
-  border: 0;
-  border-top: 1px solid var(--_line-strong);
-}
-.qbs-prose a {
-  color: var(--_blue);
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
-}
-.qbs-prose strong {
-  font-weight: 600;
-}
-.qbs-prose .is-empty:not(.qbs-link-button)::before {
-  float: inline-start;
-  height: 0;
-  color: color-mix(in oklab, var(--_soft) 80%, var(--_paper));
-  content: attr(data-placeholder);
-  pointer-events: none;
-}
-.qbs-prose ::selection {
-  background: color-mix(in oklab, var(--_focus) 22%, var(--_paper));
-}
-.qbs-variable {
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: var(--_blue-soft);
-  color: var(--_blue);
-  white-space: nowrap;
-  cursor: default;
-}
-.qbs-variable[data-missing] {
-  background: var(--_bad-soft);
-  color: var(--_bad);
-}
-.qbs-variable.qbs-selected {
-  box-shadow: 0 0 0 1.5px var(--_focus);
-}
-.qbs-callout {
-  margin: 5px 0;
-  padding: 10px 14px;
-  border-radius: 8px !important;
-  background: var(--_tint);
-}
-.qbs-link-button {
-  padding: 7px 0;
-}
-.qbs-link-button > span {
-  display: inline-block;
-  min-width: 60px;
-  padding: 9px 18px;
-  border-radius: 8px;
-  background: var(--qbs-email-color, var(--qb-accent));
-  color: #fff;
-  font-weight: 600;
-  line-height: 22px;
-}
-.qbs-image {
-  padding: 6px 0;
-}
-.qbs-image img {
-  display: block;
-  max-width: 100%;
-  border-radius: 8px;
-}
-.qbs-image.qbs-selected > *,
-.qbs-image-input:focus-within,
-.qbs-prose hr.ProseMirror-selectednode {
-  outline: 2px solid var(--_focus);
-  outline-offset: 2px;
-}
-.qbs-image-input {
-  position: relative;
-  color: var(--_mid);
-  font-size: 13px;
-  font-weight: 510;
-  cursor: pointer;
-}
-.qbs-image > .qbs-image-input {
-  display: flex;
-  justify-content: center;
-  height: 112px;
-  border: 1px dashed var(--_line-strong);
-  border-radius: 8px;
-  background: var(--_wash);
-}
-.qbs-image-input[aria-busy="true"] {
-  opacity: 0.5;
-}
-/* The size is fixed: it is placed before its button is drawn. */
-.qbs-handle {
-  width: 28px;
-  height: 30px;
-}
-.qbs-grip {
-  width: 22px;
-  cursor: grab;
-}
-
-/* Menus of the editor */
-.qbs-slash,
 .qbs-reply-menu {
   width: 304px;
-}
-.qbs-slash .qbs-item {
-  min-height: 34px;
-  padding: 4px 9px 4px 5px;
-  color: var(--_ink);
-}
-.qbs-slash .qbs-item:hover {
-  background: none;
-}
-.qbs-insert-icon {
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
-  background: var(--_paper);
-  box-shadow: inset 0 0 0 1px var(--_line);
-  color: var(--_mid);
-}
-.qbs-slash kbd {
-  flex-shrink: 0;
-  min-width: 20px;
-  color: var(--_soft);
-  font-family: inherit;
-  font-size: 12px;
-  text-align: end;
-}
-.qbs-bubble {
-  z-index: 60;
-  gap: 2px;
-  height: 38px;
-  max-width: calc(100cqw - 24px);
-  padding: 0 5px;
-  border-radius: 9px;
-  background: var(--_paper);
-  box-shadow: var(--_float);
-  white-space: nowrap;
-}
-.qbs-bubble > i {
-  width: 1px;
-  height: 18px;
-  margin: 0 4px;
-  background: var(--_line);
-}
-.qbs-bubble > .qbs-tool {
-  gap: 4px;
-  height: 28px;
-}
-.qbs-bubble .qbs-icon-btn[aria-pressed="true"] {
-  background: var(--_blue-soft);
-  color: var(--_blue);
-}
-.qbs-address {
-  gap: 4px;
-}
-.qbs-address > input {
-  flex-basis: 220px;
-  padding: 0 8px;
 }
 
 /* The whole page to write, with the preview next to it */
@@ -365,17 +130,12 @@ textarea.qbs-plain {
   }
 }
 @container qbs (max-width: 660px) {
-  .qbs-page .qbs-editor {
-    padding-inline: 16px;
-  }
-  .qbs-handle,
   .qbs-composer > header :is(.qbs-tabs svg, .qbs-tool > span),
   .qbs-composer > footer :is(.qbs-ghost, kbd) {
     display: none !important;
   }
   .qbs-composer > footer .qbs-primary,
-  .qbs-outcome-row .qbs-btn,
-  .qbs-line {
+  .qbs-outcome-row .qbs-btn {
     height: 44px;
   }
   .qbs-outcome-row {

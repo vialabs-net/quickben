@@ -1,6 +1,6 @@
-import type { MessageDocument } from "./document";
 import type { Level } from "./options";
 import type { Facts, Related, Resolver, Severity } from "./process";
+import type { MessageDocument } from "@quickben/plugin-templates/email";
 
 interface System {
   readonly id: string;

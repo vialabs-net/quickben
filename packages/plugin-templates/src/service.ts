@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from "@quickben/core";
+import { checkAccess, NotFoundError, QuickbenError, ValidationError } from "@quickben/core";
 
 import { internal } from "./collections";
 import { asContent } from "./content";
@@ -248,6 +248,20 @@ export async function getVersion(
   return detail(version);
 }
 
+/** Whether the user may change documents of a collection (create and update allowed). */
+export async function canManage(qb: Quickben, slug: string, ctx: RequestContext): Promise<boolean> {
+  const collection = qb.collections[slug];
+  if (!collection) return false;
+  try {
+    const create = await checkAccess(collection, "create", ctx, { qb });
+    const update = await checkAccess(collection, "update", ctx, { qb });
+    return create !== false && update !== false;
+  } catch (error) {
+    if (error instanceof QuickbenError) return false;
+    throw error;
+  }
+}
+
 /** The published version of a kind, or `null`. */
 export async function getPublishedVersion(
   qb: Quickben,
@@ -395,6 +409,21 @@ export async function archiveTemplate(
     const template = await findTemplate(tx, kind, ctx);
     const archived = template ? await archiveCurrent(tx, template.id as string, ctx) : false;
     if (!archived) throw new NotFoundError("There is no published version");
+  });
+  return getTemplate(qb, kind, ctx);
+}
+
+/** Go back to the base template: delete the draft and stop using the published version. */
+export async function resetTemplate(
+  qb: Quickben,
+  kind: string,
+  ctx: RequestContext,
+): Promise<TemplateDetail> {
+  getTemplateKind(qb, kind);
+  await qb.transaction(async (tx) => {
+    await discardDraft(tx, kind, ctx);
+    const template = await findTemplate(tx, kind, ctx);
+    if (template) await archiveCurrent(tx, template.id as string, ctx);
   });
   return getTemplate(qb, kind, ctx);
 }

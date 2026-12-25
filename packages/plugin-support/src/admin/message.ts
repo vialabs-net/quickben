@@ -1,17 +1,20 @@
 "use client";
 
 /** A message while it is written, for the composer and the preview next to it. */
+import {
+  fillKnown,
+  isEmptyDocument,
+  textToDocument,
+  variablesOf,
+} from "@quickben/plugin-templates/email";
 import { useEffect, useRef, useState } from "react";
-
-import { fillKnown, isEmptyDocument, textToDocument, variablesOf } from "../message";
 
 import { paths, request } from "./api";
 import { isSystem } from "./board";
 import { useOptions, useSupport } from "./context";
 
-import type { MessageDocument } from "../document";
-import type { VariableValues } from "../message";
 import type { IncidentDetail, SavedReplyInfo, SupportOptionsData } from "../schemas";
+import type { MessageDocument, VariableValues } from "@quickben/plugin-templates/email";
 
 export const NOTE = "note";
 const SAVE_AFTER = 700;

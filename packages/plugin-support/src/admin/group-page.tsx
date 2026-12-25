@@ -1,5 +1,7 @@
 "use client";
 
+import { isEmptyDocument } from "@quickben/plugin-templates/email";
+import { Sheet } from "@quickben/plugin-templates/email/editor";
 import {
   Check,
   ChevronLeft,
@@ -17,12 +19,10 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
-import { isEmptyDocument } from "../message";
-
 import { useBoard, useCause } from "./api";
 import { isOpen, risingOf, sortCards } from "./board";
 import { CauseState } from "./cause-page";
-import { Lost, Outcome, ReplyMenu, Sheet } from "./composer";
+import { Lost, Outcome, ReplyMenu } from "./composer";
 import { calling, Go, useGo, useNow, useOptions, useRoute, useSupport, useText } from "./context";
 import { ContactDialog, DatumDialog, GroupDialog, useExclusionText } from "./dialogs";
 import { firstName, personName, tallyOf } from "./format";

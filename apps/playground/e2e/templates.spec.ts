@@ -98,3 +98,46 @@ test("the brand shows in the letterhead preview", async ({ page }) => {
   await expect(page.getByRole("img", { name: "Current logo" })).toBeVisible();
   await expect(page.getByLabel("Display name")).toHaveValue("Acme Documents");
 });
+
+test("edit an email, send a test, publish it and go back to the original", async ({ page }) => {
+  await openAdmin(page);
+  await page.goto("/admin/emails");
+  await page.getByRole("link", { name: "Edit Invitation" }).click();
+  const editor = page.getByRole("textbox", { name: "Message" });
+  const preview = page.frameLocator('iframe[title="Preview"]');
+  await expect(preview.getByText("Hi Ada,")).toBeVisible();
+  await expect(page.getByText("Unsaved changes")).toHaveCount(0);
+
+  await editor.getByText("Use this same").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Ask ");
+  await page.keyboard.type("/who");
+  await page.keyboard.press("Enter");
+  await expect(preview.getByText("Use this same email address. Ask Grace Hopper")).toBeVisible();
+  await page.getByRole("button", { name: "Send me a test" }).click();
+  await expect(page.getByRole("status")).toContainText("Test sent to admin@example.com");
+
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByRole("status")).toContainText(/Version \d+ published/);
+
+  await page.getByRole("button", { name: "Back to the original text" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Go back" }).click();
+  await expect(page.getByRole("status")).toContainText("The original text is in use");
+  await expect(editor).not.toContainText("Ask");
+});
+
+test("an email needs its button to be published", async ({ page }) => {
+  await openAdmin(page);
+  await page.goto("/admin/emails/invitation");
+  const button = page.getByRole("textbox", { name: "Message" }).getByText("Sign in");
+  await button.click({ clickCount: 3 });
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Backspace");
+  await expect(page.getByRole("region", { name: "Problems" })).toContainText(
+    "The button for “Sign in” is missing",
+  );
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByText("Not published: fix the marked problems first.")).toBeVisible();
+});

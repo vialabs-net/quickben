@@ -14,6 +14,7 @@ export const templatesMessages = defineMessages("templates", {
     "nav.group": "Documents",
     "nav.templates": "Templates",
     "nav.brand": "Brand",
+    "nav.emails": "Emails",
 
     "toast.brand-saved": "Brand saved",
     "error.unauthorized": "Sign in again to continue.",
@@ -29,6 +30,7 @@ export const templatesMessages = defineMessages("templates", {
     "error.conflict": "Someone else changed this template. Reload the page.",
     "error.organization": "Choose an organization first.",
     "error.pdf-unavailable": "The PDF renderer is not available.",
+    "error.test-failed": "The test could not be sent. Try again later.",
     "error.failed": "The change could not be saved.",
 
     "list.title": "Document templates",
@@ -39,10 +41,15 @@ export const templatesMessages = defineMessages("templates", {
     "list.actions": "Actions",
     "list.edit": "Edit",
     "list.editLabel": "Edit {label}",
+    "list.emails": "Emails",
+    "list.emailsDescription":
+      "Edit the text of each email. The next one uses the published version.",
+    "list.email": "Email",
 
     "status.notPublished": "Not published",
     "status.published": "Published · v{number}",
     "status.base": "Base template",
+    "status.original": "Original text",
     "status.draft": "Draft · v{number}",
     "status.unsaved": "Unsaved changes",
     "version.draft": "draft",
@@ -54,6 +61,9 @@ export const templatesMessages = defineMessages("templates", {
     "editor.text": "Template text",
 
     "workspace.back": "← Templates",
+    "workspace.backToEmails": "← All emails",
+    "workspace.reset": "Back to the original text",
+    "workspace.test": "Send me a test",
     "workspace.downloadPdf": "Download PDF",
     "workspace.archive": "Archive",
     "workspace.discard": "Discard draft",
@@ -75,6 +85,11 @@ export const templatesMessages = defineMessages("templates", {
     "confirm.publishTitle": "Publish this version?",
     "confirm.publishBody": "New documents use it from now on. Documents made before do not change.",
     "confirm.publishAction": "Publish",
+    "confirm.publishEmail": "The next email uses it.",
+    "confirm.resetTitle": "Go back to the original text?",
+    "confirm.resetBody":
+      "The next email uses it. The draft is deleted. Published versions stay in the history.",
+    "confirm.resetAction": "Go back",
     "confirm.discardTitle": "Discard the draft?",
     "confirm.discardBody":
       "The saved draft is deleted. The editor goes back to the published version.",
@@ -92,6 +107,16 @@ export const templatesMessages = defineMessages("templates", {
     "done.discarded": "Draft discarded",
     "done.archived": "Published version archived",
     "done.restored": "Version {number} is the draft now",
+    "done.reset": "The original text is in use",
+    "done.tested": "Test sent to {to}",
+
+    "issue.subject": "Write the subject",
+    "issue.empty": "Write the message",
+    "issue.format": "The message has something that an email cannot show",
+    "issue.unfinished": "A button or an image is not complete",
+    "issue.variable": "The variable “{name}” does not exist. You can use {names}",
+    "issue.loose": "A variable is not complete. You can use {names}",
+    "issue.button": "The button for “{name}” is missing",
 
     "history.title": "History",
     "history.description": "Published versions never change. Restore one to edit it again.",
@@ -235,6 +260,7 @@ export const templatesMessages = defineMessages("templates", {
     "nav.group": "Documentos",
     "nav.templates": "Plantillas",
     "nav.brand": "Marca",
+    "nav.emails": "Correos",
 
     "toast.brand-saved": "Marca guardada",
     "error.unauthorized": "Vuelve a iniciar sesión para continuar.",
@@ -250,6 +276,7 @@ export const templatesMessages = defineMessages("templates", {
     "error.conflict": "Otra persona cambió esta plantilla. Recarga la página.",
     "error.organization": "Primero elige una organización.",
     "error.pdf-unavailable": "El generador de PDF no está disponible.",
+    "error.test-failed": "No se pudo enviar la prueba. Inténtalo más tarde.",
     "error.failed": "No se pudo guardar el cambio.",
 
     "list.title": "Plantillas de documentos",
@@ -261,10 +288,15 @@ export const templatesMessages = defineMessages("templates", {
     "list.actions": "Acciones",
     "list.edit": "Editar",
     "list.editLabel": "Editar {label}",
+    "list.emails": "Correos",
+    "list.emailsDescription":
+      "Edita el texto de cada correo. El siguiente usa la versión publicada.",
+    "list.email": "Correo",
 
     "status.notPublished": "Sin publicar",
     "status.published": "Publicada · v{number}",
     "status.base": "Plantilla base",
+    "status.original": "Texto original",
     "status.draft": "Borrador · v{number}",
     "status.unsaved": "Cambios sin guardar",
     "version.draft": "borrador",
@@ -276,6 +308,9 @@ export const templatesMessages = defineMessages("templates", {
     "editor.text": "Texto de la plantilla",
 
     "workspace.back": "← Plantillas",
+    "workspace.backToEmails": "← Todos los correos",
+    "workspace.reset": "Volver al texto original",
+    "workspace.test": "Enviarme una prueba",
     "workspace.downloadPdf": "Descargar PDF",
     "workspace.archive": "Archivar",
     "workspace.discard": "Descartar borrador",
@@ -298,6 +333,11 @@ export const templatesMessages = defineMessages("templates", {
     "confirm.publishBody":
       "Los documentos nuevos la usan desde ahora. Los documentos ya creados no cambian.",
     "confirm.publishAction": "Publicar",
+    "confirm.publishEmail": "El siguiente correo la usa.",
+    "confirm.resetTitle": "¿Volver al texto original?",
+    "confirm.resetBody":
+      "El siguiente correo lo usa. Se elimina el borrador. Las versiones publicadas quedan en el historial.",
+    "confirm.resetAction": "Volver",
     "confirm.discardTitle": "¿Descartar el borrador?",
     "confirm.discardBody":
       "Se elimina el borrador guardado. El editor vuelve a la versión publicada.",
@@ -315,6 +355,16 @@ export const templatesMessages = defineMessages("templates", {
     "done.discarded": "Borrador descartado",
     "done.archived": "Versión publicada archivada",
     "done.restored": "La versión {number} es ahora el borrador",
+    "done.reset": "El texto original está en uso",
+    "done.tested": "Prueba enviada a {to}",
+
+    "issue.subject": "Escribe el asunto",
+    "issue.empty": "Escribe el mensaje",
+    "issue.format": "El mensaje tiene algo que un correo no puede mostrar",
+    "issue.unfinished": "Queda un botón o una imagen sin completar",
+    "issue.variable": "La variable «{name}» no existe. Puedes usar {names}",
+    "issue.loose": "Una variable está incompleta. Puedes usar {names}",
+    "issue.button": "Falta el botón «{name}»",
 
     "history.title": "Historial",
     "history.description":

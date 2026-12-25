@@ -23,6 +23,7 @@ const errorCodes = [
   "conflict",
   "organization",
   "pdf-unavailable",
+  "test-failed",
   "failed",
 ] as const;
 

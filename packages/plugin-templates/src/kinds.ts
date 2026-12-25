@@ -1,6 +1,7 @@
 import { ConfigError } from "@quickben/core";
 
 import type { TemplateContent } from "./content";
+import type { EmailBrand } from "./email";
 import type { LocalizedText } from "@quickben/core";
 
 /** How a variable's value is printed and compared. */
@@ -78,8 +79,29 @@ export interface CatalogVariable {
   hint?: string;
 }
 
+/** A variable of an email. */
+export interface EmailVariable {
+  /** Written as `{{name}}` in the texts: letters, digits, `-` and `_`. */
+  name: string;
+  label: LocalizedText;
+  /** Value in the preview and in the test. */
+  sample: string;
+  /** `link`: the address of a button or a link. Default `text`. */
+  type?: "text" | "link";
+  /** `link` only: the email cannot be published without a button that opens it. */
+  required?: boolean;
+}
+
+/** What only the kinds of email have. */
+export interface ResolvedEmail {
+  readonly variables: readonly EmailVariable[];
+  readonly brand: EmailBrand;
+}
+
 /** A kind with defaults applied. */
 export interface ResolvedKind {
+  /** `null` for a kind of document. */
+  readonly email: ResolvedEmail | null;
   readonly kind: string;
   readonly label: LocalizedText;
   readonly description: LocalizedText | null;
@@ -91,7 +113,7 @@ export interface ResolvedKind {
   readonly requireSignature: boolean;
 }
 
-const kindPattern = /^[a-z\d][a-z\d_-]{0,62}$/;
+export const kindPattern = /^[a-z\d][a-z\d_-]{0,62}$/;
 const pathPattern = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/;
 const types = new Set<VariableType>(["text", "number", "date", "boolean", "enum", "list"]);
 
@@ -195,6 +217,7 @@ export function resolveKind(definition: TemplateKindDefinition): ResolvedKind {
     return checkVariable(definition.kind, variable);
   });
   return {
+    email: null,
     kind: definition.kind,
     label: definition.label,
     description: definition.description ?? null,

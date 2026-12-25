@@ -1,6 +1,7 @@
 "use client";
 
 import { Kanban } from "@quickben/admin/kanban";
+import { Menu, MenuItem, MenuOptions, MenuSwitch } from "@quickben/plugin-templates/email/editor";
 import {
   ChevronDown,
   ChevronLeft,
@@ -60,7 +61,6 @@ import {
 import { NewIncidentDialog, ReopenDialog, ResolveDialog } from "./dialogs";
 import { channelName, duration, firstName, minutesBetween, personName, tallyOf } from "./format";
 import { line, PlaceIcon, StatusIcon } from "./icons";
-import { Menu, MenuItem, MenuOptions, MenuSwitch } from "./menu";
 import { useCaseOperations } from "./operations";
 import {
   ActionButton,

@@ -1,6 +1,6 @@
 # @quickben/plugin-templates
 
-Document templates for [Quickben](https://quickben.vialabs.net): brands, versioned templates per document kind, a safe condition language, HTML and PDF rendering, and a TipTap editor in the admin.
+Templates of documents and emails for [Quickben](https://quickben.vialabs.net): brands, versions, a safe condition language, HTML and PDF rendering, and TipTap editors in the admin.
 
 ```sh
 pnpm add @quickben/plugin-templates
@@ -33,17 +33,20 @@ const { html, version } = await renderTemplate(qb, { kind: "invoice", data });
 | `document-templates`         | One per kind.                                                                                                                                                  |
 | `document-template-versions` | Numbered versions: one draft and one published per template. Published versions never change.                                                                  |
 | Kinds                        | `defineTemplateKind({ kind, label, catalog, baseTemplate?, sampleData?, requireSignature? })`.                                                                 |
+| Emails                       | `defineEmailKind({ kind, label, variables, subject, body })`, registered in `emails: { brand, kinds, limit }`. `sendEmailTemplate` writes and sends one.       |
 | Rendering                    | `renderTemplate` (HTML), `renderPdf` (with a `PdfRenderer`), `renderDocument` (pure).                                                                          |
-| Versions                     | `saveDraft`, `publishTemplate`, `discardDraft`, `archiveTemplate`, `restoreVersion`, `validateTemplate`.                                                       |
+| Versions                     | `saveDraft`, `publishTemplate`, `discardDraft`, `archiveTemplate`, `restoreVersion`, `resetTemplate`, `validateTemplate`.                                      |
 
 ## Entry points
 
-| Import                                  | Contents                                                                                  |
-| --------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `@quickben/plugin-templates`            | Plugin, kinds, rendering, versions, brand helpers.                                        |
-| `@quickben/plugin-templates/chromium`   | `chromiumRenderer()`. Needs `playwright-core`, `pdf-lib` and `CHROMIUM_PATH`.             |
-| `@quickben/plugin-templates/admin`      | `templatesAdmin(config)`: Templates, editor and Brand pages. Needs the `@tiptap/*` peers. |
-| `@quickben/plugin-templates/styles.css` | Styles of the admin pages. Import after `@quickben/admin/styles.css`.                     |
+| Import                                    | Contents                                                                                  |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `@quickben/plugin-templates`              | Plugin, kinds, rendering, versions, brand helpers.                                        |
+| `@quickben/plugin-templates/chromium`     | `chromiumRenderer()`. Needs `playwright-core`, `pdf-lib` and `CHROMIUM_PATH`.             |
+| `@quickben/plugin-templates/admin`        | `templatesAdmin(config)`: Templates, Brand and Emails pages. Needs the `@tiptap/*` peers. |
+| `@quickben/plugin-templates/email`        | The format of a message, and `renderEmail`: HTML and text of an email.                    |
+| `@quickben/plugin-templates/email/editor` | The email editor and its preview, for your own screens.                                   |
+| `@quickben/plugin-templates/styles.css`   | Styles of the admin pages. Import after `@quickben/admin/styles.css`.                     |
 
 With `@quickben/plugin-tenancy`, list `templates()` first and add `TEMPLATE_COLLECTIONS` to the tenancy scope.
 

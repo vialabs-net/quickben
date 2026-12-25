@@ -5,12 +5,14 @@ import { Badge, Button, ButtonLink, Card, CardBody, CardHeader } from "@quickben
 import { useRouter } from "next/navigation";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 
+import { EmailWriter } from "./email-writer";
 import { templatesMessages } from "./messages";
 
 import type { TemplateContent, TemplateIssue } from "../content";
+import type { EmailEditorTools } from "../email/editor";
 import type { CatalogVariable } from "../kinds";
 import type { VersionSummary } from "../service";
-import type { ActionResult } from "./actions";
+import type { ActionResult, PreviewResult } from "./actions";
 import type { EditorApi } from "./editor-types";
 import type { FeedbackErrorCode } from "./feedback";
 import type { TemplatesT } from "./messages";
@@ -26,12 +28,11 @@ export interface WorkspaceActions {
   publish: (content: unknown) => Promise<ActionResult<{ number: number }>>;
   discard: () => Promise<ActionResult<{ content: TemplateContent | null }>>;
   archive: () => Promise<ActionResult<null>>;
+  /** Emails: back to the original text. */
+  reset?: () => Promise<ActionResult<{ content: TemplateContent | null }>>;
   restore: (versionId: string) => Promise<ActionResult<{ content: TemplateContent | null }>>;
   /** `reference` is printed as the document reference, in the admin's language. */
-  preview: (
-    content: unknown,
-    reference?: string,
-  ) => Promise<ActionResult<{ html: string; issues: TemplateIssue[] }>>;
+  preview: (content: unknown, reference?: string) => Promise<ActionResult<PreviewResult>>;
   pdf: (
     content: unknown,
     reference?: string,
@@ -44,6 +45,10 @@ export interface WorkspaceProps {
   label: string;
   back: string;
   catalog: CatalogVariable[];
+  /** What the editor of emails offers. `null` or missing: it is a document. */
+  email?: EmailEditorTools | null;
+  /** Emails: the endpoint of "Send me a test". */
+  testUrl?: string;
   initialContent: TemplateContent;
   draft: { number: number } | null;
   published: { number: number } | null;
@@ -57,14 +62,15 @@ type Confirm =
   | { type: "publish" }
   | { type: "discard" }
   | { type: "archive" }
+  | { type: "reset" }
   | { type: "restore"; version: VersionSummary };
 
-const confirmText = (confirm: Confirm, t: TemplatesT) => {
+const confirmText = (confirm: Confirm, isEmail: boolean, t: TemplatesT) => {
   switch (confirm.type) {
     case "publish":
       return {
         title: t("confirm.publishTitle"),
-        body: t("confirm.publishBody"),
+        body: t(isEmail ? "confirm.publishEmail" : "confirm.publishBody"),
         action: t("confirm.publishAction"),
       };
     case "discard":
@@ -78,6 +84,12 @@ const confirmText = (confirm: Confirm, t: TemplatesT) => {
         title: t("confirm.archiveTitle"),
         body: t("confirm.archiveBody"),
         action: t("confirm.archiveAction"),
+      };
+    case "reset":
+      return {
+        title: t("confirm.resetTitle"),
+        body: t("confirm.resetBody"),
+        action: t("confirm.resetAction"),
       };
     default:
       return {
@@ -102,6 +114,18 @@ function download(base64: string, fileName: string) {
   setTimeout(() => {
     URL.revokeObjectURL(url);
   }, 10_000);
+}
+
+/** The browser asks for the test, because the API may be on another server than the admin. */
+async function sendTest(url: string, content: unknown): Promise<ActionResult<{ to: string }>> {
+  const response = await fetch(url, {
+    method: "POST",
+    credentials: "include",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ content }),
+  }).catch(() => null);
+  if (!response?.ok) return { ok: false, code: "test-failed", issues: [] };
+  return { ok: true, value: (await response.json()) as { to: string } };
 }
 
 function History({
@@ -158,6 +182,46 @@ function History({
   );
 }
 
+function EmailButtons({
+  busy,
+  onTest,
+  onReset,
+}: Readonly<{ busy: boolean; onTest: () => void; onReset: (() => void) | null }>) {
+  const t = useT();
+  return (
+    <>
+      <Button variant="ghost" size="sm" onClick={onTest} disabled={busy}>
+        {t("workspace.test")}
+      </Button>
+      {onReset ? (
+        <Button variant="ghost" size="sm" onClick={onReset} disabled={busy}>
+          {t("workspace.reset")}
+        </Button>
+      ) : null}
+    </>
+  );
+}
+
+function StateBadges({
+  draft,
+  published,
+  dirty,
+  email,
+}: Readonly<Pick<WorkspaceProps, "draft" | "published" | "email"> & { dirty: boolean }>) {
+  const t = useT();
+  return (
+    <p className="qbt:mt-2 qbt:flex qbt:flex-wrap qbt:gap-1">
+      {published ? (
+        <Badge tone="green">{t("status.published", { number: published.number })}</Badge>
+      ) : (
+        <Badge>{t(email ? "status.original" : "status.notPublished")}</Badge>
+      )}
+      {draft ? <Badge tone="amber">{t("status.draft", { number: draft.number })}</Badge> : null}
+      {dirty ? <Badge tone="blue">{t("status.unsaved")}</Badge> : null}
+    </p>
+  );
+}
+
 function WorkspaceHeader({
   back,
   label,
@@ -165,16 +229,22 @@ function WorkspaceHeader({
   published,
   canEdit,
   hasPdf,
+  email,
   dirty,
   busy,
   onPdf,
+  onTest,
   onSave,
   onConfirm,
 }: Readonly<
-  Pick<WorkspaceProps, "back" | "label" | "draft" | "published" | "canEdit" | "hasPdf"> & {
+  Pick<
+    WorkspaceProps,
+    "back" | "label" | "draft" | "published" | "canEdit" | "hasPdf" | "email"
+  > & {
     dirty: boolean;
     busy: boolean;
     onPdf: () => void;
+    onTest: () => void;
     onSave: () => void;
     onConfirm: (confirm: Confirm) => void;
   }
@@ -187,26 +257,25 @@ function WorkspaceHeader({
     <header className="qbt:mb-4 qbt:flex qbt:flex-wrap qbt:items-start qbt:justify-between qbt:gap-4">
       <div className="qbt:min-w-0">
         <ButtonLink href={back} variant="ghost" size="sm" className="qbt:-ml-3 qbt:mb-1">
-          {t("workspace.back")}
+          {t(email ? "workspace.backToEmails" : "workspace.back")}
         </ButtonLink>
-        <h1 className="qb-page-title qbt:tracking-tight qbt:text-fg">{label}</h1>
-        <p className="qbt:mt-2 qbt:flex qbt:flex-wrap qbt:gap-1">
-          {published ? (
-            <Badge tone="green">{t("status.published", { number: published.number })}</Badge>
-          ) : (
-            <Badge>{t("status.notPublished")}</Badge>
-          )}
-          {draft ? <Badge tone="amber">{t("status.draft", { number: draft.number })}</Badge> : null}
-          {dirty ? <Badge tone="blue">{t("status.unsaved")}</Badge> : null}
-        </p>
+        <h1 className="qb-page-title qbt-record-title qbt:tracking-tight qbt:text-fg">{label}</h1>
+        <StateBadges {...{ draft, published, dirty, email }} />
       </div>
       <div className="qbt:flex qbt:flex-wrap qbt:items-center qbt:gap-2">
-        {hasPdf ? (
+        {hasPdf && !email ? (
           <Button variant="ghost" size="sm" onClick={onPdf} disabled={busy}>
             {t("workspace.downloadPdf")}
           </Button>
         ) : null}
-        {canEdit && published ? (
+        {canEdit && email ? (
+          <EmailButtons
+            busy={busy}
+            onTest={onTest}
+            onReset={published || draft ? ask({ type: "reset" }) : null}
+          />
+        ) : null}
+        {canEdit && published && !email ? (
           <Button variant="ghost" size="sm" onClick={ask({ type: "archive" })} disabled={busy}>
             {t("workspace.archive")}
           </Button>
@@ -251,11 +320,17 @@ function NoticeText({ notice }: Readonly<{ notice: { tone: "ok" | "error"; text:
 
 function ConfirmBar({
   confirm,
+  isEmail,
   onCancel,
   onConfirm,
-}: Readonly<{ confirm: Confirm; onCancel: () => void; onConfirm: () => void }>) {
+}: Readonly<{
+  confirm: Confirm;
+  isEmail: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}>) {
   const t = useT();
-  const prompt = confirmText(confirm, t);
+  const prompt = confirmText(confirm, isEmail, t);
   return (
     <div
       role="alertdialog"
@@ -284,9 +359,16 @@ function ConfirmBar({
 
 function ProblemList({
   issues,
+  names,
   onFocus,
-}: Readonly<{ issues: TemplateIssue[]; onFocus: (issue: TemplateIssue) => void }>) {
-  const t = useT();
+}: Readonly<{
+  issues: TemplateIssue[];
+  /** The variables of an email, as they are written. */
+  names: readonly string[];
+  onFocus: (issue: TemplateIssue) => void;
+}>) {
+  const i18n = useAdminI18n();
+  const t = i18n.scope(templatesMessages).t;
   if (issues.length === 0) return null;
   return (
     <section
@@ -298,16 +380,26 @@ function ProblemList({
       </p>
       <ul className="qbt:mt-1 qbt:space-y-0.5">
         {issues.map((issue, i) => (
-          <li key={`${issue.path.join(".")}-${String(i)}`}>
-            <button
-              type="button"
-              className="qbt:text-left qbt:text-sm qbt:text-danger-strong qbt:hover:underline"
-              onClick={() => {
-                onFocus(issue);
-              }}
-            >
-              {issue.message}
-            </button>
+          <li
+            key={`${issue.path.join(".")}-${String(i)}`}
+            className="qbt:text-sm qbt:text-danger-strong"
+          >
+            {issue.code ? (
+              t(`issue.${issue.code}`, {
+                name: i18n.text(issue.name),
+                names: i18n.list(names, "disjunction"),
+              })
+            ) : (
+              <button
+                type="button"
+                className="qbt:text-left qbt:hover:underline"
+                onClick={() => {
+                  onFocus(issue);
+                }}
+              >
+                {issue.message}
+              </button>
+            )}
           </li>
         ))}
       </ul>
@@ -317,7 +409,7 @@ function ProblemList({
 
 /** The template editor page: editor, live preview, issues, save and publish. */
 export function TemplateWorkspace(props: Readonly<WorkspaceProps>) {
-  const { actions, canEdit } = props;
+  const { actions, canEdit, email } = props;
   const t = useT();
   const router = useRouter();
   const api = useRef<EditorApi | null>(null);
@@ -325,7 +417,7 @@ export function TemplateWorkspace(props: Readonly<WorkspaceProps>) {
   const request = useRef(0);
   const [dirty, setDirty] = useState(false);
   const [issues, setIssues] = useState<TemplateIssue[]>([]);
-  const [preview, setPreview] = useState<string | null>(null);
+  const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [previewError, setPreviewError] = useState<FeedbackErrorCode | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
@@ -347,7 +439,7 @@ export function TemplateWorkspace(props: Readonly<WorkspaceProps>) {
     );
     if (id !== request.current) return;
     if (result.ok) {
-      setPreview(result.value.html);
+      setPreview(result.value);
       setPreviewError(null);
       setIssues(result.value.issues);
       api.current?.showIssues(result.value.issues);
@@ -435,6 +527,13 @@ export function TemplateWorkspace(props: Readonly<WorkspaceProps>) {
         });
       case "archive":
         return run(actions.archive, () => t("done.archived"));
+      case "reset":
+        return actions.reset
+          ? run(actions.reset, (value) => {
+              replaceContent(value.content);
+              return t("done.reset");
+            })
+          : undefined;
       default:
         return run(
           () => actions.restore(current.version.id),
@@ -455,6 +554,12 @@ export function TemplateWorkspace(props: Readonly<WorkspaceProps>) {
       },
     );
 
+  const test = () =>
+    run(
+      () => sendTest(props.testUrl ?? "", content()),
+      ({ to }) => t("done.tested", { to }),
+    );
+
   // Ctrl/Cmd+S saves the draft.
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -472,6 +577,15 @@ export function TemplateWorkspace(props: Readonly<WorkspaceProps>) {
     };
   }, [canEdit]);
 
+  const onReady = (ready: EditorApi) => {
+    api.current = ready;
+    void refresh();
+  };
+  const onChange = () => {
+    setDirty(true);
+    schedule();
+  };
+
   return (
     <div className="qbt-workspace">
       <WorkspaceHeader
@@ -479,68 +593,80 @@ export function TemplateWorkspace(props: Readonly<WorkspaceProps>) {
         dirty={dirty}
         busy={busy}
         onPdf={() => void pdf()}
+        onTest={() => void test()}
         onSave={() => void save()}
         onConfirm={setConfirm}
       />
-      <p aria-live="polite" className="qbt:min-h-5 qbt:text-sm">
+      <p aria-live="polite" className="qbt:mb-2 qbt:min-h-5 qbt:text-sm">
         {notice ? <NoticeText notice={notice} /> : null}
       </p>
       {confirm ? (
         <ConfirmBar
           confirm={confirm}
+          isEmail={Boolean(email)}
           onCancel={() => {
             setConfirm(null);
           }}
           onConfirm={() => void confirmed(confirm)}
         />
       ) : null}
-      <ProblemList issues={issues} onFocus={(issue) => api.current?.focusIssue(issue)} />
+      <ProblemList
+        issues={issues}
+        names={email?.variables.map(({ key }) => `{{${key}}}`) ?? []}
+        onFocus={(issue) => api.current?.focusIssue(issue)}
+      />
 
-      <div className="qbt:grid qbt:gap-6 qbt:2xl:grid-cols-[minmax(0,1fr)_minmax(0,30rem)]">
-        <Suspense
-          fallback={
-            <Card>
-              <CardBody>
-                <p className="qbt:text-sm qbt:text-fg-muted">{t("workspace.loading")}</p>
-              </CardBody>
-            </Card>
-          }
-        >
-          <TemplateEditor
-            catalog={props.catalog}
-            initialContent={props.initialContent}
-            editable={canEdit}
-            onReady={(ready) => {
-              api.current = ready;
-              void refresh();
-            }}
-            onChange={() => {
-              setDirty(true);
-              schedule();
-            }}
-          />
-        </Suspense>
-        <section aria-label={t("workspace.preview")} className="qbt:min-w-0">
-          <h2 className="qbt:mb-2 qbt:text-sm qbt:font-semibold qbt:text-fg">
-            {t("workspace.previewTitle")}
-          </h2>
-          {previewError ? (
-            <p className="qbt:mb-2 qbt:text-sm qbt:text-danger-strong">
-              {t(`error.${previewError}`)}
-            </p>
-          ) : null}
-          {preview === null ? (
-            <p className="qbt:text-sm qbt:text-fg-muted">{t("workspace.rendering")}</p>
-          ) : (
-            <iframe
-              title={t("workspace.previewFrame")}
-              sandbox=""
-              srcDoc={preview}
-              className="qbt:h-[75vh] qbt:w-full qbt:rounded-lg qbt:border qbt:border-line qbt:bg-surface-stronger"
+      {email ? (
+        <EmailWriter
+          tools={email}
+          initialContent={props.initialContent}
+          editable={canEdit}
+          preview={preview?.email ?? null}
+          isBroken={previewError !== null}
+          onReady={onReady}
+          onChange={onChange}
+        />
+      ) : (
+        <div className="qbt:grid qbt:gap-6 qbt:2xl:grid-cols-[minmax(0,1fr)_minmax(0,30rem)]">
+          <Suspense
+            fallback={
+              <Card>
+                <CardBody>
+                  <p className="qbt:text-sm qbt:text-fg-muted">{t("workspace.loading")}</p>
+                </CardBody>
+              </Card>
+            }
+          >
+            <TemplateEditor
+              catalog={props.catalog}
+              initialContent={props.initialContent}
+              editable={canEdit}
+              onReady={onReady}
+              onChange={onChange}
             />
-          )}
-        </section>
-      </div>
+          </Suspense>
+          <section aria-label={t("workspace.preview")} className="qbt:min-w-0">
+            <h2 className="qbt:mb-2 qbt:text-sm qbt:font-semibold qbt:text-fg">
+              {t("workspace.previewTitle")}
+            </h2>
+            {previewError ? (
+              <p className="qbt:mb-2 qbt:text-sm qbt:text-danger-strong">
+                {t(`error.${previewError}`)}
+              </p>
+            ) : null}
+            {preview === null ? (
+              <p className="qbt:text-sm qbt:text-fg-muted">{t("workspace.rendering")}</p>
+            ) : (
+              <iframe
+                title={t("workspace.previewFrame")}
+                sandbox=""
+                srcDoc={preview.html}
+                className="qbt:h-[75vh] qbt:w-full qbt:rounded-lg qbt:border qbt:border-line qbt:bg-surface-stronger"
+              />
+            )}
+          </section>
+        </div>
+      )}
 
       <History
         versions={props.versions}

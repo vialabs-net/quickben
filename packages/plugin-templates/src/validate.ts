@@ -9,6 +9,7 @@ import {
   textAttr,
   TRANSFORMS,
 } from "./content";
+import { validateEmail } from "./emails";
 import { checkExpression } from "./expression";
 
 import type { TemplateIssue, TemplateNode } from "./content";
@@ -217,6 +218,7 @@ class Validator {
  * variables, invalid conditions and repeated lists. Each issue points at a node by its path.
  */
 export function validateContent(doc: TemplateNode, kind: ResolvedKind): TemplateIssue[] {
+  if (kind.email) return validateEmail(doc, kind.email);
   const validator = new Validator(kind.catalog);
   validator.blocks(doc, []);
   const issues = validator.issues;

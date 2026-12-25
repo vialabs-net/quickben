@@ -6,14 +6,17 @@ import { redirect } from "next/navigation";
 
 import { toBase64 } from "../brand";
 import { asContent } from "../content";
+import { sampleOf } from "../emails";
 import { RendererUnavailableError } from "../pdf";
 import { renderPdf, renderTemplate } from "../render";
 import {
   archiveTemplate,
   discardDraft,
+  getPublishedVersion,
   getTemplate,
   getTemplateKind,
   publishTemplate,
+  resetTemplate,
   restoreVersion,
   saveBrand,
   saveDraft,
@@ -26,6 +29,7 @@ import { errorCode, issuesOf } from "./feedback";
 import { getTemplatesAdmin } from "./registry";
 
 import type { TemplateContent, TemplateIssue } from "../content";
+import type { SampleEmail } from "../email/editor";
 import type { FeedbackErrorCode } from "./feedback";
 import type { Quickben, RequestContext } from "@quickben/core";
 
@@ -109,6 +113,17 @@ export async function archiveAction(key: string, kind: string): Promise<ActionRe
   });
 }
 
+/** Go back to the original text: it is the content to show next. */
+export async function resetAction(
+  key: string,
+  kind: string,
+): Promise<ActionResult<{ content: TemplateContent | null }>> {
+  const { qb, ctx } = await scopeFor(key);
+  return attempt(async () => ({
+    content: editorContent(qb, await resetTemplate(qb, kind, ctx)),
+  }));
+}
+
 /** Copy a version into the draft; returns the draft content. */
 export async function restoreAction(
   key: string,
@@ -129,6 +144,13 @@ function previewReference(reference: unknown): string {
     : "Preview";
 }
 
+/** What the preview shows. `email` has the rest of an email. */
+export interface PreviewResult {
+  html: string;
+  issues: TemplateIssue[];
+  email?: SampleEmail;
+}
+
 /**
  * Issues and preview HTML of unsaved content, rendered with the kind's sample data.
  * `reference` is printed as the document reference (default `Preview`).
@@ -138,11 +160,16 @@ export async function previewAction(
   kind: string,
   content: unknown,
   reference?: unknown,
-): Promise<ActionResult<{ html: string; issues: TemplateIssue[] }>> {
+): Promise<ActionResult<PreviewResult>> {
   const { qb, ctx } = await scopeFor(key);
   return attempt(async () => {
     const resolved = getTemplateKind(qb, kind);
     const doc = asContent(content);
+    if (resolved.email) {
+      await getPublishedVersion(qb, kind, ctx); // Checks the access.
+      const email = sampleOf(doc, resolved.email);
+      return { html: email.html, issues: validateContent(doc, resolved), email };
+    }
     const rendered = await renderTemplate(
       qb,
       {

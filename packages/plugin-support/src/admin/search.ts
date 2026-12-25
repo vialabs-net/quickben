@@ -1,11 +1,6 @@
-/** Lower case and without accents, to compare what people type. */
-export const plainText = (text: string): string =>
-  text
-    .normalize("NFD")
-    .replaceAll(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .replaceAll(/\s+/g, " ")
-    .trim();
+import { plainText } from "@quickben/plugin-templates/email/editor";
+
+export { plainText } from "@quickben/plugin-templates/email/editor";
 
 const wordsOf = (text: string) =>
   plainText(text)

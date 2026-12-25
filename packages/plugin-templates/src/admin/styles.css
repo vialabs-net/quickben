@@ -16,6 +16,7 @@
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme) prefix(qbt);
 @import "tailwindcss/utilities.css";
+@import "../email/editor/styles.css" layer(components);
 @source "./";
 
 /* Same semantic names as `@theme inline` in @quickben/admin/src/styles.css. */
@@ -55,6 +56,66 @@
   --radius-xl: calc(var(--qb-radius) + 6px);
   --font-sans: var(--qb-font-sans);
   --font-mono: var(--qb-font-mono);
+}
+
+/* A host that shows the title of the page does not know which template is open. */
+.qb-root[data-qb-page-title="none"] .qb-page-title.qbt-record-title {
+  display: block;
+}
+
+/*
+ * Email: the page to write on and the preview. It grows with the message. Not in a layer: the
+ * same `qbs-` rules can also come from plugin-support, without one.
+ */
+.qbs.qbt-email {
+  --qbs-height: auto;
+  border: 1px solid var(--qb-border);
+  border-radius: calc(var(--qb-radius) + 2px);
+}
+
+.qbt-email-panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 42cqw);
+}
+
+.qbt-email-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 26rem;
+  background: var(--qb-surface);
+}
+
+.qbt-email .qbs-preview {
+  border-inline-start: 1px solid var(--qb-border);
+}
+
+.qbt-email .qbs-preview > .qbs-pair {
+  width: fit-content;
+  margin: 0 0 14px auto;
+}
+
+@container qbs (max-width: 760px) {
+  .qbt-email-panes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .qbt-email .qbs-preview {
+    border-block-start: 1px solid var(--qb-border);
+    border-inline-start: 0;
+  }
+}
+
+/* The side column is too narrow to show the email as on a computer: it goes above, full width. */
+@container qbs (760px < width < 1600px) {
+  .qbt-email-panes:has([data-device="computer"]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .qbt-email .qbs-preview:has([data-device="computer"]) {
+    order: -1;
+    border-block-end: 1px solid var(--qb-border);
+    border-inline-start: 0;
+  }
 }
 
 @layer components {

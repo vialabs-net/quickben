@@ -28,7 +28,9 @@ export default createAdminPage(config, {
   extensions: [
     ...(tenancyEnabled ? [tenancyAdmin(config, { sections: organizationSections })] : []),
     ...(connectionsEnabled ? [connectionsAdmin(config)] : []),
-    ...(templatesEnabled ? [templatesAdmin(config)] : []),
+    ...(templatesEnabled
+      ? [templatesAdmin(config, { pages: ["templates", "brand", "emails"] })]
+      : []),
     ...(docReaderEnabled ? [docReaderAdmin(config)] : []),
     ...(supportEnabled ? [supportAdmin()] : []),
   ],

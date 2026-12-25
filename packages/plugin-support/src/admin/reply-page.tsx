@@ -1,13 +1,12 @@
 "use client";
 
+import { isEmptyDocument } from "@quickben/plugin-templates/email";
+import { Sheet } from "@quickben/plugin-templates/email/editor";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
 
-import { isEmptyDocument } from "../message";
-
 import { paths, useBoard, useCause } from "./api";
 import { CauseState, useCausePath } from "./cause-page";
-import { Sheet } from "./composer";
 import { Go, useGo, useOptions, usePreference, useSupport, useText } from "./context";
 import { firstName } from "./format";
 import { startFrom } from "./message";

@@ -1,10 +1,9 @@
 import { dateInTimeZone, NotFoundError, zonedTimeToUtc } from "@quickben/core";
+import { emailColor, textToDocument } from "@quickben/plugin-templates/email";
 
 import { CAUSES, EVENTS, INCIDENTS } from "./collections";
 import { currentDeadline, isPending, reviewAt, reviews } from "./deadlines";
-import { emailColor } from "./email";
 import { workdayMinutes } from "./hours";
-import { textToDocument } from "./message";
 import { cleanFacts, clockOf, isDefined, memberOf, stateOf, timeZoneOf } from "./options";
 import { deadlineKinds, isContact } from "./records";
 import { readDraft, readFailed, variablesOf } from "./replies";

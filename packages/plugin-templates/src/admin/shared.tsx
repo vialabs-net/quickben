@@ -1,12 +1,11 @@
 import { Card, CardBody, Toast } from "@quickben/admin/ui";
-import { checkAccess, QuickbenError } from "@quickben/core";
+import { QuickbenError } from "@quickben/core";
 
 import { errorCode, errorKey, toastKey } from "./feedback";
 
 import type { FeedbackErrorCode } from "./feedback";
 import type { TemplatesT } from "./messages";
 import type { SearchParams } from "@quickben/admin";
-import type { Quickben, RequestContext } from "@quickben/core";
 import type { ReactNode } from "react";
 
 function first(value: string | string[] | undefined): string | undefined {
@@ -65,20 +64,6 @@ export async function load<T>(
   } catch (error) {
     if (!(error instanceof QuickbenError)) throw error;
     return { value: null, code: errorCode(error) };
-  }
-}
-
-/** Whether the user may change documents of a collection (create and update allowed). */
-export async function canManage(qb: Quickben, slug: string, ctx: RequestContext): Promise<boolean> {
-  const collection = qb.collections[slug];
-  if (!collection) return false;
-  try {
-    const create = await checkAccess(collection, "create", ctx, { qb });
-    const update = await checkAccess(collection, "update", ctx, { qb });
-    return create !== false && update !== false;
-  } catch (error) {
-    if (error instanceof QuickbenError) return false;
-    throw error;
   }
 }
 

@@ -1,10 +1,10 @@
 "use client";
 
+import { documentToText, fillKnown } from "@quickben/plugin-templates/email";
 import { Check, Copy, Info } from "lucide-react";
 import { useId, useState } from "react";
 import useSWR from "swr";
 
-import { documentToText, fillKnown } from "../message";
 import { resolvers, severities } from "../records";
 
 import { paths, useCause, useCauses, useIncident, useSend } from "./api";

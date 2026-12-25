@@ -1,11 +1,14 @@
 import { ConfigError, pluginState } from "@quickben/core";
 
 import { CUSTOM_FONT, systemFonts } from "./brand";
+import { resolveEmailKind } from "./emails";
 import { resolveKind } from "./kinds";
 import { resolvePage } from "./serialize";
 import { resolveFormat } from "./values";
 
 import type { FontDefinition } from "./brand";
+import type { EmailBrand } from "./email";
+import type { EmailKindDefinition } from "./emails";
 import type { ResolvedKind, TemplateKindDefinition } from "./kinds";
 import type { PdfRenderer } from "./pdf";
 import type { PageOptions, ResolvedPage } from "./serialize";
@@ -19,6 +22,7 @@ export type TemplatesAccessRule = (args: AccessArgs) => boolean | Promise<boolea
 export const BRANDS = "brands";
 export const TEMPLATES = "document-templates";
 export const VERSIONS = "document-template-versions";
+export const RECIPIENTS = "email-recipients";
 
 /** Every collection of the plugin. Add them to `tenancy({ scope })` for one brand and set of templates per organization. */
 export const TEMPLATE_COLLECTIONS = [BRANDS, TEMPLATES, VERSIONS] as const;
@@ -36,8 +40,15 @@ export interface AssetStore {
 
 /** Options of `templates()`. */
 export interface TemplatesOptions {
-  /** The template kinds of the product. See `defineTemplateKind`. */
-  kinds: readonly TemplateKindDefinition[];
+  /** The kinds of document of the product. See `defineTemplateKind`. */
+  kinds?: readonly TemplateKindDefinition[];
+  /** The emails of the product and how they look. See `defineEmailKind`. */
+  emails?: {
+    brand: EmailBrand;
+    kinds: readonly EmailKindDefinition[];
+    /** `sendEmailTemplate` sends at most `max` emails to one address every `hours`. */
+    limit?: { max: number; hours: number };
+  };
   /**
    * Who may read templates and the brand (`read`), and who may change them (`manage`).
    * Default: signed-in users. With tenancy, the organization's capabilities also apply.
@@ -65,6 +76,7 @@ export interface TemplatesOptions {
 /** Options after defaults. Read them with {@link getTemplatesPlugin}. */
 export interface ResolvedTemplates {
   readonly kinds: ReadonlyMap<string, ResolvedKind>;
+  readonly emailLimit: { readonly max: number; readonly hours: number } | null;
   readonly access: { read?: TemplatesAccessRule; manage?: TemplatesAccessRule };
   readonly format: ResolvedFormat;
   readonly page: ResolvedPage;
@@ -78,11 +90,20 @@ export interface ResolvedTemplates {
 
 export function resolveOptions(options: TemplatesOptions): ResolvedTemplates {
   const kinds = new Map<string, ResolvedKind>();
-  for (const definition of options.kinds) {
-    if (kinds.has(definition.kind)) {
-      throw new ConfigError(`templates: kind "${definition.kind}" is registered twice`);
+  const { emails } = options;
+  const all = [
+    ...(options.kinds ?? []).map(resolveKind),
+    ...(emails?.kinds.map((definition) => resolveEmailKind(definition, emails.brand)) ?? []),
+  ];
+  for (const kind of all) {
+    if (kinds.has(kind.kind)) {
+      throw new ConfigError(`templates: kind "${kind.kind}" is registered twice`);
     }
-    kinds.set(definition.kind, resolveKind(definition));
+    kinds.set(kind.kind, kind);
+  }
+  const emailLimit = emails?.limit ?? null;
+  if (emailLimit && !(emailLimit.max >= 1 && emailLimit.hours > 0)) {
+    throw new ConfigError("templates: the limit of the emails needs a `max` and `hours`");
   }
   const fonts = options.fonts ?? [];
   const fontKeys = [
@@ -97,6 +118,7 @@ export function resolveOptions(options: TemplatesOptions): ResolvedTemplates {
   }
   return {
     kinds,
+    emailLimit,
     access: options.access ?? {},
     format: resolveFormat(options.format),
     page: resolvePage(options.page),

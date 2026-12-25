@@ -24,11 +24,11 @@ import {
   Underline,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { use, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { linkPattern } from "../message";
 
-import { calling, useOptions, useText } from "./context";
+import { EmailEditorContext, useEmailText as useText } from "./context";
 import {
   blockPlace,
   canConvert,
@@ -44,14 +44,12 @@ import {
 } from "./editor-blocks";
 import { fromMessage, isUnfinished, toMessage } from "./editor-content";
 import { Callout, ImageInput, LinkButton, Picture, ValuesContext, Variable } from "./editor-nodes";
-import { line } from "./icons";
 import { Menu, MenuItem, place } from "./menu";
-import { ActionButton, IconButton } from "./parts";
+import { ActionButton, calling, IconButton, line } from "./parts";
 
 import type { MessageDocument } from "../document";
 import type { VariableValues } from "../message";
-import type { SavedReplyInfo } from "../schemas";
-import type { BlockRef, Insertion } from "./editor-blocks";
+import type { BlockRef, Insertion, Snippet } from "./editor-blocks";
 import type { Editor, Range } from "@tiptap/core";
 import type { SuggestionProps } from "@tiptap/suggestion";
 import type { CSSProperties, SyntheticEvent } from "react";
@@ -64,8 +62,8 @@ export interface MessageEditorProps {
   /** `unfinished` when it has a button or an image that is not ready. */
   readonly onChange: (message: MessageDocument, unfinished: boolean) => void;
   readonly onSend: (() => void) | undefined;
-  readonly replies: readonly SavedReplyInfo[];
-  readonly onReply: (reply: SavedReplyInfo) => void;
+  readonly replies: readonly Snippet[];
+  readonly onReply: (id: string) => void;
 }
 
 const SLASH_ROOM = "[data-active=true]";
@@ -163,7 +161,7 @@ function SlashMenu({
           )
         );
       })}
-      {items.length === 0 && <p className="qbs-menu-none">{t("board.noResults")}</p>}
+      {items.length === 0 && <p className="qbs-menu-none">{t("editor.noResults")}</p>}
     </div>
   );
 }
@@ -311,7 +309,7 @@ function FormatBar({ editor }: Readonly<{ editor: Editor }>) {
 
 function ButtonBar({ editor }: Readonly<{ editor: Editor }>) {
   const { i18n, t } = useText();
-  const { links } = useOptions();
+  const { links } = use(EmailEditorContext);
   const [isTyping, setTyping] = useState(false);
   const href = useAttribute(editor, "button", "href");
   const save = (address: string) => {
@@ -351,7 +349,7 @@ function ButtonBar({ editor }: Readonly<{ editor: Editor }>) {
 
 function ImageBar({ editor }: Readonly<{ editor: Editor }>) {
   const { t } = useText();
-  const { images } = useOptions();
+  const { upload } = use(EmailEditorContext);
   const alt = useAttribute(editor, "image", "alt");
   const change = (attributes: { alt?: string; src?: string }) => {
     editor.commands.updateAttributes("image", attributes);
@@ -367,13 +365,13 @@ function ImageBar({ editor }: Readonly<{ editor: Editor }>) {
           change({ alt: event.currentTarget.value });
         }}
       />
-      {images && (
+      {upload && (
         <ImageInput
           onUpload={(src) => {
             change({ src });
           }}
         >
-          {t("action.change")}
+          {t("editor.change")}
         </ImageInput>
       )}
     </div>
@@ -481,7 +479,8 @@ export function MessageEditor({
   onReply,
 }: MessageEditorProps) {
   const { i18n, t } = useText();
-  const { variables, images, links, brand } = useOptions();
+  const { variables, upload, links, brand } = use(EmailEditorContext);
+  const images = upload !== undefined;
   const [slash, setSlash] = useState<Slash | null>(null);
   const [block, setBlock] = useState<BlockRef | null>(null);
   const insertions = useMemo(
@@ -493,11 +492,11 @@ export function MessageEditor({
         variables: variables.map(({ key, label: name }) => ({
           name: key,
           label: i18n.text(name),
-          value: values ? (values[key] ?? "") || t("fact.unknown") : "",
+          value: values ? (values[key] ?? "") || t("editor.unknown") : "",
         })),
         replies,
-        onReply: (reply) => {
-          latest.current.onReply(reply);
+        onReply: (id) => {
+          latest.current.onReply(id);
         },
       }),
     [i18n, images, links, replies, t, values, variables],

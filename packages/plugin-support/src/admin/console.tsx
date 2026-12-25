@@ -1,11 +1,12 @@
 "use client";
 
 import { Toast } from "@quickben/admin/ui";
+import { EmailEditorContext } from "@quickben/plugin-templates/email/editor";
 import { Lock } from "lucide-react";
 import { useMemo, useState } from "react";
 import { SWRConfig } from "swr";
 
-import { useErrorText } from "./action";
+import { useErrorText, useImageUpload } from "./action";
 import { useOptionsData } from "./api";
 import { BoardPage } from "./board-page";
 import { CausePage } from "./cause-page";
@@ -53,10 +54,13 @@ function Page() {
 function Content() {
   const { t } = useText();
   const { data, error, mutate } = useOptionsData();
+  const upload = useImageUpload();
   if (data) {
     return (
       <OptionsContext value={data}>
-        <Page />
+        <EmailEditorContext value={data.images ? { ...data, upload } : data}>
+          <Page />
+        </EmailEditorContext>
       </OptionsContext>
     );
   }

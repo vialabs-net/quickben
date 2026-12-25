@@ -1,6 +1,12 @@
 "use client";
 
 import {
+  ActionButton,
+  buttonLook,
+  classes,
+  IconButton,
+} from "@quickben/plugin-templates/email/editor";
+import {
   ArrowLeft,
   Check,
   ChevronDown,
@@ -27,81 +33,13 @@ import type { Card } from "../schemas";
 import type { LucideIcon } from "lucide-react";
 import type { ChangeEvent, ReactNode, SyntheticEvent } from "react";
 
-export const classes = (...names: (string | false | null | undefined)[]): string =>
-  names.filter(Boolean).join(" ");
-
-type ButtonLook = "primary" | "secondary" | "ghost" | "danger" | "link";
-
-export const buttonLook = (look: ButtonLook, isSmall = false): string =>
-  look === "link" ? "qbs-link" : classes("qbs-btn", `qbs-${look}`, isSmall && "qbs-small");
-
-export interface ActionButtonProps {
-  readonly look?: ButtonLook;
-  readonly small?: boolean;
-  readonly icon?: LucideIcon;
-  readonly disabled?: boolean;
-  readonly title?: string;
-  readonly onClick?: () => void;
-  /** Sends the form it is in. */
-  readonly submit?: boolean;
-  readonly className?: string;
-  readonly children: ReactNode;
-}
-
-export function ActionButton({
-  look = "secondary",
-  small = false,
-  icon: Icon,
-  disabled = false,
-  title,
-  onClick,
-  submit = false,
-  className,
-  children,
-}: ActionButtonProps) {
-  return (
-    <button
-      type={submit ? "submit" : "button"}
-      className={classes(buttonLook(look, small), className)}
-      disabled={disabled}
-      title={title}
-      onClick={onClick}
-    >
-      {Icon && <Icon {...line(15)} />}
-      <span>{children}</span>
-    </button>
-  );
-}
-
-export function IconButton({
-  icon: Icon,
-  label,
-  onClick,
-  disabled = false,
-  pressed,
-  size = 16,
-}: Readonly<{
-  icon: LucideIcon;
-  label: string;
-  onClick: () => void;
-  disabled?: boolean;
-  pressed?: boolean;
-  size?: number;
-}>) {
-  return (
-    <button
-      type="button"
-      className="qbs-icon-btn"
-      aria-label={label}
-      aria-pressed={pressed}
-      title={label}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      <Icon {...line(size)} />
-    </button>
-  );
-}
+export {
+  ActionButton,
+  buttonLook,
+  classes,
+  IconButton,
+  Pair,
+} from "@quickben/plugin-templates/email/editor";
 
 export function Avatar({
   name,
@@ -202,35 +140,6 @@ export function Tabs<T extends string>({
         >
           {Icon && <Icon {...line(15)} />}
           {name}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-export function Pair<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-}: Readonly<{
-  label: string;
-  options: readonly { readonly id: T; readonly name: string; readonly icon: LucideIcon }[];
-  value: T;
-  onChange: (value: T) => void;
-}>) {
-  return (
-    <div className="qbs-pair" role="group" aria-label={label}>
-      {options.map(({ id, name, icon: Icon }) => (
-        <button
-          key={id}
-          type="button"
-          aria-pressed={id === value}
-          aria-label={name}
-          title={name}
-          onClick={calling(onChange, id)}
-        >
-          <Icon {...line(15)} />
         </button>
       ))}
     </div>

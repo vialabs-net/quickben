@@ -1,5 +1,6 @@
 "use client";
 
+import { Menu, MenuItem, MenuOptions } from "@quickben/plugin-templates/email/editor";
 import {
   ArrowRight,
   Check,
@@ -32,7 +33,6 @@ import {
 import { CauseDialog, ContactDialog, HandOffDialog, ReopenDialog, ResolveDialog } from "./dialogs";
 import { personName } from "./format";
 import { line, StatusIcon } from "./icons";
-import { Menu, MenuItem, MenuOptions } from "./menu";
 import { useChannels, useMessage } from "./message";
 import { useCaseOperations } from "./operations";
 import {

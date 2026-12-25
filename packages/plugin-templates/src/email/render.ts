@@ -9,6 +9,8 @@ export interface EmailBrand {
   readonly name: string;
   /** `https://` address of a logo for the top of the email. */
   readonly logoUrl?: string;
+  /** Height of the logo in pixels. Default 28. */
+  readonly logoHeight?: number;
   /** Color of buttons and links, `#rrggbb`. Default `#1f2937`. */
   readonly color?: string;
   /** Last line, e.g. `The Acme support team`. Default: the name. */
@@ -138,8 +140,9 @@ export function renderEmail(
   };
   const line = fillLine(subject, values);
   const footer = brand.footer ?? brand.name;
+  const height = String(brand.logoHeight ?? 28);
   const header = brand.logoUrl
-    ? `<tr><td style="padding:16px 20px 0"><img src="${escapeHtml(brand.logoUrl)}" alt="${escapeHtml(brand.name)}" height="28" style="display:block;height:28px;border:0"></td></tr>`
+    ? `<tr><td style="padding:16px 20px 0"><img src="${escapeHtml(brand.logoUrl)}" alt="${escapeHtml(brand.name)}" height="${height}" style="display:block;height:${height}px;border:0"></td></tr>`
     : "";
   const content = body.content.map((node) => blockHtml(node, writer)).join("");
   return {

@@ -188,7 +188,7 @@ For anything else, `detect` takes a function that returns observations, or a lis
 | Option          | Default                    | Purpose                                                                                                                         |
 | --------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | `processes`     | required                   | What support watches. Each one has a board. `system: true` is for problems of the app itself: nobody to write to.               |
-| `brand`         | required                   | `{ name, logoUrl, color, footer }` of the emails.                                                                               |
+| `brand`         | required                   | `{ name, logoUrl, logoHeight, color, footer }` of the emails.                                                                   |
 | `team`          | required                   | Who works in support: `{ id, name, email, level }`. See [Levels](#levels).                                                      |
 | `overdueEmails` | off                        | `{ url, email }`: tell the team when a deadline passes. `url` is where the screens are. See [Levels](#levels).                  |
 | `people`        | none                       | `{ search, load, describe }`: find a person to open a case by hand, and data for the panel.                                     |

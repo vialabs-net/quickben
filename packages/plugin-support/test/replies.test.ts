@@ -16,9 +16,9 @@ import { clearDraft, saveDraft } from "../src/replies";
 import { actionsIn, eventsIn, incidentsIn, onlyIncident, typesIn } from "./read";
 import { actor, breakable, refusing, second, sentTo, setup, withIncident } from "./setup";
 
-import type { Block, MessageDocument } from "../src/document";
 import type { SetupOptions } from "./setup";
 import type { EmailAdapter } from "@quickben/core";
+import type { Block, MessageDocument } from "@quickben/plugin-templates/email";
 
 const body = textToDocument("Hi {{name}}, about your {{step}}");
 const message = { channel: "email", subject: "Your {{step}}", body };
