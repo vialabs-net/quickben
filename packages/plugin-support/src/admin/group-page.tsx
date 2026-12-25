@@ -118,35 +118,46 @@ function GroupOutcome({
   );
 }
 
+const canFix = (reason: Exclusion["reason"] | undefined): reason is keyof typeof fixes =>
+  reason !== undefined && Object.hasOwn(fixes, reason);
+
+/** They cannot be chosen. Someone with the address of another person can. */
+const isOut = (exclusion: Exclusion | undefined): boolean =>
+  exclusion?.reason === "resolved" || canFix(exclusion?.reason);
+
 /** One person: to choose them, or to read what they got. */
 function Person({
   card,
   state,
-  note,
-  isIn,
+  exclusion,
+  isMarked,
   isRead,
-  isBounced,
-  fix,
-  canChoose,
   onSelect,
   onFix,
 }: Readonly<{
   card: Card;
   /** Once it is sent. */
   state: PersonState | null;
-  note: string | undefined;
-  isIn: boolean;
+  exclusion: Exclusion | undefined;
+  isMarked: boolean;
   isRead: boolean;
-  isBounced: boolean;
-  /** What is missing to write to them. */
-  fix: keyof typeof fixes | null;
-  canChoose: boolean;
   onSelect: () => void;
-  onFix: () => void;
+  onFix: (exclusion: Exclusion) => void;
 }>) {
   const { t } = useText();
+  const reasonOf = useExclusionText();
+  const { status, assignee } = card;
+  const isFree = !isOut(exclusion);
+  const isIn = isMarked && isFree;
+  const isBad = state ? state.isBad : exclusion?.reason === "bounced";
   const Icon = state?.icon;
-  const isBad = state ? state.isBad : isBounced;
+  const note = () => {
+    if (state) return state.text;
+    if (exclusion && (isMarked || !isFree)) return reasonOf(exclusion);
+    if (status === "waiting") return t("group.written");
+    if (status === "new" || status === "resolved") return "";
+    return [t("status.in_progress"), firstName(assignee?.name ?? null)].filter(Boolean).join(", ");
+  };
   const who = (
     <span className="qbs-person">
       <b className="qbs-cut">{personName(card)}</b>
@@ -162,15 +173,21 @@ function Person({
         </button>
       ) : (
         <label>
-          <input type="checkbox" checked={isIn} disabled={!canChoose} onChange={onSelect} />
+          <input type="checkbox" checked={isIn} disabled={!isFree} onChange={onSelect} />
           {who}
         </label>
       )}
       <span className="qbs-person-note" data-tone={isBad ? "bad" : undefined}>
-        {state ? state.text : note}
-        {fix && (
-          <button type="button" className="qbs-link" onClick={onFix}>
-            {t(fixes[fix])}
+        {note()}
+        {exclusion && canFix(exclusion.reason) && (!state || state.isBad) && (
+          <button
+            type="button"
+            className="qbs-link"
+            onClick={() => {
+              onFix(exclusion);
+            }}
+          >
+            {t(fixes[exclusion.reason])}
           </button>
         )}
       </span>
@@ -182,9 +199,6 @@ const isComplete = ({ subject, body }: Written) => subject.trim() !== "" && !isE
 
 const toggled = (marked: ReadonlySet<string>, id: string): ReadonlySet<string> =>
   new Set(marked.has(id) ? [...marked].filter((other) => other !== id) : [...marked, id]);
-
-const canFix = (reason: Exclusion["reason"] | undefined): reason is keyof typeof fixes =>
-  reason !== undefined && Object.hasOwn(fixes, reason);
 
 function GroupTitle({ cause, people }: Readonly<{ cause: CauseDetail; people: readonly Card[] }>) {
   const { i18n, t } = useText();
@@ -237,7 +251,6 @@ function Group({
   const { outbox } = useSupport();
   const { send, test, isBusy } = useCaseOperations();
   const go = useGo();
-  const reasonOf = useExclusionText();
   const channel = options.channels.find(({ group, format }) => group && format === "email");
   const [written, setWritten] = useState(() => startFrom(channel?.id ?? "", cause.replies[0]));
   const [version, setVersion] = useState(0);
@@ -264,32 +277,19 @@ function Group({
   const ids = people
     .map(({ id }) => id)
     .toSorted((a, b) => Number(marked.has(b)) - Number(marked.has(a)));
-  const message = delivery?.message ?? {
-    channel: written.channel,
-    subject: written.subject,
-    body: written.body,
-    ...(written.reply ? { reply: written.reply } : {}),
-  };
+  const { channel: id, subject, body, reply } = delivery?.message ?? written;
+  const message = { channel: id, subject, body, reply };
   const pages = delivery ? ids : ids.filter((id) => marked.has(id));
   const sample = pages[shown % Math.max(1, pages.length)];
   const { preview, isBroken } = usePreview(
     channel && ids.length > 0
-      ? {
-          channel: message.channel,
-          subject: message.subject ?? "",
-          body: message.body,
-          incidents: ids,
-          ...(sample ? { sample } : {}),
-        }
+      ? { ...message, incidents: ids, ...(sample ? { sample } : {}) }
       : null,
     people.map(({ updatedAt }) => updatedAt).join(),
   );
   const excluded = new Map(preview?.excluded.map((entry) => [entry.id, entry]));
-  const isOut = (id: string) => {
-    const reason = excluded.get(id)?.reason;
-    return reason === "resolved" || canFix(reason);
-  };
-  const chosen = ids.filter((id) => marked.has(id) && !isOut(id));
+  const free = ids.filter((id) => !isOut(excluded.get(id)));
+  const chosen = free.filter((id) => marked.has(id));
   const recipients = (preview?.recipients ?? []).filter(({ id }) => marked.has(id));
   const isReady = !isBusy && recipients.length > 0 && isComplete(written) && !isUnfinished;
 
@@ -314,14 +314,6 @@ function Group({
     .map(({ incident }) => incident)
     .filter((id) => preview?.recipients.some((person) => person.id === id));
 
-  const noteOf = (card: Card) => {
-    const exclusion = excluded.get(card.id);
-    if (exclusion && (isOut(card.id) || marked.has(card.id))) return reasonOf(exclusion);
-    if (card.status === "waiting") return t("group.written");
-    return card.status === "in_progress"
-      ? [t("status.in_progress"), firstName(card.assignee?.name ?? null)].filter(Boolean).join(", ")
-      : undefined;
-  };
   const step = (by: 1 | -1) => () => {
     setShown((shown + by + pages.length) % pages.length);
   };
@@ -349,7 +341,6 @@ function Group({
     </ActionButton>
   );
   const view = part === "preview" ? "preview" : panel;
-  const marks = people.filter(({ id }) => !isOut(id)).map(({ id }) => id);
   return (
     <>
       <header className="qbs-page-head">
@@ -464,11 +455,11 @@ function Group({
                     type="checkbox"
                     ref={(element) => {
                       if (!element) return;
-                      element.indeterminate = chosen.length > 0 && chosen.length < marks.length;
+                      element.indeterminate = chosen.length > 0 && chosen.length < free.length;
                     }}
-                    checked={chosen.length > 0 && chosen.length === marks.length}
+                    checked={chosen.length > 0 && chosen.length === free.length}
                     onChange={() => {
-                      setMarked(new Set(chosen.length === marks.length ? [] : marks));
+                      setMarked(new Set(chosen.length === free.length ? [] : free));
                     }}
                   />
                   <span>{t("group.chosen", { count: chosen.length, total: people.length })}</span>
@@ -477,27 +468,19 @@ function Group({
               <ul>
                 {people.map((card) => {
                   const { id } = card;
-                  const exclusion = excluded.get(id);
-                  const reason = exclusion?.reason;
-                  const state = delivery ? stateOf(t, delivery, id) : null;
                   return (
                     <Person
                       key={id}
                       card={card}
-                      state={state}
-                      note={noteOf(card)}
-                      isIn={chosen.includes(id)}
+                      state={delivery ? stateOf(t, delivery, id) : null}
+                      exclusion={excluded.get(id)}
+                      isMarked={marked.has(id)}
                       isRead={id === sample}
-                      isBounced={reason === "bounced"}
-                      canChoose={!isOut(id)}
-                      fix={canFix(reason) && (!state || state.isBad) ? reason : null}
                       onSelect={() => {
-                        if (state) setShown(pages.indexOf(id));
+                        if (delivery) setShown(pages.indexOf(id));
                         else setMarked(toggled(marked, id));
                       }}
-                      onFix={() => {
-                        setFixing(exclusion ?? null);
-                      }}
+                      onFix={setFixing}
                     />
                   );
                 })}
@@ -517,12 +500,12 @@ function Group({
           preview={{
             ...preview,
             recipients,
-            excluded: preview.excluded.filter(({ id }) => isOut(id) || marked.has(id)),
+            excluded: preview.excluded.filter((one) => isOut(one) || marked.has(one.id)),
           }}
           onClose={() => {
             setConfirming(false);
           }}
-          onSubmit={() => {
+          onSend={() => {
             deliver(recipients.map(({ id }) => id));
           }}
         />

@@ -5,9 +5,9 @@ import type { VariableValues } from "./message";
 
 /** Look of the emails. */
 export interface EmailBrand {
-  /** Shown at the top when there is no logo. */
+  /** The sender, in the preview. */
   readonly name: string;
-  /** `https://` address of the logo. */
+  /** `https://` address of a logo for the top of the email. */
   readonly logoUrl?: string;
   /** Color of buttons and links, `#rrggbb`. Default `#1f2937`. */
   readonly color?: string;
@@ -140,20 +140,17 @@ export function renderEmail(
   };
   const line = fillLine(subject, values);
   const footer = brand.footer ?? brand.name;
-  const name = escapeHtml(brand.name);
   const header = brand.logoUrl
-    ? `<img src="${escapeHtml(brand.logoUrl)}" alt="${name}" height="28" style="display:block;height:28px;border:0">`
-    : `<span style="font-size:16px;font-weight:700">${name}</span>`;
+    ? `<tr><td style="padding:16px 20px 0"><img src="${escapeHtml(brand.logoUrl)}" alt="${escapeHtml(brand.name)}" height="28" style="display:block;height:28px;border:0"></td></tr>`
+    : "";
   const content = body.content.map((node) => blockHtml(node, writer)).join("");
   return {
     subject: line,
     text: `${documentToText(body, values)}\n\n${footer}`,
-    html: `<!doctype html><html lang="${escapeHtml(brand.lang ?? "en")}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(line)}</title></head><body style="margin:0;padding:0;background:#f3f4f6">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f3f4f6"><tr><td align="center" style="padding:32px 16px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="max-width:580px;border:1px solid #e5e7eb;border-radius:12px;font-family:${FONT};color:${INK}">
-<tr><td style="padding:28px 32px 0">${header}</td></tr>
-<tr><td style="padding:24px 32px 8px;font-size:15px;line-height:24px">${content}</td></tr>
-<tr><td style="padding:0 32px 28px;font-size:13px;line-height:20px;color:${MUTED}">${escapeHtml(footer)}</td></tr>
-</table></td></tr></table></body></html>`,
+    html: `<!doctype html><html lang="${escapeHtml(brand.lang ?? "en")}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(line)}</title></head><body style="margin:0;padding:0;background:#ffffff">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:640px;font-family:${FONT};color:${INK}">${header}
+<tr><td style="padding:12px 20px 4px;font-size:15px;line-height:24px">${content}</td></tr>
+<tr><td style="padding:0 20px 24px"><div style="padding-top:14px;border-top:1px solid #e5e7eb;font-size:12px;line-height:17px;color:${MUTED}">${escapeHtml(footer)}</div></td></tr>
+</table></body></html>`,
   };
 }

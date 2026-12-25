@@ -285,20 +285,20 @@ export function moveBlock(editor: Editor, block: BlockRef, step: 1 | -1): boolea
     .run();
 }
 
-export function duplicateBlock(editor: Editor, block: BlockRef): void {
+export function duplicateBlock(editor: Editor, block: BlockRef): boolean {
   const node = blockAt(editor, block)?.node;
-  if (!node) return;
-  editor
+  if (!node) return false;
+  return editor
     .chain()
     .insertContentAt(block.pos + node.nodeSize, node.toJSON() as JSONContent)
     .focus()
     .run();
 }
 
-export function removeBlock(editor: Editor, block: BlockRef): void {
+export function removeBlock(editor: Editor, block: BlockRef): boolean {
   const node = blockAt(editor, block)?.node;
-  if (!node) return;
-  editor
+  if (!node) return false;
+  return editor
     .chain()
     .deleteRange({ from: block.pos, to: block.pos + node.nodeSize })
     .focus()

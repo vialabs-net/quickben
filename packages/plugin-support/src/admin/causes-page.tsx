@@ -77,7 +77,7 @@ function CauseRow({
           )}
         </span>
       </th>
-      <td className="qbs-right qbs-num" data-zero={counts.open === 0}>
+      <td className="qbs-num" data-zero={counts.open === 0}>
         {i18n.number(counts.open)}
       </td>
       <td>
@@ -152,11 +152,7 @@ export function CausesPage() {
     setOpened(null);
   };
   const head = (id: Order, isRight = false) => (
-    <th
-      scope="col"
-      className={isRight ? "qbs-right" : undefined}
-      aria-sort={id === order ? "descending" : undefined}
-    >
+    <th scope="col" aria-sort={id === order ? "descending" : undefined}>
       <button
         type="button"
         onClick={() => {

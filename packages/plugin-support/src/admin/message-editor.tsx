@@ -253,21 +253,18 @@ function FormatBar({ editor }: Readonly<{ editor: Editor }>) {
           </>
         }
       >
-        {(close) =>
-          textBlocks.map(({ id, label, icon: Icon, apply }) => (
-            <MenuItem
-              key={id}
-              icon={<Icon {...line(15)} />}
-              checked={id === kind}
-              onSelect={() => {
-                close();
-                apply(editor.chain().focus()).run();
-              }}
-            >
-              {t(label)}
-            </MenuItem>
-          ))
-        }
+        {textBlocks.map(({ id, label, icon: Icon, apply }) => (
+          <MenuItem
+            key={id}
+            icon={<Icon {...line(15)} />}
+            checked={id === kind}
+            onSelect={() => {
+              apply(editor.chain().focus()).run();
+            }}
+          >
+            {t(label)}
+          </MenuItem>
+        ))}
       </Menu>
       <i />
       {marks.map(({ name, icon: Icon, label }) => (
@@ -336,32 +333,26 @@ function ButtonBar({ editor }: Readonly<{ editor: Editor }>) {
         </>
       }
     >
-      {(close) => (
-        <>
-          {links.map(({ label, url }) => (
-            <MenuItem
-              key={url}
-              checked={url === href}
-              onSelect={() => {
-                close();
-                save(url);
-              }}
-            >
-              {i18n.text(label)}
-            </MenuItem>
-          ))}
-          <hr />
-          <MenuItem
-            icon={<Link2 {...line(15)} />}
-            onSelect={() => {
-              close();
-              setTyping(true);
-            }}
-          >
-            {t("editor.otherAddress")}
-          </MenuItem>
-        </>
-      )}
+      {links.map(({ label, url }) => (
+        <MenuItem
+          key={url}
+          checked={url === href}
+          onSelect={() => {
+            save(url);
+          }}
+        >
+          {i18n.text(label)}
+        </MenuItem>
+      ))}
+      <hr />
+      <MenuItem
+        icon={<Link2 {...line(15)} />}
+        onSelect={() => {
+          setTyping(true);
+        }}
+      >
+        {t("editor.otherAddress")}
+      </MenuItem>
     </Menu>
   );
 }
@@ -418,74 +409,47 @@ function barOf(editor: Editor): BarKind | null {
     : "format";
 }
 
-function BlockMenu({ editor, block }: Readonly<{ editor: Editor; block: BlockRef | null }>) {
+/** What to do with a block. It is drawn when the menu opens, with the place the block has then. */
+function BlockActions({ editor, block }: Readonly<{ editor: Editor; block: BlockRef }>) {
   const { t } = useText();
-  if (!block) return null;
+  const { isFirst, isLast } = blockPlace(editor, block);
   const actions = [
-    { id: "up", icon: ArrowUp, run: () => moveBlock(editor, block, -1) },
-    { id: "down", icon: ArrowDown, run: () => moveBlock(editor, block, 1) },
-    {
-      id: "copy",
-      icon: Copy,
-      run: () => {
-        duplicateBlock(editor, block);
-      },
-    },
-    {
-      id: "remove",
-      icon: Trash2,
-      run: () => {
-        removeBlock(editor, block);
-      },
-    },
+    { id: "up", icon: ArrowUp, disabled: isFirst, run: () => moveBlock(editor, block, -1) },
+    { id: "down", icon: ArrowDown, disabled: isLast, run: () => moveBlock(editor, block, 1) },
+    { id: "copy", icon: Copy, run: () => duplicateBlock(editor, block) },
+    { id: "remove", icon: Trash2, run: () => removeBlock(editor, block) },
   ] as const;
   return (
-    <Menu
-      label={t("editor.block")}
-      title={t("editor.blockHint")}
-      className="qbs-icon-btn qbs-grip"
-      button={<GripVertical {...line(15)} />}
-    >
-      {(close) => {
-        const { isFirst, isLast } = blockPlace(editor, block);
-        return (
-          <>
-            {canConvert(editor, block) && (
-              <>
-                <h3>{t("editor.convert")}</h3>
-                {textBlocks.map((kind) => (
-                  <MenuItem
-                    key={kind.id}
-                    icon={<kind.icon {...line(15)} />}
-                    onSelect={() => {
-                      close();
-                      convertBlock(editor, block, kind);
-                    }}
-                  >
-                    {t(kind.label)}
-                  </MenuItem>
-                ))}
-                <hr />
-              </>
-            )}
-            {actions.map(({ id, icon: Icon, run }) => (
-              <MenuItem
-                key={id}
-                icon={<Icon {...line(15)} />}
-                danger={id === "remove"}
-                disabled={(id === "up" && isFirst) || (id === "down" && isLast)}
-                onSelect={() => {
-                  close();
-                  run();
-                }}
-              >
-                {t(`editor.block.${id}`)}
-              </MenuItem>
-            ))}
-          </>
-        );
-      }}
-    </Menu>
+    <>
+      {canConvert(editor, block) && (
+        <>
+          <h3>{t("editor.convert")}</h3>
+          {textBlocks.map((kind) => (
+            <MenuItem
+              key={kind.id}
+              icon={<kind.icon {...line(15)} />}
+              onSelect={() => {
+                convertBlock(editor, block, kind);
+              }}
+            >
+              {t(kind.label)}
+            </MenuItem>
+          ))}
+          <hr />
+        </>
+      )}
+      {actions.map(({ id, icon: Icon, run, ...state }) => (
+        <MenuItem
+          key={id}
+          icon={<Icon {...line(15)} />}
+          danger={id === "remove"}
+          {...state}
+          onSelect={run}
+        >
+          {t(`editor.block.${id}`)}
+        </MenuItem>
+      ))}
+    </>
   );
 }
 
@@ -667,7 +631,16 @@ export function MessageEditor({
                 setBlock(node ? { pos } : null);
               }}
             >
-              <BlockMenu editor={editor} block={block} />
+              {block && (
+                <Menu
+                  label={t("editor.block")}
+                  title={t("editor.blockHint")}
+                  className="qbs-icon-btn qbs-grip"
+                  button={<GripVertical {...line(15)} />}
+                >
+                  <BlockActions editor={editor} block={block} />
+                </Menu>
+              )}
             </DragHandle>
             <BubbleMenu
               editor={editor}

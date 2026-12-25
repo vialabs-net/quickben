@@ -12,7 +12,7 @@ import { CauseDialog } from "./dialogs";
 import { capital, factValues, personName } from "./format";
 import { line } from "./icons";
 import { useCaseOperations } from "./operations";
-import { buttonLook, CardPlace, Crumbs, DueText, Empty, Loading } from "./parts";
+import { buttonLook, CardPlace, Crumbs, DueText, Empty, Loading, Steps } from "./parts";
 import { rankCauses } from "./search";
 
 import type { Card } from "../schemas";
@@ -135,11 +135,31 @@ export function UnclassifiedPage() {
     (data?.incidents ?? []).filter((card) => card.cause.unclassified && isOpen(card)),
     "due",
   );
-  const current = cards.find(({ id }) => id === chosen) ?? cards[0];
+  const index = Math.max(
+    0,
+    cards.findIndex(({ id }) => id === chosen),
+  );
+  const current = cards[index];
+  const stepTo = (card: Card | undefined) =>
+    card
+      ? () => {
+          setChosen(card.id);
+        }
+      : null;
   return (
     <>
       <header className="qbs-page-head">
-        <Crumbs path={useCausePath()} />
+        <Crumbs path={useCausePath()}>
+          <span className="qbs-end" />
+          <span className="qbs-narrow-only">
+            <Steps
+              place={index + 1}
+              count={cards.length}
+              previous={stepTo(cards[index - 1])}
+              next={stepTo(cards[index + 1])}
+            />
+          </span>
+        </Crumbs>
         <div className="qbs-title">
           <div>
             <h1>{t("cause.unclassified")}</h1>
@@ -177,7 +197,6 @@ export function UnclassifiedPage() {
             key={current.id}
             card={current}
             onDone={() => {
-              const index = cards.findIndex(({ id }) => id === current.id);
               setChosen(cards[index + 1]?.id ?? null);
             }}
           />

@@ -4,19 +4,15 @@ import { useEffect, useRef, useState } from "react";
 
 import { ApiError } from "./api";
 
-import type { MessageDocument } from "../document";
 import type { GroupResult } from "../schemas";
+import type { Written } from "./message";
 
 /** Milliseconds to undo a message before it leaves. */
 export const GRACE = 6500;
 
 /** A message ready to send. */
-export interface OutgoingMessage {
-  readonly channel: string;
-  readonly subject?: string;
-  readonly body: MessageDocument;
+export interface OutgoingMessage extends Written {
   readonly requests?: readonly string[];
-  readonly reply?: string;
 }
 
 /** A message that is leaving, or already left. */

@@ -73,6 +73,8 @@ export function term(i18n: AdminI18n, minutes: number, workday: number | null): 
 
 export interface Due {
   readonly text: string;
+  /** For a narrow column: "16:05", "6 min". */
+  readonly short: string;
   readonly tone: "" | "now" | "bad";
   /** The whole sentence. */
   readonly title: string;
@@ -90,9 +92,10 @@ export function dueOf(
   if (card.status === "resolved") {
     const at = card.resolvedAt ?? now.toISOString();
     const text = dayOffset(i18n, at, now) === 0 ? clock(i18n, at) : shortDay(i18n, at);
-    return { text, tone: "", title: t("due.closed", { moment: moment(i18n, at, now) }) };
+    const title = t("due.closed", { moment: moment(i18n, at, now) });
+    return { text, short: text, tone: "", title };
   }
-  if (!deadline) return { text: "", tone: "", title: "" };
+  if (!deadline) return { text: "", short: "", tone: "", title: "" };
   const { kind, dueAt } = deadline;
   const left = minutesBetween(now, new Date(dueAt));
   const when = moment(i18n, dueAt, now);
@@ -104,20 +107,20 @@ export function dueOf(
     card.severity === "high" ? `${t("flag.severity")}. ${title}` : title;
   if (left <= 0) {
     const text = t("due.late", { duration: duration(i18n, -left) });
-    return { text, tone: "bad", title: titled(t("due.lateTitle", { name, when })) };
+    return { text, short: text, tone: "bad", title: titled(t("due.lateTitle", { name, when })) };
   }
   if (kind === "review") {
     return {
       text: t("due.review", { at }),
+      short: capital(at),
       tone: "",
       title: titled(t("due.reviewTitle", { when })),
     };
   }
-  return {
-    text: left <= HOUR ? t("due.soon", { duration: duration(i18n, left) }) : t("due.at", { at }),
-    tone: left <= HOUR ? "now" : "",
-    title: titled(t("due.title", { name, when })),
-  };
+  const title = titled(t("due.title", { name, when }));
+  if (left > HOUR) return { text: t("due.at", { at }), short: capital(at), tone: "", title };
+  const short = duration(i18n, left);
+  return { text: t("due.soon", { duration: short }), short, tone: "now", title };
 }
 
 /** "in 3 h", "it was 3 h ago": under the date of a deadline. */

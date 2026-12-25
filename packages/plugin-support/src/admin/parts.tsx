@@ -3,15 +3,20 @@
 import {
   ArrowLeft,
   Check,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   CircleDashed,
   Flag,
+  History,
   Search,
+  Timer,
   UserRound,
   X,
 } from "lucide-react";
 import { Fragment, useEffect, useId, useRef } from "react";
 
+import { useAction } from "./action";
 import { ALL } from "./board";
 import { Go, useOptions, useText } from "./context";
 import { dueOf, initials, placeOf } from "./format";
@@ -126,13 +131,25 @@ export function DueText({
   now: Date;
 }>) {
   const { i18n } = useText();
-  const { text, tone, title } = dueOf(i18n, useOptions(), card, now);
+  const { text, short, tone, title } = dueOf(i18n, useOptions(), card, now);
   const isDone = card.status === "resolved";
+  const isHigh = !isDone && card.severity === "high";
+  const Clock = card.deadline?.kind === "review" ? History : Timer;
   return (
     <span className="qbs-due" data-tone={tone} title={title}>
       {isDone && <Check {...line(13)} />}
-      {!isDone && card.severity === "high" && <Flag {...line(13)} fill="currentColor" />}
-      {text}
+      {isHigh && <Flag {...line(12)} fill="currentColor" />}
+      {short === text ? (
+        text
+      ) : (
+        <>
+          <span className="qbs-long">{text}</span>
+          <span className="qbs-short" aria-hidden="true">
+            {!isHigh && <Clock {...line(12)} />}
+            {short}
+          </span>
+        </>
+      )}
     </span>
   );
 }
@@ -157,7 +174,8 @@ export function CardPlace({ card }: Readonly<{ card: Card }>) {
 
 export interface TabOption<T extends string> {
   readonly id: T;
-  readonly label: ReactNode;
+  readonly label: string;
+  readonly icon?: LucideIcon;
 }
 
 /** Tabs that change a part of the page. */
@@ -176,7 +194,7 @@ export function Tabs<T extends string>({
 }>) {
   return (
     <div className={className} role="tablist" aria-label={label}>
-      {options.map(({ id, label: name }) => (
+      {options.map(({ id, label: name, icon: Icon }) => (
         <button
           key={id}
           type="button"
@@ -186,6 +204,7 @@ export function Tabs<T extends string>({
             onChange(id);
           }}
         >
+          {Icon && <Icon {...line(15)} />}
           {name}
         </button>
       ))}
@@ -313,6 +332,41 @@ export function Crumbs({ path, here, children }: CrumbsProps) {
   );
 }
 
+/** The place in a list, with the case before and the one after. */
+export function Steps({
+  place,
+  count,
+  previous,
+  next,
+}: Readonly<{
+  place: number;
+  count: number;
+  previous: (() => void) | null;
+  next: (() => void) | null;
+}>) {
+  const { t } = useText();
+  if (place === 0 || count < 2) return null;
+  return (
+    <>
+      <span className="qbs-num qbs-queue">{t("case.place", { place, count })}</span>
+      <IconButton
+        icon={ChevronUp}
+        size={17}
+        label={t("case.previous")}
+        disabled={previous === null}
+        onClick={() => previous?.()}
+      />
+      <IconButton
+        icon={ChevronDown}
+        size={17}
+        label={t("case.next")}
+        disabled={next === null}
+        onClick={() => next?.()}
+      />
+    </>
+  );
+}
+
 export function SearchBox({
   value,
   label,
@@ -389,7 +443,8 @@ export interface DialogProps {
   readonly disabled?: boolean;
   /** Left side of the footer. */
   readonly note?: ReactNode;
-  readonly onSubmit: () => void;
+  /** The form closes when it is done, and stays when it fails. */
+  readonly onSubmit: () => unknown;
   readonly onClose: () => void;
   readonly children: ReactNode;
 }
@@ -407,6 +462,7 @@ export function Dialog({
   children,
 }: DialogProps) {
   const { t } = useText();
+  const { run, isBusy } = useAction();
   const heading = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -416,7 +472,11 @@ export function Dialog({
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    if (!disabled) onSubmit();
+    if (disabled) return;
+    void run(async () => {
+      await onSubmit();
+      onClose();
+    });
   };
   return (
     <dialog
@@ -440,7 +500,7 @@ export function Dialog({
           <ActionButton look="ghost" onClick={close} className="qbs-end">
             {t("action.cancel")}
           </ActionButton>
-          <ActionButton look="primary" submit disabled={disabled}>
+          <ActionButton look="primary" submit disabled={disabled || isBusy}>
             {action}
           </ActionButton>
         </footer>

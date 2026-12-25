@@ -11,7 +11,7 @@ import { renderEmail } from "./email";
 import { SupportError } from "./errors";
 import { assertReopens, invalid, takeIfFree } from "./incidents";
 import { documentToText, isEmptyDocument, variablesOf as namesIn } from "./message";
-import { clockOf, stateOf } from "./options";
+import { clockOf, firstName, stateOf } from "./options";
 import {
   all,
   atomic,
@@ -45,7 +45,7 @@ export interface Reply {
   /** Keys of the data the message asks for. */
   readonly requests?: readonly string[];
   /** Id of the saved reply it started from, to count its uses. */
-  readonly reply?: string;
+  readonly reply?: string | null;
 }
 
 function channelOf(qb: Quickben, id: string): Channel {
@@ -98,12 +98,12 @@ function check(qb: Quickben, { subject, body, requests = [] }: Reply, { format }
 function contentFor(
   qb: Quickben,
   incident: IncidentRecord,
-  { subject = "", body, requests = [], reply }: Reply,
+  { subject = "", body, requests = [], reply = null }: Reply,
   { format }: Channel,
   sender: string,
 ): ActionContent {
   const values = variablesOf(qb, incident, sender);
-  const source = { body, requests, ...(reply ? { reply } : {}) };
+  const source = { body, requests, reply };
   if (format === "text") return { ...source, text: documentToText(body, values) };
   const {
     subject: sentSubject,
@@ -366,6 +366,7 @@ export async function previewReply(
     excluded,
     sample: rendered
       ? {
+          name: firstName(sample) || (sample.email ?? ""),
           subject: rendered.sentSubject ?? "",
           html: rendered.html ?? "",
           text: rendered.text ?? "",
@@ -501,28 +502,18 @@ async function recordBatch(
 const draftKey = (incident: string, user: string) => `draft:${incident}:${user}`;
 
 /** What a person of support is writing in an incident. `channel` can also be `note`. */
-export interface Draft {
-  readonly channel: string;
-  readonly subject?: string;
-  readonly body: MessageDocument;
-  /** Id of the saved reply it started from. */
-  readonly reply?: string | null;
-}
+export type Draft = Omit<Reply, "requests">;
 
 /** Keep the draft of `actor`: one for each incident. */
 export async function saveDraft(
   qb: Quickben,
   id: string,
-  { channel, subject, body, reply }: Draft,
+  { channel, subject = "", body, reply = null }: Draft,
   actor: StaffActor,
 ): Promise<void> {
   if (channel !== "note") channelOf(qb, channel);
   const key = draftKey(id, actor.id);
-  const content = {
-    ...(subject === undefined ? {} : { subject }),
-    body,
-    ...(reply ? { reply } : {}),
-  };
+  const content = { subject, body, reply };
   await atomic(qb, async (tx) => {
     const known = await first<ActionRecord>(tx, ACTIONS, { key: { eq: key } });
     if (known) {

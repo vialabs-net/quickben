@@ -14,14 +14,11 @@ import type { Status } from "../records";
 import type { IncidentDetail } from "../schemas";
 import type { CaseRef } from "./operations";
 
-type Closes = Readonly<{ card: CaseRef; close: () => void }>;
-
 /** The states a case can go to. */
 export function StatusItems({
   card,
-  close,
   onMove,
-}: Closes & Readonly<{ onMove: (status: Status) => void }>) {
+}: Readonly<{ card: CaseRef; onMove: (status: Status) => void }>) {
   const { t } = useText();
   return statuses.map((status) => (
     <MenuItem
@@ -29,7 +26,6 @@ export function StatusItems({
       icon={<StatusIcon status={status} size={15} />}
       checked={status === card.status}
       onSelect={() => {
-        close();
         if (status !== card.status) onMove(status);
       }}
     >
@@ -39,7 +35,7 @@ export function StatusItems({
 }
 
 /** Who can have a case: the user first. */
-export function AssigneeItems({ card, close }: Closes) {
+export function AssigneeItems({ card }: Readonly<{ card: CaseRef }>) {
   const { t } = useText();
   const { staff, user } = useOptions();
   const { assign } = useCaseOperations();
@@ -58,7 +54,6 @@ export function AssigneeItems({ card, close }: Closes) {
         icon={<Avatar name={name} small />}
         checked={isCurrent}
         onSelect={() => {
-          close();
           if (!isCurrent) void assign(card, id);
         }}
       >
@@ -77,20 +72,15 @@ export function ReviewMenu({
   const end = deadlines.find(({ kind, metAt }) => kind === "solution" && !metAt)?.dueAt;
   return (
     <Menu label={t("review.change")} className="qbs-link" button={t("action.change")}>
-      {(close) =>
-        reviews.map(({ review, at }) => (
-          <MenuItem
-            key={review}
-            note={end && at > end ? t("review.late") : moment(i18n, at, new Date())}
-            onSelect={() => {
-              close();
-              void act(() => send("PUT", `${paths.incident(id)}/review`, { review }));
-            }}
-          >
-            {t(`review.${review}`)}
-          </MenuItem>
-        ))
-      }
+      {reviews.map(({ review, at }) => (
+        <MenuItem
+          key={review}
+          note={end && at > end ? t("review.late") : moment(i18n, at, new Date())}
+          onSelect={() => void act(() => send("PUT", `${paths.incident(id)}/review`, { review }))}
+        >
+          {t(`review.${review}`)}
+        </MenuItem>
+      ))}
     </Menu>
   );
 }

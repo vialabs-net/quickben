@@ -219,23 +219,18 @@ function CaseMenu({
   const { t } = useText();
   return (
     <Menu {...optionsButton} label={t("case.options", { person: personName(card) })} align="end">
-      {(close) => (
+      <h3>{t("case.moveTo")}</h3>
+      <StatusItems
+        card={card}
+        onMove={(status) => {
+          onMove(card, status);
+        }}
+      />
+      {isOpen(card) && (
         <>
-          <h3>{t("case.moveTo")}</h3>
-          <StatusItems
-            card={card}
-            close={close}
-            onMove={(status) => {
-              onMove(card, status);
-            }}
-          />
-          {isOpen(card) && (
-            <>
-              <hr />
-              <h3>{t("case.assignee")}</h3>
-              <AssigneeItems card={card} close={close} />
-            </>
-          )}
+          <hr />
+          <h3>{t("case.assignee")}</h3>
+          <AssigneeItems card={card} />
         </>
       )}
     </Menu>
@@ -250,39 +245,21 @@ function GroupMenu({
   const { t } = useText();
   const go = useGo();
   const { cause } = tile.cards[0];
+  const goTo = (address: string) => () => {
+    go(address);
+  };
   const options = [
-    {
-      icon: Mail,
-      text: t("group.reply"),
-      select: () => {
-        go(to);
-      },
-    },
-    {
-      icon: Tags,
-      text: t("group.cause"),
-      select: () => {
-        go(`/causes/${cause.id}`);
-      },
-    },
+    { icon: Mail, text: t("group.reply"), select: goTo(to) },
+    { icon: Tags, text: t("group.cause"), select: goTo(`/causes/${cause.id}`) },
     { icon: Ungroup, text: t("group.split"), select: onSplit },
   ];
   return (
     <Menu {...optionsButton} label={t("group.options", { cause: cause.title })} align="end">
-      {(close) =>
-        options.map(({ icon: Icon, text, select }) => (
-          <MenuItem
-            key={text}
-            icon={<Icon {...line(15)} />}
-            onSelect={() => {
-              close();
-              select();
-            }}
-          >
-            {text}
-          </MenuItem>
-        ))
-      }
+      {options.map(({ icon: Icon, text, select }) => (
+        <MenuItem key={text} icon={<Icon {...line(15)} />} onSelect={select}>
+          {text}
+        </MenuItem>
+      ))}
     </Menu>
   );
 }
@@ -314,7 +291,7 @@ function useFilterNames(cards: readonly Card[]) {
   return { filterName, valueName };
 }
 
-interface FilterMenuProps {
+interface FilterProps {
   readonly query: BoardQuery;
   /** The ones of the process and the scope, before the filters. */
   readonly cards: readonly Card[];
@@ -322,12 +299,7 @@ interface FilterMenuProps {
 }
 
 /** The filters, and the values of the one that is open. */
-function FilterOptions({
-  query,
-  cards,
-  onChange,
-  onClose,
-}: FilterMenuProps & Readonly<{ onClose: () => void }>) {
+function FilterOptions({ query, cards, onChange }: FilterProps) {
   const { t } = useText();
   const options = useOptions();
   const [current, setCurrent] = useState<string | null>(null);
@@ -338,6 +310,7 @@ function FilterOptions({
         {filterNames(options).map((name) => (
           <MenuItem
             key={name}
+            stays
             note={
               <>
                 {query.filters[name]?.length}
@@ -356,7 +329,6 @@ function FilterOptions({
             <hr />
             <MenuItem
               onSelect={() => {
-                onClose();
                 onChange({});
               }}
             >
@@ -376,6 +348,7 @@ function FilterOptions({
     <>
       <MenuItem
         icon={<ChevronLeft {...line(14)} />}
+        stays
         onSelect={() => {
           setCurrent(null);
         }}
@@ -402,7 +375,7 @@ function FilterOptions({
   );
 }
 
-function FilterMenu(props: FilterMenuProps) {
+function FilterMenu(props: FilterProps) {
   const { t } = useText();
   const count = Object.values(props.query.filters).flat().length;
   return (
@@ -419,7 +392,7 @@ function FilterMenu(props: FilterMenuProps) {
         </>
       }
     >
-      {(close) => <FilterOptions {...props} onClose={close} />}
+      <FilterOptions {...props} />
     </Menu>
   );
 }
@@ -506,6 +479,8 @@ export function BoardPage() {
   const [grouping, setGrouping] = usePreference("group", ["on", "off"]);
   const [apart, setApart] = useState<ReadonlySet<string>>(new Set());
   const [opened, setOpened] = useState<Opened | null>(null);
+  // On a phone, the tabs and the search leave their place to the cases while they are read.
+  const [isFolded, setFolded] = useState(false);
   const { data, error, isLoading, mutate } = useBoard();
   const causes = useCauses().data?.causes ?? [];
   const { move } = useCaseOperations();
@@ -611,7 +586,7 @@ export function BoardPage() {
 
   return (
     <>
-      <header className="qbs-head">
+      <header className="qbs-head" data-folded={isFolded}>
         <div className="qbs-title-row">
           <h1>{t("board.title")}</h1>
           <Menu
@@ -624,31 +599,30 @@ export function BoardPage() {
               </>
             }
           >
-            {(hide) =>
-              scopes.map((scope) => (
-                <MenuItem
-                  key={scope}
-                  checked={scope === query.scope}
-                  onSelect={() => {
-                    hide();
-                    change({ scope });
-                  }}
-                >
-                  {t(`scope.${scope}`)}
-                </MenuItem>
-              ))
-            }
+            {scopes.map((scope) => (
+              <MenuItem
+                key={scope}
+                checked={scope === query.scope}
+                onSelect={() => {
+                  change({ scope });
+                }}
+              >
+                {t(`scope.${scope}`)}
+              </MenuItem>
+            ))}
           </Menu>
           {overdue > 0 && query.scope !== "overdue" && (
             <button
               type="button"
               className="qbs-overdue"
+              aria-label={t("board.overdue", { count: overdue })}
               onClick={() => {
                 change({ scope: "overdue", search: "", filters: {} });
               }}
             >
               <ClockAlert {...line(15)} />
-              {t("board.overdue", { count: overdue })}
+              <span className="qbs-long">{t("board.overdue", { count: overdue })}</span>
+              <span className="qbs-short">{overdue}</span>
             </button>
           )}
           <Go to="/causes" className={classes(buttonLook("secondary"), "qbs-end")}>
@@ -702,41 +676,39 @@ export function BoardPage() {
                 </>
               }
             >
-              {() => (
+              {process?.board === "steps" && query.view === "board" && (
                 <>
-                  {process?.board === "steps" && query.view === "board" && (
-                    <>
-                      <MenuOptions
-                        title={t("board.columns")}
-                        options={["step", "status"]}
-                        value={columnsBy}
-                        nameOf={(kind) => t(`board.by.${kind}`)}
-                        onChange={setColumnsBy}
-                      />
-                      <hr />
-                    </>
-                  )}
                   <MenuOptions
-                    title={t("board.sort")}
-                    options={sorts}
-                    value={sort}
-                    nameOf={(kind) => t(`sort.${kind}`)}
-                    onChange={setSort}
+                    title={t("board.columns")}
+                    options={["step", "status"]}
+                    value={columnsBy}
+                    stays
+                    nameOf={(kind) => t(`board.by.${kind}`)}
+                    onChange={setColumnsBy}
                   />
-                  {query.view === "board" && (
-                    <>
-                      <hr />
-                      <MenuSwitch
-                        checked={grouping === "on"}
-                        onChange={(isOn) => {
-                          setApart(new Set());
-                          setGrouping(isOn ? "on" : "off");
-                        }}
-                      >
-                        {t("board.group")}
-                      </MenuSwitch>
-                    </>
-                  )}
+                  <hr />
+                </>
+              )}
+              <MenuOptions
+                title={t("board.sort")}
+                options={sorts}
+                value={sort}
+                stays
+                nameOf={(kind) => t(`sort.${kind}`)}
+                onChange={setSort}
+              />
+              {query.view === "board" && (
+                <>
+                  <hr />
+                  <MenuSwitch
+                    checked={grouping === "on"}
+                    onChange={(isOn) => {
+                      setApart(new Set());
+                      setGrouping(isOn ? "on" : "off");
+                    }}
+                  >
+                    {t("board.group")}
+                  </MenuSwitch>
                 </>
               )}
             </Menu>
@@ -783,97 +755,104 @@ export function BoardPage() {
           </button>
         </div>
       )}
-      {isLoading && <LoadingBoard />}
-      {error && !data && (
-        <Empty icon={CloudOff} title={t("board.failed")} text={t("board.failedHint")}>
-          <ActionButton onClick={() => void mutate()}>{t("action.retry")}</ActionButton>
-        </Empty>
-      )}
-      {data && cards.length === 0 && (
-        <Empty icon={none.icon} title={none.title} text={none.text}>
-          {none.icon === CircleCheck ? (
-            <Go to="/causes" className={buttonLook("secondary")}>
-              {t("board.watched")}
-            </Go>
-          ) : (
-            <ActionButton
-              onClick={() => {
-                change(none.next);
-              }}
-            >
-              {none.action}
-            </ActionButton>
-          )}
-        </Empty>
-      )}
-      {cards.length > 0 && query.view === "list" && (
-        <CaseList cards={cards} now={now} linkTo={linkTo} />
-      )}
-      {cards.length > 0 && query.view === "board" && (
-        <Kanban<Tile>
-          label={t("board.title")}
-          columns={columns}
-          getItemId={({ id }) => id}
-          getItemLabel={({ cards: [card, ...others], isGroup }) =>
-            isGroup
-              ? t("group.name", { cause: card.cause.title, count: others.length + 1 })
-              : `${personName(card)}. ${causeText(t, card)}`
-          }
-          canMove={({ item }) => !item.isGroup && !byStep}
-          onMove={({ item, to }) => {
-            const status = statuses.find((candidate) => candidate === to);
-            if (status) moveTo(item.cards[0], status);
-          }}
-          onOpen={({ cards: tile, isGroup }) => {
-            go(isGroup ? groupLink(tile) : linkTo(tile[0]));
-          }}
-          renderColumnIcon={({ id }) => {
-            const status = statuses.find((candidate) => candidate === id);
-            return status && <StatusIcon status={status} size={17} />;
-          }}
-          renderColumnFooter={({ id, total: count = 0 }) =>
-            columns.some((candidate) => candidate.id === id && candidate.hasMore) && (
-              <button
-                type="button"
-                className="qbs-see-more"
+      <div
+        className="qbs-body"
+        onScrollCapture={({ target }) => {
+          if (target instanceof Element) setFolded(target.scrollTop > (isFolded ? 8 : 56));
+        }}
+      >
+        {isLoading && <LoadingBoard />}
+        {error && !data && (
+          <Empty icon={CloudOff} title={t("board.failed")} text={t("board.failedHint")}>
+            <ActionButton onClick={() => void mutate()}>{t("action.retry")}</ActionButton>
+          </Empty>
+        )}
+        {data && cards.length === 0 && (
+          <Empty icon={none.icon} title={none.title} text={none.text}>
+            {none.icon === CircleCheck ? (
+              <Go to="/causes" className={buttonLook("secondary")}>
+                {t("board.watched")}
+              </Go>
+            ) : (
+              <ActionButton
                 onClick={() => {
-                  change({ view: "list" });
+                  change(none.next);
                 }}
               >
-                {t("board.seeList", { count })}
-              </button>
-            )
-          }
-          empty={({ id }) => {
-            if (id === "resolved") return t("column.noneResolved");
-            return t(byStep ? "column.noneStep" : "column.none");
-          }}
-          renderCard={({ cards: tile, isGroup }) =>
-            isGroup ? (
-              <GroupTile
-                cards={tile}
-                now={now}
-                cause={causes.find(({ id }) => id === tile[0].cause.id)}
-              />
-            ) : (
-              <SingleTile card={tile[0]} now={now} showStatus={byStep} />
-            )
-          }
-          renderCardAction={(tile) =>
-            tile.isGroup ? (
-              <GroupMenu
-                tile={tile}
-                to={groupLink(tile.cards)}
-                onSplit={() => {
-                  setApart(new Set([...apart, tile.cards[0].cause.id]));
-                }}
-              />
-            ) : (
-              <CaseMenu card={tile.cards[0]} onMove={moveTo} />
-            )
-          }
-        />
-      )}
+                {none.action}
+              </ActionButton>
+            )}
+          </Empty>
+        )}
+        {cards.length > 0 && query.view === "list" && (
+          <CaseList cards={cards} now={now} linkTo={linkTo} />
+        )}
+        {cards.length > 0 && query.view === "board" && (
+          <Kanban<Tile>
+            label={t("board.title")}
+            columns={columns}
+            getItemId={({ id }) => id}
+            getItemLabel={({ cards: [card, ...others], isGroup }) =>
+              isGroup
+                ? t("group.name", { cause: card.cause.title, count: others.length + 1 })
+                : `${personName(card)}. ${causeText(t, card)}`
+            }
+            canMove={({ item }) => !item.isGroup && !byStep}
+            onMove={({ item, to }) => {
+              const status = statuses.find((candidate) => candidate === to);
+              if (status) moveTo(item.cards[0], status);
+            }}
+            onOpen={({ cards: tile, isGroup }) => {
+              go(isGroup ? groupLink(tile) : linkTo(tile[0]));
+            }}
+            renderColumnIcon={({ id }) => {
+              const status = statuses.find((candidate) => candidate === id);
+              return status && <StatusIcon status={status} size={17} />;
+            }}
+            renderColumnFooter={({ id, total: count = 0 }) =>
+              columns.some((candidate) => candidate.id === id && candidate.hasMore) && (
+                <button
+                  type="button"
+                  className="qbs-see-more"
+                  onClick={() => {
+                    change({ view: "list" });
+                  }}
+                >
+                  {t("board.seeList", { count })}
+                </button>
+              )
+            }
+            empty={({ id }) => {
+              if (id === "resolved") return t("column.noneResolved");
+              return t(byStep ? "column.noneStep" : "column.none");
+            }}
+            renderCard={({ cards: tile, isGroup }) =>
+              isGroup ? (
+                <GroupTile
+                  cards={tile}
+                  now={now}
+                  cause={causes.find(({ id }) => id === tile[0].cause.id)}
+                />
+              ) : (
+                <SingleTile card={tile[0]} now={now} showStatus={byStep} />
+              )
+            }
+            renderCardAction={(tile) =>
+              tile.isGroup ? (
+                <GroupMenu
+                  tile={tile}
+                  to={groupLink(tile.cards)}
+                  onSplit={() => {
+                    setApart(new Set([...apart, tile.cards[0].cause.id]));
+                  }}
+                />
+              ) : (
+                <CaseMenu card={tile.cards[0]} onMove={moveTo} />
+              )
+            }
+          />
+        )}
+      </div>
       {opened === "new" && (
         <NewIncidentDialog process={query.process === ALL ? null : query.process} onClose={close} />
       )}

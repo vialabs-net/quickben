@@ -1,12 +1,12 @@
 "use client";
 
 import { ChevronDown, Plus } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, use, useState } from "react";
 
 import { useCauses } from "./api";
 import { useOptions, useText } from "./context";
 import { line } from "./icons";
-import { Menu, MenuChoice, MenuItem } from "./menu";
+import { CloseContext, Menu, MenuItem } from "./menu";
 import { SearchBox } from "./parts";
 import { plainText } from "./search";
 
@@ -51,6 +51,7 @@ function CauseOptions({
 }: Omit<CausePickerProps, "label" | "className" | "button">) {
   const { i18n, t } = useText();
   const { processes } = useOptions();
+  const close = use(CloseContext);
   const [search, setSearch] = useState("");
   const words = plainText(search);
   const own = useCauseChoices(process, step);
@@ -81,7 +82,9 @@ function CauseOptions({
         label={t("cause.search")}
         onChange={setSearch}
         onEnter={() => {
-          if (first) onSelect(first);
+          if (!first) return;
+          close();
+          onSelect(first);
         }}
       />
       <div className="qbs-menu-scroll">
@@ -89,15 +92,16 @@ function CauseOptions({
           <Fragment key={group.title}>
             {groups.length > 1 && <h3>{group.title}</h3>}
             {group.causes.map((cause) => (
-              <MenuChoice
+              <MenuItem
                 key={cause.id}
-                title={cause.title}
-                note={cause.explanation}
+                sub={cause.explanation}
                 checked={cause.id === value}
                 onSelect={() => {
                   onSelect(cause);
                 }}
-              />
+              >
+                {cause.title}
+              </MenuItem>
             ))}
           </Fragment>
         ))}
@@ -130,23 +134,7 @@ export function CausePicker({ label, className, button, ...options }: CausePicke
       button={button}
       named
     >
-      {(close) => (
-        <CauseOptions
-          {...options}
-          onSelect={(cause) => {
-            close();
-            options.onSelect(cause);
-          }}
-          {...(options.onCreate
-            ? {
-                onCreate: (title: string) => {
-                  close();
-                  options.onCreate?.(title);
-                },
-              }
-            : {})}
-        />
-      )}
+      <CauseOptions {...options} />
     </Menu>
   );
 }

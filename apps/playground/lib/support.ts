@@ -2,6 +2,7 @@ import { memoryEmail } from "@quickben/core";
 import { singleton } from "@quickben/next";
 import {
   days,
+  defaultVariables,
   defineChannel,
   defineProcess,
   emailChannel,
@@ -197,7 +198,15 @@ const ordersProcess = defineProcess({
         {
           name: "Pay with another card",
           subject: "Your order {{order}} is waiting",
-          text: "Hi {{name}},\n\nYour bank did not accept the payment of order {{order}}. We keep your books for three days.\n\nYou can try again with another card.\n\n{{sender}}",
+          text: [
+            "Hi {{name}},",
+            "Your bank did not accept the payment of order {{order}}. We keep your books for three days.",
+            {
+              type: "button",
+              attrs: { label: "Pay with another card", href: "https://example.com/pay" },
+            },
+            "{{sender}}",
+          ],
         },
         {
           name: "Call the bank",
@@ -303,7 +312,10 @@ export const playgroundSupport = support({
   },
   data: {
     orderNumber: { en: "Order number", es: "Número de pedido" },
-    phone: { en: "Phone", es: "Teléfono" },
+    phone: {
+      label: { en: "Phone", es: "Teléfono" },
+      ask: { en: "What is your phone number?", es: "¿Cuál es tu número de teléfono?" },
+    },
   },
   facts: {
     platform: {
@@ -319,26 +331,25 @@ export const playgroundSupport = support({
     },
     version: {
       label: { en: "Version", es: "Versión" },
-      card: true,
       filter: true,
       anonymous: true,
-      warn: (version) => version.startsWith("2."),
+      warn: (version) =>
+        version.startsWith("2.")
+          ? {
+              label: { en: `Old app ${version}`, es: `App antigua ${version}` },
+              hint: { en: "The current version is 3.4.0", es: "La versión actual es la 3.4.0" },
+            }
+          : null,
     },
   },
   origins: { app: { label: "App", icon: "smartphone" }, web: { label: "Web", icon: "monitor" } },
   variables: {
-    name: {
-      label: { en: "First name", es: "Nombre" },
-      value: ({ name }) => name?.split(" ")[0],
-    },
-    order: {
-      label: { en: "Order", es: "Pedido" },
-      value: ({ related }) => related?.id,
-    },
-    sender: {
-      label: { en: "Who writes", es: "Quien escribe" },
-      value: (_incident, { sender }) => sender,
-    },
+    ...defaultVariables,
+    order: { label: { en: "Order", es: "Pedido" }, value: ({ related }) => related?.id },
+  },
+  closing: {
+    subject: "Your problem is solved",
+    text: "Hi {{name}},\n\nEverything is ready. Write to us if you need more help.\n\n{{sender}}",
   },
   links: [
     { label: { en: "Pay the order", es: "Pagar el pedido" }, url: "https://example.com/pay" },
@@ -357,9 +368,6 @@ export const playgroundSupport = support({
       send: () => Promise.resolve({ status: "sent", id: "demo" }),
     }),
   ],
-  actions: {
-    refund: { label: { en: "Refund an order", es: "Reembolsar un pedido" }, personOnly: true },
-  },
   images: { publicUrl: `${process.env.PLAYGROUND_URL ?? "http://localhost:3000"}/api` },
   relatedLink: ({ id }) => ({ href: "/", label: { en: `Order ${id}`, es: `Pedido ${id}` } }),
 });

@@ -7,7 +7,7 @@ import useSWR from "swr";
 import { documentToText, fillKnown } from "../message";
 import { resolvers, severities } from "../records";
 
-import { paths, useCause, useCauses, useIncident } from "./api";
+import { paths, useCause, useCauses, useIncident, useSend } from "./api";
 import { CauseInput } from "./cause-picker";
 import { useGo, useOptions, useSupport, useText } from "./context";
 import { firstName, term } from "./format";
@@ -33,7 +33,7 @@ export function ResolveDialog({
   const { t } = useText();
   const { notify, outbox } = useSupport();
   const { closing, channels, processes } = useOptions();
-  const { send, act, deliver, isBusy } = useCaseOperations();
+  const { send, deliver } = useCaseOperations();
   const name = useId();
   const [cause, setCause] = useState(card.cause.unclassified ? null : card.cause.id);
   const [choice, setChoice] = useState<string | null>(null);
@@ -59,27 +59,21 @@ export function ResolveDialog({
     notify({ text: t("notice.resolved", { person }) });
   };
   const submit = async () => {
-    const isDone = await act(async () => {
-      if (cause !== null && (cause !== card.cause.id || !card.cause.confirmed)) {
-        await send("PUT", `${path}/cause`, { cause });
-      }
-      if (isOther && isLearning && detail) {
-        const knownSolution = [detail.knownSolution, reason].filter(Boolean).join("\n");
-        await send("PATCH", paths.cause(detail.id), { knownSolution });
-      }
-      if (!tells) await resolve();
-    });
-    if (!isDone) return;
-    if (tells && email) {
-      deliver(card.id, { channel: email.id, ...goodbye }, resolve);
-      notify({
-        text: t("notice.leaving", { person }),
-        undo: () => {
-          outbox.undo(card.id);
-        },
-      });
+    if (cause !== null && (cause !== card.cause.id || !card.cause.confirmed)) {
+      await send("PUT", `${path}/cause`, { cause });
     }
-    onClose();
+    if (isOther && isLearning && detail) {
+      const knownSolution = [detail.knownSolution, reason].filter(Boolean).join("\n");
+      await send("PATCH", paths.cause(detail.id), { knownSolution });
+    }
+    if (!tells || !email) return resolve();
+    deliver(card.id, { channel: email.id, reply: null, ...goodbye }, resolve);
+    notify({
+      text: t("notice.leaving", { person }),
+      undo: () => {
+        outbox.undo(card.id);
+      },
+    });
   };
   const option = (value: string, label: string, note?: string) => (
     <label key={value} className="qbs-radio">
@@ -100,8 +94,8 @@ export function ResolveDialog({
       title={t("resolve.title")}
       sub={card.name}
       action={t(tells ? "resolve.andTell" : "action.resolve")}
-      disabled={isBusy || cause === null || reason === ""}
-      onSubmit={() => void submit()}
+      disabled={cause === null || reason === ""}
+      onSubmit={submit}
       onClose={onClose}
     >
       <Field label={t("case.cause")} group>
@@ -160,21 +154,19 @@ export function ReopenDialog({
 }: Closes & Readonly<{ card: Pick<Card, "id" | "name"> }>) {
   const { t } = useText();
   const { notify } = useSupport();
-  const { send, act, isBusy } = useCaseOperations();
+  const send = useSend();
   const [reason, setReason] = useState("");
   const submit = async () => {
-    const path = `${paths.incident(card.id)}/reopen`;
-    if (!(await act(() => send("POST", path, { reason: reason.trim() })))) return;
+    await send("POST", `${paths.incident(card.id)}/reopen`, { reason: reason.trim() });
     notify({ text: t("notice.reopened", { person: firstName(card.name) || t("case.anonymous") }) });
-    onClose();
   };
   return (
     <Dialog
       title={t("reopen.title")}
       sub={card.name}
       action={t("action.reopen")}
-      disabled={isBusy || reason.trim() === ""}
-      onSubmit={() => void submit()}
+      disabled={reason.trim() === ""}
+      onSubmit={submit}
       onClose={onClose}
     >
       <Field label={t("reopen.reason")}>
@@ -194,7 +186,7 @@ export function NewIncidentDialog({
   const { i18n, t } = useText();
   const { processes, people } = useOptions();
   const go = useGo();
-  const { send, run, read, isBusy } = useCaseOperations();
+  const { send, read } = useCaseOperations();
   const [process, setProcess] = useState(initial ?? processes[0]?.id ?? "");
   const [search, setSearch] = useState("");
   const [person, setPerson] = useState<PersonMatches[number] | null>(null);
@@ -213,25 +205,21 @@ export function NewIncidentDialog({
   const matches = query === null ? [] : (found?.people ?? []);
   const story = summary.trim();
   const submit = async () => {
-    const created = await run(() =>
-      send<{ id: string }>("POST", "/support/incidents", {
-        process,
-        summary: story.length > 200 ? `${story.slice(0, 199)}…` : story,
-        ...(story.length > 200 ? { note: story } : {}),
-        ...(person ? { person: person.id } : {}),
-        ...(cause ? { cause: cause.id } : {}),
-      }),
-    );
-    if (!created) return;
-    onClose();
-    go(`/incidents/${created.id}`);
+    const { id } = await send<{ id: string }>("POST", "/support/incidents", {
+      process,
+      summary: story.length > 200 ? `${story.slice(0, 199)}…` : story,
+      ...(story.length > 200 ? { note: story } : {}),
+      person: person?.id,
+      cause: cause?.id,
+    });
+    go(`/incidents/${id}`);
   };
   return (
     <Dialog
       title={t("new.title")}
       action={t("new.action")}
-      disabled={isBusy || story === "" || (people && person === null && term_ !== "")}
-      onSubmit={() => void submit()}
+      disabled={story === "" || (people && person === null && term_ !== "")}
+      onSubmit={submit}
       onClose={onClose}
     >
       {people && (
@@ -319,21 +307,18 @@ export function ContactDialog({
   const { t } = useText();
   const { notify } = useSupport();
   const { channels } = useOptions();
-  const { send, act, deliver, isBusy } = useCaseOperations();
+  const { send, deliver } = useCaseOperations();
   const [email, setEmail] = useState(current ?? "");
   const value = email.trim();
   const isAgain = channels.some(
     ({ id: channel, format }) => channel === failed?.channel && format === "email",
   );
   const submit = async () => {
-    if (!(await act(() => send("PUT", `${paths.incident(id)}/contact`, { email: value })))) return;
-    onClose();
-    if (!failed || !isAgain) {
-      notify({ text: t("notice.contactSaved") });
-      return;
-    }
-    const { channel, subject, body, reply, requests } = failed;
-    deliver(id, { channel, subject, body, requests, ...(reply ? { reply } : {}) });
+    await send("PUT", `${paths.incident(id)}/contact`, { email: value });
+    if (failed && isAgain) {
+      const { channel, subject, body, reply, requests } = failed;
+      deliver(id, { channel, subject, body, reply, requests });
+    } else notify({ text: t("notice.contactSaved") });
   };
   return (
     <Dialog
@@ -344,8 +329,8 @@ export function ContactDialog({
           : t("contact.where")
       }
       action={t(isAgain ? "contact.saveAndSend" : "action.save")}
-      disabled={isBusy || !looksLikeEmail(value) || value === current}
-      onSubmit={() => void submit()}
+      disabled={!looksLikeEmail(value) || value === current}
+      onSubmit={submit}
       onClose={onClose}
     >
       <Field label={t("contact.email")}>
@@ -367,7 +352,7 @@ export function HandOffDialog({
 }: Closes & Readonly<{ incident: IncidentDetail }>) {
   const { t } = useText();
   const { notify } = useSupport();
-  const { send, act, isBusy } = useCaseOperations();
+  const send = useSend();
   const [resolver, setResolver] = useState<Resolver>(
     incident.resolver === "support" ? "development" : "support",
   );
@@ -375,24 +360,20 @@ export function HandOffDialog({
   const [note, setNote] = useState("");
   const isProvider = resolver === "provider";
   const submit = async () => {
-    const isDone = await act(() =>
-      send("POST", `${paths.incident(incident.id)}/handoff`, {
-        resolver,
-        note: note.trim(),
-        ...(name.trim() && isProvider ? { name: name.trim() } : {}),
-      }),
-    );
-    if (!isDone) return;
+    await send("POST", `${paths.incident(incident.id)}/handoff`, {
+      resolver,
+      note: note.trim(),
+      ...(name.trim() && isProvider ? { name: name.trim() } : {}),
+    });
     notify({ text: t("notice.handedOff", { resolver: t(`resolver.${resolver}`) }) });
-    onClose();
   };
   return (
     <Dialog
       title={t("handoff.title")}
       sub={t("handoff.sub")}
       action={t("handoff.action")}
-      disabled={isBusy || note.trim() === ""}
-      onSubmit={() => void submit()}
+      disabled={note.trim() === ""}
+      onSubmit={submit}
       onClose={onClose}
     >
       <ResolverField label={t("handoff.who")} value={resolver} onChange={setResolver} />
@@ -444,26 +425,23 @@ export function DatumDialog({
     fields: readonly { readonly key: string; label: string; value: string | null }[];
   }>) {
   const { t } = useText();
-  const { send, act, isBusy } = useCaseOperations();
+  const send = useSend();
   const [values, setValues] = useState<Readonly<Record<string, string>>>(() =>
     Object.fromEntries(fields.map(({ key, value }) => [key, value ?? ""])),
   );
   const changed = fields.filter(({ key, value }) => values[key]?.trim() !== (value ?? ""));
   const submit = async () => {
-    const isDone = await act(async () => {
-      for (const { key } of changed) {
-        const path = `${paths.incident(incident.id)}/data/${encodeURIComponent(key)}`;
-        await send("PUT", path, { value: (values[key] ?? "").trim() || null });
-      }
-    });
-    if (isDone) onClose();
+    for (const { key } of changed) {
+      const path = `${paths.incident(incident.id)}/data/${encodeURIComponent(key)}`;
+      await send("PUT", path, { value: (values[key] ?? "").trim() || null });
+    }
   };
   return (
     <Dialog
       title={title}
       action={t("action.save")}
-      disabled={isBusy || changed.length === 0}
-      onSubmit={() => void submit()}
+      disabled={changed.length === 0}
+      onSubmit={submit}
       onClose={onClose}
     >
       {fields.map(({ key, label }) => (
@@ -503,7 +481,7 @@ export function CauseDialog({
   }>) {
   const { i18n, t } = useText();
   const { processes, workday, terms: defaults } = useOptions();
-  const { send, run, isBusy } = useCaseOperations();
+  const send = useSend();
   const { data } = useCauses();
   const [process, setProcess] = useState(
     cause?.process ?? initialProcess ?? processes[0]?.id ?? "",
@@ -529,14 +507,10 @@ export function CauseDialog({
       solutionMinutes: terms.solutionMinutes,
       ...(cause ? { knownSolution: solution.trim() || null } : { process }),
     };
-    const saved = await run(async () => {
-      if (!cause) return send<{ id: string }>("POST", "/support/causes", fields);
+    if (cause) {
       await send("PATCH", paths.cause(cause.id), fields);
-      return { id: cause.id };
-    });
-    if (!saved) return;
-    onClose();
-    onSaved(saved.id);
+      onSaved(cause.id);
+    } else onSaved((await send<{ id: string }>("POST", "/support/causes", fields)).id);
   };
   return (
     <Dialog
@@ -544,9 +518,9 @@ export function CauseDialog({
       sub={cause ? undefined : t("cause.nameHint")}
       wide={cause !== undefined}
       action={action ?? t(cause ? "action.save" : "cause.create")}
-      disabled={isBusy || name.length < 4}
+      disabled={name.length < 4}
       note={cause && <span className="qbs-code">{t("cause.sameCode", { code: cause.code })}</span>}
-      onSubmit={() => void submit()}
+      onSubmit={submit}
       onClose={onClose}
     >
       <Field label={t("cause.name")}>
@@ -625,7 +599,7 @@ export function MergeDialog({
   onClose,
 }: Closes & Readonly<{ cause: CauseInfo; onMerged: (id: string) => void }>) {
   const { t } = useText();
-  const { send, act, isBusy } = useCaseOperations();
+  const send = useSend();
   const [other, setOther] = useState<CauseInfo | null>(null);
   const [kept, setKept] = useState<string | null>(null);
   const name = useId();
@@ -633,9 +607,7 @@ export function MergeDialog({
   const goes = other && (stays === cause ? other : cause);
   const submit = async () => {
     if (!stays || !goes) return;
-    const path = `${paths.cause(goes.id)}/merge`;
-    if (!(await act(() => send("POST", path, { into: stays.id })))) return;
-    onClose();
+    await send("POST", `${paths.cause(goes.id)}/merge`, { into: stays.id });
     onMerged(stays.id);
   };
   return (
@@ -643,8 +615,8 @@ export function MergeDialog({
       title={t("merge.title")}
       wide
       action={t("merge.action")}
-      disabled={isBusy || !other}
-      onSubmit={() => void submit()}
+      disabled={!other}
+      onSubmit={submit}
       onClose={onClose}
     >
       <Field label={t("merge.with", { title: cause.title })} group>
@@ -715,9 +687,9 @@ export function MergeDialog({
 /** The last look before writing to several people. */
 export function GroupDialog({
   preview: { recipients, excluded, sample },
-  onSubmit,
+  onSend,
   onClose,
-}: Closes & Readonly<{ preview: ReplyPreview; onSubmit: () => void }>) {
+}: Closes & Readonly<{ preview: ReplyPreview; onSend: () => void }>) {
   const { i18n, t } = useText();
   const reasonOf = useExclusionText();
   const count = recipients.length;
@@ -733,10 +705,7 @@ export function GroupDialog({
       sub={sample?.subject}
       action={t("group.send", { count })}
       disabled={count === 0}
-      onSubmit={() => {
-        onSubmit();
-        onClose();
-      }}
+      onSubmit={onSend}
       onClose={onClose}
     >
       <ul className="qbs-recipients">

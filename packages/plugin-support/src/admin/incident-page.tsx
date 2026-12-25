@@ -4,7 +4,6 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
-  ChevronUp,
   CloudOff,
   Ellipsis,
   RotateCcw,
@@ -33,8 +32,8 @@ import {
   Crumbs,
   DueText,
   Empty,
-  IconButton,
   Loading,
+  Steps,
   Tabs,
 } from "./parts";
 import { DeviceSwitch, PreviewFrame, usePreview } from "./preview";
@@ -76,16 +75,13 @@ function CaseSelects({
           </>
         }
       >
-        {(close) => (
-          <StatusItems
-            card={incident}
-            close={close}
-            onMove={(next) => {
-              if (next === "resolved") onResolve();
-              else void move(incident, next);
-            }}
-          />
-        )}
+        <StatusItems
+          card={incident}
+          onMove={(next) => {
+            if (next === "resolved") onResolve();
+            else void move(incident, next);
+          }}
+        />
       </Menu>
       <Menu
         label={t("case.assigneeIs", { name: name ?? t("assignee.none") })}
@@ -99,7 +95,7 @@ function CaseSelects({
           </>
         }
       >
-        {(close) => <AssigneeItems card={incident} close={close} />}
+        <AssigneeItems card={incident} />
       </Menu>
     </>
   );
@@ -200,31 +196,6 @@ function useQueue(id: string) {
   };
 }
 
-function QueueSteps({ queue }: Readonly<{ queue: ReturnType<typeof useQueue> }>) {
-  const { t } = useText();
-  const { place, count, previous, next } = queue;
-  if (place === 0 || count < 2) return null;
-  return (
-    <>
-      <span className="qbs-num qbs-queue">{t("case.place", { place, count })}</span>
-      <IconButton
-        icon={ChevronUp}
-        size={17}
-        label={t("case.previous")}
-        disabled={previous === null}
-        onClick={() => previous?.()}
-      />
-      <IconButton
-        icon={ChevronDown}
-        size={17}
-        label={t("case.next")}
-        disabled={next === null}
-        onClick={() => next?.()}
-      />
-    </>
-  );
-}
-
 function CaseMore({
   incident,
   onHandOff,
@@ -238,31 +209,19 @@ function CaseMore({
       align="end"
       button={<Ellipsis {...line(17)} />}
     >
-      {(close) => (
-        <>
-          <MenuOptions
-            title={t("cause.severity")}
-            options={["high", "normal", "low"]}
-            value={incident.severity}
-            nameOf={(severity) => t(`severity.${severity}`)}
-            onChange={(severity) => {
-              close();
-              const path = `${paths.incident(incident.id)}/severity`;
-              void act(() => send("PUT", path, { severity }));
-            }}
-          />
-          <hr />
-          <MenuItem
-            icon={<ArrowRight {...line(15)} />}
-            onSelect={() => {
-              close();
-              onHandOff();
-            }}
-          >
-            {t("handoff.open")}
-          </MenuItem>
-        </>
-      )}
+      <MenuOptions
+        title={t("cause.severity")}
+        options={["high", "normal", "low"]}
+        value={incident.severity}
+        nameOf={(severity) => t(`severity.${severity}`)}
+        onChange={(severity) => {
+          void act(() => send("PUT", `${paths.incident(incident.id)}/severity`, { severity }));
+        }}
+      />
+      <hr />
+      <MenuItem icon={<ArrowRight {...line(15)} />} onSelect={onHandOff}>
+        {t("handoff.open")}
+      </MenuItem>
     </Menu>
   );
 }
@@ -421,7 +380,7 @@ function Case({ incident }: Readonly<{ incident: IncidentDetail }>) {
       <header className="qbs-page-head">
         <Crumbs path={[[queue.back, t("board.title")]]} here={incident.number}>
           <span className="qbs-end" />
-          <QueueSteps queue={queue} />
+          <Steps {...queue} />
           <span className="qbs-phone-only">{closing(true)}</span>
         </Crumbs>
         <div className="qbs-title">

@@ -205,7 +205,7 @@ export interface ActionContent {
   readonly html?: string;
   readonly text?: string;
   /** Id of the saved reply it started from. */
-  readonly reply?: string;
+  readonly reply?: string | null;
   readonly requests?: readonly string[];
   readonly redirectedTo?: string;
   /** The provider refused the address. */

@@ -1,7 +1,7 @@
 "use client";
 
 import { Check } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { createContext, use, useEffect, useRef, useState } from "react";
 
 import { line } from "./icons";
 import { classes } from "./parts";
@@ -49,8 +49,11 @@ export interface MenuProps {
   readonly named?: boolean;
   readonly title?: string;
   readonly disabled?: boolean;
-  readonly children: (close: () => void) => ReactNode;
+  readonly children: ReactNode;
 }
+
+/** Closes the menu it is used in. */
+export const CloseContext = createContext<() => void>(() => undefined);
 
 /** A button that opens a panel over the page. */
 export function Menu({
@@ -112,7 +115,7 @@ export function Menu({
             if (event.newState === "closed") setOpen(false);
           }}
         >
-          {children(close)}
+          <CloseContext value={close}>{children}</CloseContext>
         </div>
       )}
     </>
@@ -125,6 +128,10 @@ export interface MenuItemProps {
   readonly checked?: boolean;
   /** Several can be chosen at once. */
   readonly many?: boolean;
+  /** The menu stays open. */
+  readonly stays?: boolean;
+  /** Second line. */
+  readonly sub?: string | null;
   readonly note?: ReactNode;
   readonly disabled?: boolean;
   readonly danger?: boolean;
@@ -141,20 +148,26 @@ export function MenuItem({
   icon,
   checked,
   many = false,
+  stays = many,
+  sub,
   note,
   disabled = false,
   danger = false,
   onSelect,
   children,
 }: MenuItemProps) {
+  const close = use(CloseContext);
   return (
     <button
       type="button"
-      className={classes("qbs-item", danger && "qbs-bad")}
+      className={classes("qbs-item", danger && "qbs-bad", sub !== undefined && "qbs-two")}
       role={roleOf(checked, many)}
       aria-checked={checked}
       disabled={disabled}
-      onClick={onSelect}
+      onClick={() => {
+        if (!stays) close();
+        onSelect();
+      }}
     >
       {many && <span className="qbs-box">{checked && <Check {...line(12)} />}</span>}
       {icon !== undefined && (
@@ -162,7 +175,14 @@ export function MenuItem({
           {icon}
         </span>
       )}
-      <span className="qbs-cut">{children}</span>
+      {sub === undefined ? (
+        <span className="qbs-cut">{children}</span>
+      ) : (
+        <span>
+          <b>{children}</b>
+          {sub && <i>{sub}</i>}
+        </span>
+      )}
       {note !== undefined && <span className="qbs-end qbs-num">{note}</span>}
       {!many && checked && <Check {...line(15)} className="qbs-end" />}
     </button>
@@ -174,12 +194,14 @@ export function MenuOptions<T extends string>({
   title,
   options,
   value,
+  stays = false,
   nameOf,
   onChange,
 }: Readonly<{
   title: string;
   options: readonly T[];
   value: T;
+  stays?: boolean;
   nameOf: (option: T) => string;
   onChange: (option: T) => void;
 }>) {
@@ -190,6 +212,7 @@ export function MenuOptions<T extends string>({
         <MenuItem
           key={option}
           checked={option === value}
+          stays={stays}
           onSelect={() => {
             onChange(option);
           }}
@@ -198,30 +221,6 @@ export function MenuOptions<T extends string>({
         </MenuItem>
       ))}
     </>
-  );
-}
-
-/** An option with a second line. */
-export function MenuChoice({
-  checked = false,
-  title,
-  note,
-  onSelect,
-}: Readonly<{ checked?: boolean; title: string; note?: string | null; onSelect: () => void }>) {
-  return (
-    <button
-      type="button"
-      className="qbs-item qbs-two"
-      role="menuitemradio"
-      aria-checked={checked}
-      onClick={onSelect}
-    >
-      <span>
-        <b>{title}</b>
-        {note && <i>{note}</i>}
-      </span>
-      {checked && <Check {...line(15)} className="qbs-end" />}
-    </button>
   );
 }
 

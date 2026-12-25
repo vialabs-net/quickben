@@ -317,7 +317,7 @@ const reply = {
   subject: z.string().trim().max(200).optional(),
   body: messageDocument,
   requests: z.array(key).max(20).optional(),
-  reply: id.optional(),
+  reply: id.nullish(),
 };
 const incidentIds = z.array(id).min(1).max(1000);
 export const replyInput = z.object({ ...reply, requestKey });
@@ -361,7 +361,9 @@ export const previewOutput = z.object({
     }),
   ),
   /** The message as the first person gets it. */
-  sample: z.object({ subject: z.string(), html: z.string(), text: z.string() }).nullable(),
+  sample: z
+    .object({ name: z.string(), subject: z.string(), html: z.string(), text: z.string() })
+    .nullable(),
 });
 export const groupReplyOutput = z.object({
   batch: z.string(),

@@ -29,10 +29,10 @@ import { ReviewMenu } from "./case-menus";
 import { useOptions, useSupport, useText } from "./context";
 import { channelName, clock, firstName, moment, personName } from "./format";
 import { line } from "./icons";
-import { Menu, MenuChoice, MenuItem } from "./menu";
+import { Menu, MenuItem } from "./menu";
 import { BLANK, isBlank, NOTE, propose, startFrom, useChannels, useMissing } from "./message";
 import { useCaseOperations } from "./operations";
-import { ActionButton, IconButton } from "./parts";
+import { ActionButton, IconButton, Tabs } from "./parts";
 
 import type { MessageDocument } from "../document";
 import type { VariableValues } from "../message";
@@ -126,6 +126,18 @@ export function ReplyMenu({
     .flatMap((entry) => entry.replies.map((reply) => ({ reply, title: entry.title })))
     .slice(0, MAX_OTHERS);
   const current = [...replies, ...others.map(({ reply }) => reply)].find(({ id }) => id === value);
+  const option = (reply: SavedReplyInfo, sub: string) => (
+    <MenuItem
+      key={reply.id}
+      sub={sub}
+      checked={reply.id === value}
+      onSelect={() => {
+        onSelect(reply);
+      }}
+    >
+      {reply.name}
+    </MenuItem>
+  );
   return (
     <Menu
       label={t("composer.replies")}
@@ -141,49 +153,19 @@ export function ReplyMenu({
         </>
       }
     >
-      {(close) => {
-        const choose = (reply?: SavedReplyInfo) => {
-          close();
-          onSelect(reply);
-        };
-        return (
-          <>
-            {replies.length > 0 && <h3>{t("composer.ofCause")}</h3>}
-            {replies.map((reply) => (
-              <MenuChoice
-                key={reply.id}
-                title={reply.name}
-                note={reply.subject}
-                checked={reply.id === value}
-                onSelect={() => {
-                  choose(reply);
-                }}
-              />
-            ))}
-            {others.length > 0 && <h3>{t("composer.ofOthers")}</h3>}
-            {others.map(({ reply, title }) => (
-              <MenuChoice
-                key={reply.id}
-                title={reply.name}
-                note={title}
-                checked={reply.id === value}
-                onSelect={() => {
-                  choose(reply);
-                }}
-              />
-            ))}
-            <hr />
-            <MenuItem
-              icon={<File {...line(15)} />}
-              onSelect={() => {
-                choose();
-              }}
-            >
-              {t("composer.blank")}
-            </MenuItem>
-          </>
-        );
-      }}
+      {replies.length > 0 && <h3>{t("composer.ofCause")}</h3>}
+      {replies.map((reply) => option(reply, reply.subject))}
+      {others.length > 0 && <h3>{t("composer.ofOthers")}</h3>}
+      {others.map(({ reply, title }) => option(reply, title))}
+      <hr />
+      <MenuItem
+        icon={<File {...line(15)} />}
+        onSelect={() => {
+          onSelect();
+        }}
+      >
+        {t("composer.blank")}
+      </MenuItem>
     </Menu>
   );
 }
@@ -445,13 +427,7 @@ function MessageBox({
     if (isBlankBody) return t("composer.empty");
     return isEmail && written.subject.trim() === "" ? t("composer.needsSubject") : null;
   })();
-  const outgoing = {
-    channel: channel.id,
-    ...(isEmail ? { subject: written.subject } : {}),
-    body: written.body,
-    ...(requests.length > 0 ? { requests } : {}),
-    ...(written.reply ? { reply: written.reply } : {}),
-  };
+  const outgoing = { ...written, subject: isEmail ? written.subject : "", requests };
   const submit = () => {
     if (problem !== null) return;
     message.flush();
@@ -597,27 +573,20 @@ export function Composer({ incident, message, isWide, onWide, onContact, onNext 
   return (
     <div className="qbs-composer" data-channel={channel?.format ?? "text"}>
       <header>
-        <div className="qbs-tabs" role="tablist" aria-label={t("composer.channel")}>
-          {tabs.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={id === written.channel}
-              onClick={() => {
-                if (id === written.channel) return;
-                const isMine = message.saved !== "untouched" && !isBlank(written);
-                const next = channels.find((entry) => entry.id === id);
-                message.replace(isMine ? { ...written, channel: id } : propose(incident, next), {
-                  keep: isMine,
-                });
-              }}
-            >
-              <Icon {...line(15)} />
-              {label}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          className="qbs-tabs"
+          label={t("composer.channel")}
+          options={tabs}
+          value={written.channel}
+          onChange={(id) => {
+            if (id === written.channel) return;
+            const isMine = message.saved !== "untouched" && !isBlank(written);
+            const next = channels.find((entry) => entry.id === id);
+            message.replace(isMine ? { ...written, channel: id } : propose(incident, next), {
+              keep: isMine,
+            });
+          }}
+        />
         <span className="qbs-end" />
         {channel?.format === "email" && !hasOutcome && (
           <>

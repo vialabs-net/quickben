@@ -10,6 +10,7 @@ import { Pair } from "./parts";
 
 import type { MessageDocument } from "../document";
 import type { ReplyPreview } from "../schemas";
+import type { ReactNode } from "react";
 
 export interface PreviewRequest {
   readonly channel: string;
@@ -92,20 +93,28 @@ export function PreviewFrame({
   if (isBroken) return <p className="qbs-hint">{t("preview.failed")}</p>;
   if (!sample) return <span className="qbs-bone qbs-bone-sheet" aria-busy="true" />;
   const subject = sample.subject || t("composer.noSubject");
+  const sender = (children: ReactNode) => (
+    <div className="qbs-sender">
+      <span className="qbs-avatar">{initials(brand.name)}</span>
+      <b className="qbs-cut">{brand.name}</b>
+      <time>{clock(i18n, new Date())}</time>
+      {children}
+    </div>
+  );
   return (
     <div className="qbs-mailbox" data-device={device}>
       <h3>{t("preview.inbox")}</h3>
-      <div className="qbs-inbox">
-        <span className="qbs-avatar">{initials(brand.name)}</span>
-        <span className="qbs-inbox-text">
-          <b>{brand.name}</b>
-          <time>{clock(i18n, new Date())}</time>
-          <b className="qbs-cut">{subject}</b>
-          <span className="qbs-cut">{excerptOf(sample.text)}</span>
-        </span>
+      <div className="qbs-sheet">
+        {sender(
+          <>
+            <b className="qbs-cut">{subject}</b>
+            <span className="qbs-cut">{excerptOf(sample.text)}</span>
+          </>,
+        )}
       </div>
       <h3>{t("preview.open")}</h3>
       <div className="qbs-sheet">
+        {sender(<span className="qbs-cut">{t("preview.to", { name: sample.name })}</span>)}
         <h4>{subject}</h4>
         {/* Without scripts. Same origin, only to measure it. */}
         <iframe
