@@ -28,7 +28,6 @@ export interface BlockKind {
   readonly icon: LucideIcon;
   /** What to type at the start of a line to get it. */
   readonly shortcut?: string;
-  /** Other words people look for. */
   readonly words: SupportMessageKey;
   readonly isActive: (editor: Editor) => boolean;
   readonly apply: (chain: ChainedCommands) => ChainedCommands;
@@ -40,7 +39,6 @@ const isPlain = (editor: Editor) =>
 
 const plain = (chain: ChainedCommands) => chain.clearNodes();
 
-/** The kinds a block of text can be. */
 export const textBlocks: readonly BlockKind[] = [
   {
     id: "text",
@@ -105,7 +103,6 @@ export const textBlocks: readonly BlockKind[] = [
   },
 ];
 
-/** The parts of the menu, in order. */
 export const insertionGroups = ["insert", "data", "text", "replies"] as const;
 
 export interface Insertion {
@@ -114,7 +111,6 @@ export interface Insertion {
   readonly label: string;
   readonly icon: LucideIcon;
   readonly shortcut?: string;
-  /** Shown at the right, e.g. the value of a variable. */
   readonly note?: string;
   readonly words: string;
   readonly insert: (editor: Editor, range: Range) => void;
@@ -124,7 +120,6 @@ export interface InsertionOptions {
   readonly t: (key: SupportMessageKey) => string;
   readonly variables: readonly { readonly name: string; label: string; value: string }[];
   readonly images: boolean;
-  /** Where a new button leads. */
   readonly href: string;
   readonly replies: readonly SavedReplyInfo[];
   readonly onReply: (reply: SavedReplyInfo) => void;
@@ -242,7 +237,6 @@ export function searchInsertions(insertions: readonly Insertion[], query: string
   return found.toSorted((a, b) => Number(matches(b.label)) - Number(matches(a.label)));
 }
 
-/** A block at the first level of the message, by its position. */
 export interface BlockRef {
   readonly pos: number;
 }
@@ -258,7 +252,6 @@ export const blockPlace = (editor: Editor, block: BlockRef) => {
   return { isFirst: index === 0, isLast: index === editor.state.doc.childCount - 1 };
 };
 
-/** The block with the cursor. */
 export const currentBlock = ({ state }: Editor): BlockRef => {
   const { $from } = state.selection;
   return { pos: $from.depth > 0 ? $from.before(1) : $from.pos };
@@ -305,7 +298,6 @@ export function removeBlock(editor: Editor, block: BlockRef): boolean {
     .run();
 }
 
-/** Whether a block can become another kind. */
 export const canConvert = (editor: Editor, block: BlockRef): boolean =>
   !["image", "button", "horizontalRule"].includes(blockAt(editor, block)?.node.type.name ?? "");
 

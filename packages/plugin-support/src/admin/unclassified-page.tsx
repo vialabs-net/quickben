@@ -7,7 +7,7 @@ import { paths, useBoard } from "./api";
 import { isOpen, sortCards } from "./board";
 import { useCausePath } from "./cause-page";
 import { CausePicker, useCauseChoices } from "./cause-picker";
-import { Go, useNow, useOptions, useText } from "./context";
+import { calling, Go, useNow, useOptions, useText } from "./context";
 import { CauseDialog } from "./dialogs";
 import { capital, factValues, personName } from "./format";
 import { line } from "./icons";
@@ -114,9 +114,7 @@ function Classify({ card, onDone }: Readonly<{ card: Card; onDone: () => void }>
           title={creating}
           process={card.process}
           action={t("cause.createAndUse")}
-          onClose={() => {
-            setCreating(null);
-          }}
+          onClose={calling(setCreating, null)}
           onSaved={(id) => void choose(id)}
         />
       )}
@@ -124,7 +122,6 @@ function Classify({ card, onDone }: Readonly<{ card: Card; onDone: () => void }>
   );
 }
 
-/** The cases without a cause, one after the other. */
 export function UnclassifiedPage() {
   const { i18n, t } = useText();
   const { detector } = useOptions();
@@ -140,12 +137,7 @@ export function UnclassifiedPage() {
     cards.findIndex(({ id }) => id === chosen),
   );
   const current = cards[index];
-  const stepTo = (card: Card | undefined) =>
-    card
-      ? () => {
-          setChosen(card.id);
-        }
-      : null;
+  const stepTo = (card: Card | undefined) => (card ? calling(setChosen, card.id) : null);
   return (
     <>
       <header className="qbs-page-head">
@@ -179,9 +171,7 @@ export function UnclassifiedPage() {
                 <button
                   type="button"
                   aria-current={card.id === current.id}
-                  onClick={() => {
-                    setChosen(card.id);
-                  }}
+                  onClick={calling(setChosen, card.id)}
                 >
                   <span className="qbs-unclassified-top">
                     <b className="qbs-cut">{personName(card)}</b>
@@ -196,9 +186,7 @@ export function UnclassifiedPage() {
           <Classify
             key={current.id}
             card={current}
-            onDone={() => {
-              setChosen(cards[index + 1]?.id ?? null);
-            }}
+            onDone={calling(setChosen, cards[index + 1]?.id ?? null)}
           />
         </div>
       )}

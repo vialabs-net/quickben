@@ -340,6 +340,9 @@ importers:
       '@quickben/plugin-doc-reader':
         specifier: workspace:*
         version: link:../../packages/plugin-doc-reader
+      '@quickben/plugin-files':
+        specifier: workspace:*
+        version: link:../../packages/plugin-files
       '@quickben/plugin-support':
         specifier: workspace:*
         version: link:../../packages/plugin-support
@@ -1392,6 +1395,9 @@ importers:
       '@quickben/openapi':
         specifier: workspace:^
         version: link:../openapi
+      '@quickben/plugin-files':
+        specifier: workspace:^
+        version: link:../plugin-files
       '@quickben/tsconfig':
         specifier: workspace:*
         version: link:../../tooling/tsconfig

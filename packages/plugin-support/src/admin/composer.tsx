@@ -26,7 +26,7 @@ import { documentToText, fillKnown, isEmptyDocument, textToDocument } from "../m
 
 import { paths, useCauses } from "./api";
 import { ReviewMenu } from "./case-menus";
-import { useOptions, useSupport, useText } from "./context";
+import { calling, useOptions, useSupport, useText } from "./context";
 import { channelName, clock, firstName, moment, personName } from "./format";
 import { line } from "./icons";
 import { Menu, MenuItem } from "./menu";
@@ -44,7 +44,6 @@ const MessageEditor = lazy(() => import("./message-editor"));
 
 export interface SheetProps {
   readonly written: Pick<Written, "subject" | "body">;
-  /** Changes to start again with other content. */
   readonly version: number | string;
   readonly values: VariableValues | null;
   readonly replies?: readonly SavedReplyInfo[];
@@ -58,7 +57,6 @@ export interface SheetProps {
 
 const nothing: readonly SavedReplyInfo[] = [];
 
-/** The subject and the body of an email. */
 export function Sheet({
   written,
   version,
@@ -131,9 +129,7 @@ export function ReplyMenu({
       key={reply.id}
       sub={sub}
       checked={reply.id === value}
-      onSelect={() => {
-        onSelect(reply);
-      }}
+      onSelect={calling(onSelect, reply)}
     >
       {reply.name}
     </MenuItem>
@@ -215,7 +211,6 @@ function PlainBox({
   onSend,
 }: Readonly<{
   initial: MessageDocument;
-  /** Shown in place of the variables. */
   values?: VariableValues;
   label: string;
   placeholder: string;
@@ -248,11 +243,9 @@ function PlainBox({
 interface Shared {
   readonly incident: IncidentDetail;
   readonly message: MessageState;
-  /** Correct the address of the person. */
   readonly onContact: () => void;
 }
 
-/** What happened with the last message, in place of the box. */
 function LastMessage({
   incident,
   message,
@@ -269,13 +262,7 @@ function LastMessage({
     return (
       <Outcome icon={Send} title={t("outbox.leaving")} text={t("outbox.canUndo")}>
         {!delivery.isSending && (
-          <ActionButton
-            onClick={() => {
-              undo(id);
-            }}
-          >
-            {t("action.undo")}
-          </ActionButton>
+          <ActionButton onClick={calling(undo, id)}>{t("action.undo")}</ActionButton>
         )}
       </Outcome>
     );
@@ -376,7 +363,6 @@ function NoteBox({ incident, message }: Pick<Shared, "incident" | "message">) {
   );
 }
 
-/** The message to the person, by email or by a channel of plain text. */
 function MessageBox({
   incident,
   message,
@@ -536,13 +522,11 @@ function MessageBox({
 export interface ComposerProps extends Shared {
   readonly isWide: boolean;
   readonly onWide: (wide: boolean) => void;
-  /** Open the next case of the list, when there is one. */
   readonly onNext: (() => void) | null;
 }
 
 const icons = { email: Mail, text: MessageCircle };
 
-/** Write to the person, or leave a note for the team. */
 export function Composer({ incident, message, isWide, onWide, onContact, onNext }: ComposerProps) {
   const { i18n, t } = useText();
   const { notify } = useSupport();
@@ -600,9 +584,7 @@ export function Composer({ incident, message, isWide, onWide, onContact, onNext 
             <IconButton
               icon={isWide ? Minimize2 : Maximize2}
               label={t(isWide ? "composer.narrow" : "composer.wide")}
-              onClick={() => {
-                onWide(!isWide);
-              }}
+              onClick={calling(onWide, !isWide)}
             />
           </>
         )}

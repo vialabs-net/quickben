@@ -28,7 +28,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { linkPattern } from "../message";
 
-import { useOptions, useText } from "./context";
+import { calling, useOptions, useText } from "./context";
 import {
   blockPlace,
   canConvert,
@@ -58,13 +58,11 @@ import type { CSSProperties, SyntheticEvent } from "react";
 export interface MessageEditorProps {
   /** The message to start from. Change `key` to start again. */
   readonly initial: MessageDocument;
-  /** The data of the person, or `null` when the message is for anyone. */
   readonly values: VariableValues | null;
   readonly label: string;
   /** `unfinished` when it has a button or an image that is not ready. */
   readonly onChange: (message: MessageDocument, unfinished: boolean) => void;
   readonly onSend: (() => void) | undefined;
-  /** The ones of the cause, offered by `/`. */
   readonly replies: readonly SavedReplyInfo[];
   readonly onReply: (reply: SavedReplyInfo) => void;
 }
@@ -77,7 +75,6 @@ interface Slash {
   readonly props: SuggestionProps<Insertion, Insertion>;
 }
 
-/** What `/` offers, next to the cursor. */
 function SlashMenu({
   slash,
   isGeneral,
@@ -170,7 +167,6 @@ const focusOnMount = (element: HTMLElement | null) => {
   element?.focus();
 };
 
-/** The address of a link, in the bar of the editor. */
 function AddressForm({
   value,
   onSave,
@@ -289,9 +285,7 @@ function FormatBar({ editor }: Readonly<{ editor: Editor }>) {
         aria-pressed={href !== ""}
         aria-label={t("editor.link")}
         title={t("editor.link")}
-        onClick={() => {
-          setLinking(true);
-        }}
+        onClick={calling(setLinking, true)}
       >
         <Link2 {...line(16)} />
       </button>
@@ -299,7 +293,6 @@ function FormatBar({ editor }: Readonly<{ editor: Editor }>) {
   );
 }
 
-/** What the button with the cursor opens. */
 function ButtonBar({ editor }: Readonly<{ editor: Editor }>) {
   const { i18n, t } = useText();
   const { links } = useOptions();
@@ -334,23 +327,12 @@ function ButtonBar({ editor }: Readonly<{ editor: Editor }>) {
       }
     >
       {links.map(({ label, url }) => (
-        <MenuItem
-          key={url}
-          checked={url === href}
-          onSelect={() => {
-            save(url);
-          }}
-        >
+        <MenuItem key={url} checked={url === href} onSelect={calling(save, url)}>
           {i18n.text(label)}
         </MenuItem>
       ))}
       <hr />
-      <MenuItem
-        icon={<Link2 {...line(15)} />}
-        onSelect={() => {
-          setTyping(true);
-        }}
-      >
+      <MenuItem icon={<Link2 {...line(15)} />} onSelect={calling(setTyping, true)}>
         {t("editor.otherAddress")}
       </MenuItem>
     </Menu>
@@ -586,9 +568,7 @@ export function MessageEditor({
             return {
               onStart: show,
               onUpdate: show,
-              onExit: () => {
-                setSlash(null);
-              },
+              onExit: calling(setSlash, null),
               onKeyDown: ({ event }: { event: KeyboardEvent }) => {
                 const open = latest.current.slash;
                 if (!open || open.items.length === 0) return false;

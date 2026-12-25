@@ -22,7 +22,7 @@ import { useBoard, useCause } from "./api";
 import { isOpen, risingOf, sortCards } from "./board";
 import { CauseState } from "./cause-page";
 import { Outcome, ReplyMenu, Sheet } from "./composer";
-import { Go, useGo, useNow, useOptions, useRoute, useSupport, useText } from "./context";
+import { calling, Go, useGo, useNow, useOptions, useRoute, useSupport, useText } from "./context";
 import { ContactDialog, DatumDialog, GroupDialog, useExclusionText } from "./dialogs";
 import { firstName, personName, tallyOf } from "./format";
 import { line } from "./icons";
@@ -44,6 +44,7 @@ import type { Card, CauseDetail, GroupResult, ReplyPreview } from "../schemas";
 import type { SupportText } from "./context";
 import type { Written } from "./message";
 import type { Delivery } from "./outbox";
+import type { ReactNode } from "react";
 
 type Exclusion = ReplyPreview["excluded"][number];
 
@@ -67,7 +68,6 @@ function stateOf(t: SupportText, { result, sending }: Delivery, id: string): Per
     : { icon: Check, text: t("group.done") };
 }
 
-/** What happened with the email of the group. */
 function GroupOutcome({
   delivery: { ids, sending = ids, isSending = false, result },
   canRetry,
@@ -125,7 +125,6 @@ const canFix = (reason: Exclusion["reason"] | undefined): reason is keyof typeof
 const isOut = (exclusion: Exclusion | undefined): boolean =>
   exclusion?.reason === "resolved" || canFix(exclusion?.reason);
 
-/** One person: to choose them, or to read what they got. */
 function Person({
   card,
   state,
@@ -136,7 +135,6 @@ function Person({
   onFix,
 }: Readonly<{
   card: Card;
-  /** Once it is sent. */
   state: PersonState | null;
   exclusion: Exclusion | undefined;
   isMarked: boolean;
@@ -180,13 +178,7 @@ function Person({
       <span className="qbs-person-note" data-tone={isBad ? "bad" : undefined}>
         {note()}
         {exclusion && canFix(exclusion.reason) && (!state || state.isBad) && (
-          <button
-            type="button"
-            className="qbs-link"
-            onClick={() => {
-              onFix(exclusion);
-            }}
-          >
+          <button type="button" className="qbs-link" onClick={calling(onFix, exclusion)}>
             {t(fixes[exclusion.reason])}
           </button>
         )}
@@ -195,7 +187,40 @@ function Person({
   );
 }
 
-const isComplete = ({ subject, body }: Written) => subject.trim() !== "" && !isEmptyDocument(body);
+interface GroupWritten extends Written {
+  readonly isUnfinished?: boolean;
+}
+
+function Everyone({
+  free,
+  chosen,
+  total,
+  onChange,
+}: Readonly<{
+  free: readonly string[];
+  chosen: readonly string[];
+  total: number;
+  onChange: (marked: ReadonlySet<string>) => void;
+}>) {
+  const { t } = useText();
+  const isAll = chosen.length === free.length;
+  return (
+    <label className="qbs-everyone">
+      <input
+        type="checkbox"
+        ref={(element) => {
+          if (element) element.indeterminate = chosen.length > 0 && !isAll;
+        }}
+        checked={chosen.length > 0 && isAll}
+        onChange={calling(onChange, new Set(isAll ? [] : free))}
+      />
+      <span>{t("group.chosen", { count: chosen.length, total })}</span>
+    </label>
+  );
+}
+
+const isComplete = ({ subject, body, isUnfinished = false }: GroupWritten) =>
+  subject.trim() !== "" && !isEmptyDocument(body) && !isUnfinished;
 
 const toggled = (marked: ReadonlySet<string>, id: string): ReadonlySet<string> =>
   new Set(marked.has(id) ? [...marked].filter((other) => other !== id) : [...marked, id]);
@@ -234,6 +259,63 @@ function GroupTitle({ cause, people }: Readonly<{ cause: CauseDetail; people: re
   );
 }
 
+function GroupMessage({
+  cause,
+  written,
+  onChange,
+  children,
+}: Readonly<{
+  cause: CauseDetail;
+  written: GroupWritten;
+  onChange: (written: GroupWritten) => void;
+  children: ReactNode;
+}>) {
+  const { i18n, t } = useText();
+  const [version, setVersion] = useState(0);
+  const notice = useOptions().channels.find(({ id }) => id === written.channel)?.notice;
+  return (
+    <div className="qbs-composer" data-channel="email">
+      <header>
+        <h2>
+          <Mail {...line(15)} />
+          {t("group.each")}
+        </h2>
+        <span className="qbs-end" />
+        <ReplyMenu
+          process={cause.process}
+          cause={cause.id}
+          replies={cause.replies}
+          value={written.reply}
+          onSelect={(reply) => {
+            onChange(startFrom(written.channel, reply));
+            setVersion(version + 1);
+          }}
+        />
+      </header>
+      {notice && <p className="qbs-composer-notice">{i18n.text(notice)}</p>}
+      <Sheet
+        written={written}
+        version={version}
+        values={null}
+        onChange={(change, isUnfinished = written.isUnfinished ?? false) => {
+          onChange({ ...written, ...change, isUnfinished });
+        }}
+      />
+      <footer>
+        <span className="qbs-state">
+          <Lock {...line(13)} />
+          <span>{t("group.private")}</span>
+        </span>
+        <span className="qbs-end" />
+        {children}
+      </footer>
+    </div>
+  );
+}
+
+const groupParts = ["people", "reply", "preview"] as const;
+type Part = (typeof groupParts)[number];
+
 /** `cards` are the ones of the group when it is opened: whoever comes later is not added. */
 function Group({
   cause,
@@ -246,20 +328,20 @@ function Group({
   all: readonly Card[];
   status: string;
 }>) {
-  const { i18n, t } = useText();
-  const options = useOptions();
+  const { t } = useText();
+  const { channels } = useOptions();
   const { outbox } = useSupport();
   const { send, test, isBusy } = useCaseOperations();
   const go = useGo();
-  const channel = options.channels.find(({ group, format }) => group && format === "email");
-  const [written, setWritten] = useState(() => startFrom(channel?.id ?? "", cause.replies[0]));
-  const [version, setVersion] = useState(0);
-  const [isUnfinished, setUnfinished] = useState(false);
+  const channel = channels.find(({ group, format }) => group && format === "email");
+  const [written, setWritten] = useState<GroupWritten>(() =>
+    startFrom(channel?.id ?? "", cause.replies[0]),
+  );
   const [marked, setMarked] = useState<ReadonlySet<string>>(
     () => new Set(cards.filter((card) => card.status === status).map(({ id }) => id)),
   );
-  const [panel, setPanel] = useState<"people" | "preview">("people");
-  const [part, setPart] = useState<"people" | "reply" | "preview">("people");
+  const [panel, setPanel] = useState<Part>("people");
+  const [part, setPart] = useState<Part>("people");
   const [shown, setShown] = useState(0);
   const [isConfirming, setConfirming] = useState(false);
   const [fixing, setFixing] = useState<Exclusion | null>(null);
@@ -291,7 +373,7 @@ function Group({
   const free = ids.filter((id) => !isOut(excluded.get(id)));
   const chosen = free.filter((id) => marked.has(id));
   const recipients = (preview?.recipients ?? []).filter(({ id }) => marked.has(id));
-  const isReady = !isBusy && recipients.length > 0 && isComplete(written) && !isUnfinished;
+  const isReady = !isBusy && recipients.length > 0 && isComplete(written);
 
   /** `before` already got it, when it is sent again to the ones that failed. */
   const deliver = (incidents: readonly string[], before = 0) => {
@@ -314,9 +396,7 @@ function Group({
     .map(({ incident }) => incident)
     .filter((id) => preview?.recipients.some((person) => person.id === id));
 
-  const step = (by: 1 | -1) => () => {
-    setShown((shown + by + pages.length) % pages.length);
-  };
+  const step = (by: 1 | -1) => calling(setShown, (shown + by + pages.length) % pages.length);
   const reader = people.find(({ id }) => id === sample);
   const pager = pages.length > 1 && reader && (
     <div className="qbs-pager">
@@ -330,17 +410,12 @@ function Group({
   );
   const mail = <PreviewFrame preview={preview} isBroken={isBroken} device="phone" />;
   const sendButton = (
-    <ActionButton
-      look="primary"
-      disabled={!isReady}
-      onClick={() => {
-        setConfirming(true);
-      }}
-    >
+    <ActionButton look="primary" disabled={!isReady} onClick={calling(setConfirming, true)}>
       {t("group.sendTo", { count: preview ? recipients.length : chosen.length })}
     </ActionButton>
   );
-  const view = part === "preview" ? "preview" : panel;
+  const view = part === "preview" ? part : panel;
+  const parts = groupParts.map((id) => ({ id, label: t(`group.part.${id}`) }));
   return (
     <>
       <header className="qbs-page-head">
@@ -349,10 +424,7 @@ function Group({
         <Tabs
           className="qbs-tabs qbs-phone-tabs"
           label={t("case.parts")}
-          options={(["people", "reply", "preview"] as const).map((id) => ({
-            id,
-            label: t(`group.part.${id}`),
-          }))}
+          options={parts}
           value={part}
           onChange={setPart}
         />
@@ -364,9 +436,7 @@ function Group({
               <GroupOutcome
                 delivery={delivery}
                 canRetry={again.length > 0}
-                onUndo={() => {
-                  outbox.undo(key);
-                }}
+                onUndo={calling(outbox.undo, key)}
                 onRetry={() => {
                   deliver(again, result?.sent);
                 }}
@@ -381,53 +451,16 @@ function Group({
               </div>
             </>
           ) : (
-            <div className="qbs-composer" data-channel="email">
-              <header>
-                <h2>
-                  <Mail {...line(15)} />
-                  {t("group.each")}
-                </h2>
-                <span className="qbs-end" />
-                <ReplyMenu
-                  process={cause.process}
-                  cause={cause.id}
-                  replies={cause.replies}
-                  value={written.reply}
-                  onSelect={(reply) => {
-                    setWritten(startFrom(written.channel, reply));
-                    setVersion(version + 1);
-                    setUnfinished(false);
-                  }}
-                />
-              </header>
-              {channel?.notice && (
-                <p className="qbs-composer-notice">{i18n.text(channel.notice)}</p>
-              )}
-              <Sheet
-                written={written}
-                version={version}
-                values={null}
-                onChange={(change, unfinished) => {
-                  setWritten({ ...written, ...change });
-                  if (unfinished !== undefined) setUnfinished(unfinished);
-                }}
-              />
-              <footer>
-                <span className="qbs-state">
-                  <Lock {...line(13)} />
-                  <span>{t("group.private")}</span>
-                </span>
-                <span className="qbs-end" />
-                <ActionButton
-                  look="ghost"
-                  disabled={!isReady}
-                  onClick={() => void test(chosen[0] ?? "", message)}
-                >
-                  {t("composer.test")}
-                </ActionButton>
-                {sendButton}
-              </footer>
-            </div>
+            <GroupMessage cause={cause} written={written} onChange={setWritten}>
+              <ActionButton
+                look="ghost"
+                disabled={!isReady}
+                onClick={() => void test(chosen[0] ?? "", message)}
+              >
+                {t("composer.test")}
+              </ActionButton>
+              {sendButton}
+            </GroupMessage>
           )}
         </section>
         <aside className="qbs-side" aria-label={t("group.peopleAndPreview")}>
@@ -438,10 +471,7 @@ function Group({
               <Tabs
                 className="qbs-tabs"
                 label={t("case.panel")}
-                options={(["people", "preview"] as const).map((id) => ({
-                  id,
-                  label: t(`group.part.${id}`),
-                }))}
+                options={parts.filter(({ id }) => id !== "reply")}
                 value={panel}
                 onChange={setPanel}
               />
@@ -450,20 +480,7 @@ function Group({
           {view === "people" || delivery ? (
             <div className="qbs-facts qbs-group-people">
               {!delivery && (
-                <label className="qbs-everyone">
-                  <input
-                    type="checkbox"
-                    ref={(element) => {
-                      if (!element) return;
-                      element.indeterminate = chosen.length > 0 && chosen.length < free.length;
-                    }}
-                    checked={chosen.length > 0 && chosen.length === free.length}
-                    onChange={() => {
-                      setMarked(new Set(chosen.length === free.length ? [] : free));
-                    }}
-                  />
-                  <span>{t("group.chosen", { count: chosen.length, total: people.length })}</span>
-                </label>
+                <Everyone free={free} chosen={chosen} total={people.length} onChange={setMarked} />
               )}
               <ul>
                 {people.map((card) => {
@@ -502,12 +519,11 @@ function Group({
             recipients,
             excluded: preview.excluded.filter((one) => isOut(one) || marked.has(one.id)),
           }}
-          onClose={() => {
-            setConfirming(false);
-          }}
-          onSend={() => {
-            deliver(recipients.map(({ id }) => id));
-          }}
+          onClose={calling(setConfirming, false)}
+          onSend={calling(
+            deliver,
+            recipients.map(({ id }) => id),
+          )}
         />
       )}
       {fixing && (
@@ -546,7 +562,6 @@ function FixDialog({
   );
 }
 
-/** Write to everyone stopped by the same cause. Each person gets an email of their own. */
 export function GroupPage() {
   const { t } = useText();
   const { params } = useRoute();

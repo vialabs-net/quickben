@@ -49,7 +49,6 @@ export function decide(
   return age <= REOPEN_MS ? "reopen" : "replace";
 }
 
-/** What one run did in one process. */
 export interface DetectionResult {
   readonly process: string;
   observed: number;
@@ -58,7 +57,6 @@ export interface DetectionResult {
   closed: number;
   /** Subjects that could not be handled. The next run tries again. */
   failed: number;
-  /** The last failure. */
   error?: string;
 }
 
@@ -79,7 +77,6 @@ const problemFields = (signal: Problem, cause: CauseRecord, now: Date) => ({
   stepSince: iso(signal.since ?? now),
 });
 
-/** What each run brings up to date, whatever else changes. */
 const latest = ({ observation: { subject, signal }, facts }: Target, change: Change) => ({
   ...personFields(subject, change.incident.contact),
   facts,
@@ -157,7 +154,6 @@ async function reopen(target: Target, change: Change, signal: Problem, cause: Ca
   await logPast(change, signal.history);
 }
 
-/** The subject reached another step. */
 function moveStep(change: Change, step: string | null, now: Date) {
   if (step === null || change.incident.step === step) return;
   change
@@ -247,7 +243,6 @@ async function apply(qb: Quickben, target: Target, causeId: string | null): Prom
 const sameFacts = (a: Facts, b: Facts) =>
   [...new Set([...Object.keys(a), ...Object.keys(b)])].every((key) => a[key] === b[key]);
 
-/** Whether what the detector saw is worth a transaction. */
 function changes(holder: IncidentRecord | null, target: Target): boolean {
   const { signal, subject } = target.observation;
   if (holder && isAway(holder, target)) return signal.kind === "done";
@@ -317,7 +312,6 @@ export async function detectProcess(
   return result;
 }
 
-/** Every process. One that fails does not stop the others. */
 export async function detectAll(
   qb: Quickben,
   state: SupportState,

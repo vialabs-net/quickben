@@ -1,6 +1,5 @@
 /** The screens over the real API, with everything in memory. */
 import { AdminI18nProvider } from "@quickben/admin/i18n";
-import { memoryEmail, memoryStorage } from "@quickben/core";
 import { handleEndpointRequest } from "@quickben/core/http";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { vi } from "vitest";
@@ -14,7 +13,6 @@ import { ago, ana, hour, setup } from "./setup";
 import type { IncidentRecord } from "../src";
 import type { Send } from "../src/admin/api";
 import type { SetupOptions, Shop } from "./setup";
-import type { EmailAdapter } from "@quickben/core";
 import type { Editor } from "@tiptap/core";
 
 export type App = Awaited<ReturnType<typeof setup>>;
@@ -50,7 +48,6 @@ export async function openConsole({
   const order = { label: "Order", value: ({ related }: IncidentRecord) => related?.id };
   const variables = { ...defaultVariables, order };
   const app = await setup({
-    storage: memoryStorage(),
     support: { variables, ...support },
     ...options,
   });
@@ -76,27 +73,6 @@ export async function openConsole({
     </AdminI18nProvider>,
   );
   return { ...app, network, go };
-}
-
-/** An email service that refuses some addresses. */
-export function refusing(...addresses: string[]) {
-  const outbox = memoryEmail({ from: "Acme <support@example.com>" });
-  const refused = new Set(addresses);
-  const email: EmailAdapter = {
-    name: "refusing",
-    send: (message) => {
-      const to = JSON.stringify(message.to);
-      return [...refused].some((address) => to.includes(address))
-        ? Promise.resolve({
-            status: "failed",
-            provider: "refusing",
-            retryable: false,
-            detail: "The mailbox does not exist",
-          })
-        : outbox.send(message);
-    },
-  };
-  return { email, outbox, refused };
 }
 
 /** The editor of the message, once it is loaded. */

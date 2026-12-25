@@ -11,7 +11,6 @@ export type Sort = (typeof sorts)[number];
 export type Filters = Readonly<Record<string, readonly string[]>>;
 
 export interface BoardQuery {
-  /** Id of a process, or `all`. */
   readonly process: string;
   readonly scope: Scope;
   readonly view: "board" | "list";
@@ -20,7 +19,6 @@ export interface BoardQuery {
 }
 
 export const ALL = "all";
-/** The value of a filter for the cases without that fact, cause or person. */
 export const NONE = "-";
 const FILTER = "f.";
 
@@ -135,7 +133,6 @@ const order: Readonly<Record<Sort, (a: Card, b: Card) => number>> = {
 export const sortCards = (cards: readonly Card[], sort: Sort): Card[] =>
   cards.toSorted(order[sort]);
 
-/** A card of the board: one case, or several people stopped by the same cause. */
 export interface Tile {
   readonly id: string;
   readonly cards: readonly [Card, ...Card[]];

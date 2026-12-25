@@ -7,7 +7,6 @@ import {
   ChevronRight,
   CircleCheck,
   ClockAlert,
-  CloudOff,
   Columns3,
   Ellipsis,
   List,
@@ -45,7 +44,16 @@ import {
   visibleCards,
 } from "./board";
 import { AssigneeItems, StatusItems } from "./case-menus";
-import { Go, useGo, useNow, useOptions, usePreference, useRoute, useText } from "./context";
+import {
+  calling,
+  Go,
+  useGo,
+  useNow,
+  useOptions,
+  usePreference,
+  useRoute,
+  useText,
+} from "./context";
 import { NewIncidentDialog, ReopenDialog, ResolveDialog } from "./dialogs";
 import { channelName, firstName, personName, tallyOf } from "./format";
 import { line, PlaceIcon, StatusIcon } from "./icons";
@@ -59,6 +67,7 @@ import {
   classes,
   DueText,
   Empty,
+  Failed,
   Pair,
   ProcessTabs,
   SearchBox,
@@ -70,7 +79,6 @@ import type { BoardQuery, Tile } from "./board";
 import type { SupportText } from "./context";
 import type { KanbanColumn } from "@quickben/admin/kanban";
 
-/** Most tiles of a column. The rest are in the list. */
 const PER_COLUMN = 20;
 
 interface Column extends KanbanColumn<Tile> {
@@ -245,9 +253,7 @@ function GroupMenu({
   const { t } = useText();
   const go = useGo();
   const { cause } = tile.cards[0];
-  const goTo = (address: string) => () => {
-    go(address);
-  };
+  const goTo = (address: string) => calling(go, address);
   const options = [
     { icon: Mail, text: t("group.reply"), select: goTo(to) },
     { icon: Tags, text: t("group.cause"), select: goTo(`/causes/${cause.id}`) },
@@ -264,7 +270,6 @@ function GroupMenu({
   );
 }
 
-/** Names of the filters and of their values. */
 function useFilterNames(cards: readonly Card[]) {
   const { i18n, t } = useText();
   const { facts, origins, staff } = useOptions();
@@ -298,7 +303,6 @@ interface FilterProps {
   readonly onChange: (filters: BoardQuery["filters"]) => void;
 }
 
-/** The filters, and the values of the one that is open. */
 function FilterOptions({ query, cards, onChange }: FilterProps) {
   const { t } = useText();
   const options = useOptions();
@@ -317,9 +321,7 @@ function FilterOptions({ query, cards, onChange }: FilterProps) {
                 <ChevronRight {...line(14)} />
               </>
             }
-            onSelect={() => {
-              setCurrent(name);
-            }}
+            onSelect={calling(setCurrent, name)}
           >
             {filterName(name)}
           </MenuItem>
@@ -327,13 +329,7 @@ function FilterOptions({ query, cards, onChange }: FilterProps) {
         {hasFilters(query) && (
           <>
             <hr />
-            <MenuItem
-              onSelect={() => {
-                onChange({});
-              }}
-            >
-              {t("board.clearFilters")}
-            </MenuItem>
+            <MenuItem onSelect={calling(onChange, {})}>{t("board.clearFilters")}</MenuItem>
           </>
         )}
       </>
@@ -346,13 +342,7 @@ function FilterOptions({ query, cards, onChange }: FilterProps) {
   }
   return (
     <>
-      <MenuItem
-        icon={<ChevronLeft {...line(14)} />}
-        stays
-        onSelect={() => {
-          setCurrent(null);
-        }}
-      >
+      <MenuItem icon={<ChevronLeft {...line(14)} />} stays onSelect={calling(setCurrent, null)}>
         <b>{filterName(current)}</b>
       </MenuItem>
       <hr />
@@ -364,9 +354,7 @@ function FilterOptions({ query, cards, onChange }: FilterProps) {
             many
             checked={query.filters[current]?.includes(value) ?? false}
             note={total}
-            onSelect={() => {
-              onChange(toggleFilter(query.filters, current, value));
-            }}
+            onSelect={calling(onChange, toggleFilter(query.filters, current, value))}
           >
             {valueName(current, value)}
           </MenuItem>
@@ -490,9 +478,7 @@ export function BoardPage() {
     if (next.search !== undefined) setSearch(next.search);
     go(formatQuery({ ...typed, ...next }), { replace: true });
   };
-  const close = () => {
-    setOpened(null);
-  };
+  const close = calling(setOpened, null);
   const all = data?.incidents ?? [];
   const cards = sortCards(visibleCards(all, typed, user.id), sort);
   // The case keeps the filters: it goes to the next one and back to the same board.
@@ -603,9 +589,7 @@ export function BoardPage() {
               <MenuItem
                 key={scope}
                 checked={scope === query.scope}
-                onSelect={() => {
-                  change({ scope });
-                }}
+                onSelect={calling(change, { scope })}
               >
                 {t(`scope.${scope}`)}
               </MenuItem>
@@ -616,9 +600,7 @@ export function BoardPage() {
               type="button"
               className="qbs-overdue"
               aria-label={t("board.overdue", { count: overdue })}
-              onClick={() => {
-                change({ scope: "overdue", search: "", filters: {} });
-              }}
+              onClick={calling(change, { scope: "overdue", search: "", filters: {} })}
             >
               <ClockAlert {...line(15)} />
               <span className="qbs-long">{t("board.overdue", { count: overdue })}</span>
@@ -629,13 +611,7 @@ export function BoardPage() {
             <Tags {...line(15)} />
             <span>{t("causes.title")}</span>
           </Go>
-          <ActionButton
-            look="primary"
-            icon={Plus}
-            onClick={() => {
-              setOpened("new");
-            }}
-          >
+          <ActionButton look="primary" icon={Plus} onClick={calling(setOpened, "new")}>
             {t("new.title")}
           </ActionButton>
         </div>
@@ -734,9 +710,7 @@ export function BoardPage() {
                 key={`${name}:${value}`}
                 type="button"
                 aria-label={t("board.removeFilter", { value: valueName(name, value) })}
-                onClick={() => {
-                  change({ filters: toggleFilter(query.filters, name, value) });
-                }}
+                onClick={calling(change, { filters: toggleFilter(query.filters, name, value) })}
               >
                 <i>{filterName(name)}:</i>
                 {valueName(name, value)}
@@ -744,13 +718,7 @@ export function BoardPage() {
               </button>
             )),
           )}
-          <button
-            type="button"
-            className="qbs-link"
-            onClick={() => {
-              change({ filters: {} });
-            }}
-          >
+          <button type="button" className="qbs-link" onClick={calling(change, { filters: {} })}>
             {t("board.clearFilters")}
           </button>
         </div>
@@ -762,11 +730,7 @@ export function BoardPage() {
         }}
       >
         {isLoading && <LoadingBoard />}
-        {error && !data && (
-          <Empty icon={CloudOff} title={t("board.failed")} text={t("board.failedHint")}>
-            <ActionButton onClick={() => void mutate()}>{t("action.retry")}</ActionButton>
-          </Empty>
-        )}
+        {error && !data && <Failed title={t("board.failed")} onRetry={mutate} />}
         {data && cards.length === 0 && (
           <Empty icon={none.icon} title={none.title} text={none.text}>
             {none.icon === CircleCheck ? (
@@ -774,13 +738,7 @@ export function BoardPage() {
                 {t("board.watched")}
               </Go>
             ) : (
-              <ActionButton
-                onClick={() => {
-                  change(none.next);
-                }}
-              >
-                {none.action}
-              </ActionButton>
+              <ActionButton onClick={calling(change, none.next)}>{none.action}</ActionButton>
             )}
           </Empty>
         )}
@@ -814,9 +772,7 @@ export function BoardPage() {
                 <button
                   type="button"
                   className="qbs-see-more"
-                  onClick={() => {
-                    change({ view: "list" });
-                  }}
+                  onClick={calling(change, { view: "list" })}
                 >
                   {t("board.seeList", { count })}
                 </button>
@@ -842,9 +798,7 @@ export function BoardPage() {
                 <GroupMenu
                   tile={tile}
                   to={groupLink(tile.cards)}
-                  onSplit={() => {
-                    setApart(new Set([...apart, tile.cards[0].cause.id]));
-                  }}
+                  onSplit={calling(setApart, new Set([...apart, tile.cards[0].cause.id]))}
                 />
               ) : (
                 <CaseMenu card={tile.cards[0]} onMove={moveTo} />

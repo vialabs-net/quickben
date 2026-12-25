@@ -46,7 +46,6 @@ interface Call {
   readonly user: QuickbenUser | null;
 }
 
-/** The user as the author of what they do. */
 async function staff({ qb, user }: Call): Promise<StaffActor> {
   if (!user) throw new UnauthorizedError();
   return { kind: "staff", id: user.id, name: await userName(qb, user) };
@@ -59,7 +58,6 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
   const access = ({ user }: EndpointAccessArgs) => user !== null && state.canUse(user);
   const base = { access, tags } as const;
 
-  /** Tell the app about a change, for its audit log. */
   const changed = async (
     { qb, ctx }: { readonly qb: Quickben; readonly ctx: RequestContext },
     operation: string,
@@ -380,12 +378,12 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
     }),
     defineEndpoint({
       method: "GET",
-      path: "/support/images/:name",
+      path: "/support/images/:id",
       operationId: "support.image.read",
       summary: "An image of an email",
       tags,
       access: true,
-      handler: ({ qb, input }) => readImage(qb, input.params.name),
+      handler: ({ qb, input }) => readImage(qb, input.params.id),
     }),
   ];
 

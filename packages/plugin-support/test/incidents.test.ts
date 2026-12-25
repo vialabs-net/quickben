@@ -19,18 +19,9 @@ import {
 } from "../src";
 
 import { causeByCode, eventsIn, incidentsIn, onlyIncident, typesIn } from "./read";
-import { actor, ago, second, setup } from "./setup";
+import { actor, ago, second, setup, withIncident } from "./setup";
 
-import type { SupportOptions } from "../src";
 import type { Quickben } from "@quickben/core";
-
-async function withIncident(support: Partial<SupportOptions> = {}) {
-  const app = await setup({ support });
-  app.shop.order("u1", "rejected");
-  await runSupport(app.qb);
-  const { id } = await onlyIncident(app.qb);
-  return { ...app, id };
-}
 
 describe("an incident opened by hand", () => {
   it("takes the person of the app and is assigned to who opens it", async () => {

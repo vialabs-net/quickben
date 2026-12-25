@@ -49,14 +49,12 @@ export const optionsOutput = z.object({
     name: z.string(),
     email: z.string().nullable(),
   }),
-  /** Who finds the problems, inside a sentence. */
   detector: localized,
   processes: z.array(
     z.object({
       id: z.string(),
       label: localized,
       board: z.enum(["steps", "status"]),
-      /** Its cases are about the app, not about a person. */
       system: z.boolean(),
       steps: z.array(
         z.object({
@@ -82,12 +80,10 @@ export const optionsOutput = z.object({
   ),
   origins: z.record(z.string(), named),
   variables: z.array(z.object({ key: z.string(), label: localized })),
-  /** Places the buttons of the emails can open. */
   links: z.array(z.object({ label: localized, url: z.string() })),
   /** Minutes of a day of support, or `null` when it never closes. */
   workday: z.number().nullable(),
   terms: z.record(severity, z.object({ firstResponseMinutes: minutes, solutionMinutes: minutes })),
-  /** The email that tells a person their case is solved. */
   closing: z.object({ subject: z.string(), body: messageDocument }).nullable(),
   channels: z.array(
     z.object({
@@ -98,11 +94,8 @@ export const optionsOutput = z.object({
       notice: localized.nullable(),
     }),
   ),
-  /** People can be searched to open an incident by hand. */
   people: z.boolean(),
-  /** Images can be uploaded. */
   images: z.boolean(),
-  /** Of the emails. */
   brand: z.object({ name: z.string(), color: z.string() }),
 });
 
@@ -127,11 +120,8 @@ const cardFields = {
   email: z.string().nullable(),
   origin: z.string().nullable(),
   facts,
-  /** Facts support has to see. */
   warnings: z.array(z.object({ key: z.string(), label: localized, hint: localized.nullable() })),
-  /** The channel of the last message, when it did not arrive. */
   undelivered: z.string().nullable(),
-  /** It closed because the person got through. */
   closedAlone: z.boolean(),
   assignee: z.object({ id: z.string(), name: z.string().nullable() }).nullable(),
   deadline: z.object({ kind: deadlineKind, dueAt: z.string(), overdue: z.boolean() }).nullable(),
@@ -142,11 +132,9 @@ const cardFields = {
 };
 
 export const boardOutput = z.object({
-  /** Open incidents and the ones resolved today. */
   incidents: z.array(
     z.object({
       ...cardFields,
-      /** Phone and data, to search by them. */
       terms: z.array(z.string()),
     }),
   ),
@@ -221,7 +209,6 @@ export const incidentOutput = z.object({
       missedAt: z.string().nullable(),
     }),
   ),
-  /** When each choice would bring the case back. */
   reviews: z.array(z.object({ review: z.enum(reviews), at: z.string() })),
   data: z.array(
     z.object({
@@ -245,20 +232,16 @@ export const incidentOutput = z.object({
       at: z.string(),
     }),
   ),
-  /** Other people stopped by the same cause. */
   sameCause: z.object({ count: z.number(), incidents: z.array(related) }),
-  /** Every other incident of the same person. */
   otherIncidents: z.array(related),
   channels: z.array(
     z.object({
       id: z.string(),
       address: z.string().nullable(),
-      /** Why it cannot be used now. */
       reason: localized.nullable(),
     }),
   ),
   variables: z.record(z.string(), z.string()),
-  /** What the user was writing. */
   draft: z
     .object({
       ...draftFields,
@@ -267,7 +250,6 @@ export const incidentOutput = z.object({
       savedAt: z.string(),
     })
     .nullable(),
-  /** The last message, when it did not arrive. */
   failed: z
     .object({
       channel: z.string(),
@@ -277,7 +259,6 @@ export const incidentOutput = z.object({
       requests: z.array(z.string()),
       recipient: z.string().nullable(),
       error: z.string().nullable(),
-      /** The provider refused the address. */
       bounced: z.boolean(),
     })
     .nullable(),
@@ -356,7 +337,6 @@ export const previewOutput = z.object({
       number: z.number(),
       name: z.string().nullable(),
       reason: z.enum(exclusions),
-      /** Names of the variables without a value. */
       missing: z.array(z.string()),
     }),
   ),
@@ -420,28 +400,22 @@ export const causeOutput = z.object({
   unclassified: z.boolean(),
   counts: z.object({
     open: z.number(),
-    /** Open, and nobody wrote to the person yet. */
     unanswered: z.number(),
     recent: z.number(),
     previous: z.number(),
     medianMinutes: z.number().nullable(),
-    /** How many the median counts. */
     resolved: z.number(),
     reviewed: z.number(),
     matched: z.number(),
   }),
-  /** Cases of each of the last 30 days, today last. */
   days: z.array(z.object({ date: z.string(), count: z.number() })),
   /** The anonymous facts of the board over the last 30 days, most frequent first. */
   places: z.array(z.object({ facts, count: z.number() })),
 });
 export const causesOutput = z.object({ causes: z.array(causeOutput) });
 export const causeDetailOutput = causeOutput.extend({
-  /** With how many people got each one. */
   replies: z.array(savedReply.extend({ uses: z.number() })),
-  /** What closed its cases, most frequent first. */
   solutions: z.array(z.object({ text: z.string(), count: z.number() })),
-  /** Codes of the causes merged into this one. */
   codes: z.array(z.string()),
 });
 

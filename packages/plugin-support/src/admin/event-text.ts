@@ -1,4 +1,3 @@
-/** What happened in a case, for the events that are one line. */
 import { reviews } from "../deadlines";
 import { deadlineKinds, resolvers, severities, statuses } from "../records";
 

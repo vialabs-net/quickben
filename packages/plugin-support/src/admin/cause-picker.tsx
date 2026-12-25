@@ -4,7 +4,7 @@ import { ChevronDown, Plus } from "lucide-react";
 import { Fragment, use, useState } from "react";
 
 import { useCauses } from "./api";
-import { useOptions, useText } from "./context";
+import { calling, useOptions, useText } from "./context";
 import { line } from "./icons";
 import { CloseContext, Menu, MenuItem } from "./menu";
 import { SearchBox } from "./parts";
@@ -16,12 +16,10 @@ import type { ReactNode } from "react";
 export interface CausePickerProps {
   /** The process of the case. Its causes go first. */
   readonly process: string;
-  /** Without the causes of other processes. */
   readonly only?: boolean;
   readonly value?: string | null;
   /** The step where the person is: its most frequent cause is suggested. */
   readonly step?: string | null;
-  /** Not offered. */
   readonly except?: string;
   readonly label: string;
   readonly className: string;
@@ -96,9 +94,7 @@ function CauseOptions({
                 key={cause.id}
                 sub={cause.explanation}
                 checked={cause.id === value}
-                onSelect={() => {
-                  onSelect(cause);
-                }}
+                onSelect={calling(onSelect, cause)}
               >
                 {cause.title}
               </MenuItem>
@@ -110,12 +106,7 @@ function CauseOptions({
       {onCreate && (
         <>
           <hr />
-          <MenuItem
-            icon={<Plus {...line(15)} />}
-            onSelect={() => {
-              onCreate(missing);
-            }}
-          >
+          <MenuItem icon={<Plus {...line(15)} />} onSelect={calling(onCreate, missing)}>
             {missing ? t("cause.createNamed", { title: missing }) : t("cause.create")}
           </MenuItem>
         </>
@@ -139,7 +130,6 @@ export function CausePicker({ label, className, button, ...options }: CausePicke
   );
 }
 
-/** The picker as an input of a form. */
 export function CauseInput({
   text,
   ...props

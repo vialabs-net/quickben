@@ -1,5 +1,6 @@
 import { memoryEmail } from "@quickben/core";
 import { singleton } from "@quickben/next";
+import { getFiles } from "@quickben/plugin-files";
 import {
   days,
   defaultVariables,
@@ -368,7 +369,10 @@ export const playgroundSupport = support({
       send: () => Promise.resolve({ status: "sent", id: "demo" }),
     }),
   ],
-  images: { publicUrl: `${process.env.PLAYGROUND_URL ?? "http://localhost:3000"}/api` },
+  images: {
+    publicUrl: `${process.env.PLAYGROUND_URL ?? "http://localhost:3000"}/api`,
+    files: getFiles,
+  },
   relatedLink: ({ id }) => ({ href: "/", label: { en: `Order ${id}`, es: `Pedido ${id}` } }),
 });
 

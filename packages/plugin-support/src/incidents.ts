@@ -38,14 +38,12 @@ export function processOf(qb: Quickben, id: string): SupportProcess {
   return process;
 }
 
-/** Refuses a closed incident: reopen it first. */
 function assertOpen({ incident }: Change): void {
   if (incident.status === "resolved") {
     throw new SupportError("resolved", "The incident is closed. Reopen it first");
   }
 }
 
-/** One open incident for each subject, process and cause. */
 export async function refuseSecond(
   qb: Quickben,
   incident: Pick<IncidentRecord, "process" | "subject"> & { readonly id?: string },
@@ -157,7 +155,6 @@ export async function assignIncident(
   });
 }
 
-/** Give the incident to who works on it, when nobody has it. */
 export const takeIfFree = ({ incident }: Change, actor: StaffActor) =>
   incident.assignee === null ? { assignee: actor.id, assigneeName: actor.name } : {};
 

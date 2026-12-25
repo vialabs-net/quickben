@@ -15,20 +15,9 @@ import {
   textToDocument,
 } from "../src";
 
-import {
-  choose,
-  click,
-  editorOf,
-  gone,
-  leave,
-  openConsole,
-  press,
-  refusing,
-  seen,
-  type,
-} from "./console";
+import { choose, click, editorOf, gone, leave, openConsole, press, seen, type } from "./console";
 import { causeByCode, incidentsIn } from "./read";
-import { actor, ago, hour, second } from "./setup";
+import { actor, ago, hour, refusing, second } from "./setup";
 
 import type { App, OpenOptions } from "./console";
 
@@ -150,22 +139,17 @@ describe("the page of a case", () => {
     expect((await editorOf()).getText()).toBe("We found the problem.");
   });
 
-  it("starts from another reply or from a blank page", async () => {
+  it("starts from a blank page or from another reply, and brings back the draft", async () => {
     await openCase();
     await editorOf();
     await choose("Suggested replies", "Start with a blank page", "menuitem");
     expect(screen.getByLabelText<HTMLTextAreaElement>("Subject").value).toBe("");
-    await choose("Suggested replies", /^Try another card/);
-    expect((await editorOf()).getText()).toContain("Your payment was rejected.");
-  });
-
-  it("brings back the draft a suggested reply replaced", async () => {
-    await openCase();
     const editor = await editorOf();
     act(() => {
       editor.commands.setContent("<p>My own words</p>");
     });
     await choose("Suggested replies", /^Try another card/);
+    expect((await editorOf()).getText()).toContain("Your payment was rejected.");
     await seen("Your draft was replaced");
     click("button", "Undo");
     await waitFor(async () => {

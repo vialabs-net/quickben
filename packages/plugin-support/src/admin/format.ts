@@ -17,7 +17,6 @@ export const minutesBetween = (from: Date, to: Date): number =>
 export const clock = (i18n: AdminI18n, at: string | Date): string =>
   i18n.dateTime(at, { hour: "numeric", minute: "2-digit" });
 
-/** Calendar days from today to `at`, in the time zone of support. */
 export function dayOffset(i18n: AdminI18n, at: string | Date, now: Date): number {
   const [day, today] = [new Date(at), now].map((date) =>
     Date.parse(dateInTimeZone(date, i18n.timeZone)),
@@ -28,7 +27,6 @@ export function dayOffset(i18n: AdminI18n, at: string | Date, now: Date): number
 const shortDay = (i18n: AdminI18n, at: string | Date) =>
   i18n.dateTime(at, { weekday: "short", day: "numeric", month: "short" });
 
-/** "Today", "Yesterday", "Tomorrow" or the date. */
 export function dayName(i18n: AdminI18n, at: string | Date, now: Date): string {
   const { t } = i18n.scope(supportMessages);
   const offset = dayOffset(i18n, at, now);
@@ -76,7 +74,6 @@ export interface Due {
   /** For a narrow column: "16:05", "6 min". */
   readonly short: string;
   readonly tone: "" | "now" | "bad";
-  /** The whole sentence. */
   readonly title: string;
 }
 
@@ -131,7 +128,6 @@ export function distance(i18n: AdminI18n, at: string, now: Date): { text: string
   return { text: t(left <= 0 ? "time.past" : "time.in", { duration: text }), late: left <= 0 };
 }
 
-/** The name of the person, or what there is. */
 export const personName = ({ name, email, number }: Pick<Card, "name" | "email" | "number">) =>
   name ?? email ?? `#${String(number)}`;
 
@@ -155,7 +151,6 @@ export interface FactValue {
   readonly icon: SupportIcon | null;
 }
 
-/** The facts of a case with the names the app gave them, in its order. */
 export function factValues(
   i18n: AdminI18n,
   { facts: definitions }: Pick<SupportOptionsData, "facts">,
@@ -178,7 +173,6 @@ export function factValues(
 
 export interface Place {
   readonly icons: readonly SupportIcon[];
-  /** What the card says, e.g. the shop. The icons say the rest. */
   readonly texts: readonly string[];
   readonly title: string;
 }
@@ -214,7 +208,6 @@ export function placeOf(
   };
 }
 
-/** Where a cause happens, most cases first, by its anonymous facts. */
 export function placesOf(
   i18n: AdminI18n,
   options: Pick<SupportOptionsData, "facts">,
@@ -246,7 +239,6 @@ export function tallyOf(
     .toSorted((a, b) => b.count - a.count);
 }
 
-/** A channel inside a sentence: "the email", "the WhatsApp". */
 export const channelName = (
   i18n: AdminI18n,
   { label, format }: SupportOptionsData["channels"][number],

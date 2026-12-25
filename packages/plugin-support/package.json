@@ -61,6 +61,7 @@
     "@dnd-kit/core": "^6.3.1",
     "@quickben/admin": "workspace:^",
     "@quickben/core": "workspace:^",
+    "@quickben/plugin-files": "workspace:^",
     "@tiptap/core": "^3.33.1",
     "@tiptap/extension-drag-handle": "^3.33.1",
     "@tiptap/extension-drag-handle-react": "^3.33.1",
@@ -78,6 +79,9 @@
       "optional": true
     },
     "@quickben/admin": {
+      "optional": true
+    },
+    "@quickben/plugin-files": {
       "optional": true
     },
     "@tiptap/core": {
@@ -123,6 +127,7 @@
     "@quickben/db-memory": "workspace:^",
     "@quickben/eslint-config": "workspace:*",
     "@quickben/openapi": "workspace:^",
+    "@quickben/plugin-files": "workspace:^",
     "@quickben/tsconfig": "workspace:*",
     "@tailwindcss/cli": "4.3.5",
     "@testing-library/react": "16.3.3",

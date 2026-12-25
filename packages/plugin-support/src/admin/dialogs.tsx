@@ -9,7 +9,7 @@ import { resolvers, severities } from "../records";
 
 import { paths, useCause, useCauses, useIncident, useSend } from "./api";
 import { CauseInput } from "./cause-picker";
-import { useGo, useOptions, useSupport, useText } from "./context";
+import { calling, useGo, useOptions, useSupport, useText } from "./context";
 import { firstName, term } from "./format";
 import { line } from "./icons";
 import { isAnswered } from "./message";
@@ -70,9 +70,7 @@ export function ResolveDialog({
     deliver(card.id, { channel: email.id, reply: null, ...goodbye }, resolve);
     notify({
       text: t("notice.leaving", { person }),
-      undo: () => {
-        outbox.undo(card.id);
-      },
+      undo: calling(outbox.undo, card.id),
     });
   };
   const option = (value: string, label: string, note?: string) => (
@@ -81,9 +79,7 @@ export function ResolveDialog({
         type="radio"
         name={name}
         checked={choice === value}
-        onChange={() => {
-          setChoice(value);
-        }}
+        onChange={calling(setChoice, value)}
       />
       <span>{label}</span>
       {note && <span className="qbs-end qbs-num">{note}</span>}
@@ -178,7 +174,6 @@ export function ReopenDialog({
 
 const MIN_SEARCH = 2;
 
-/** Open a case by hand, for someone who called or wrote elsewhere. */
 export function NewIncidentDialog({
   process: initial,
   onClose,
@@ -243,9 +238,7 @@ export function NewIncidentDialog({
               role="option"
               aria-selected={false}
               className="qbs-item"
-              onClick={() => {
-                setPerson(match);
-              }}
+              onClick={calling(setPerson, match)}
             >
               <Avatar name={match.name ?? match.detail ?? ""} />
               <b className="qbs-cut">{match.name ?? match.detail}</b>
@@ -345,7 +338,6 @@ export function ContactDialog({
   );
 }
 
-/** Hand the case to development or a provider, or take it back. */
 export function HandOffDialog({
   incident,
   onClose,
@@ -412,7 +404,6 @@ function ResolverField({
   );
 }
 
-/** Write down data of the case. */
 export function DatumDialog({
   incident,
   title,
@@ -458,7 +449,6 @@ export function DatumDialog({
   );
 }
 
-/** Create a cause of the catalog, or edit one. */
 export function CauseDialog({
   cause,
   title: initialTitle = "",
@@ -469,14 +459,11 @@ export function CauseDialog({
   onClose,
 }: Closes &
   Readonly<{
-    /** The one to edit. */
     cause?: CauseInfo;
     title?: string;
     process?: string;
-    /** Text of the button. */
     action?: string;
     onSaved: (id: string) => void;
-    /** Choose the one that already exists. */
     onUse?: (id: string) => void;
   }>) {
   const { i18n, t } = useText();
@@ -643,9 +630,7 @@ export function MergeDialog({
                   type="radio"
                   name={name}
                   checked={id === stays.id}
-                  onChange={() => {
-                    setKept(id);
-                  }}
+                  onChange={calling(setKept, id)}
                 />
                 <b>{title}</b>
                 <span className="qbs-code">{code}</span>
@@ -684,7 +669,6 @@ export function MergeDialog({
   );
 }
 
-/** The last look before writing to several people. */
 export function GroupDialog({
   preview: { recipients, excluded, sample },
   onSend,
@@ -726,7 +710,6 @@ export function GroupDialog({
   );
 }
 
-/** Why a person would not get the message of a group. */
 export function useExclusionText() {
   const { i18n, t } = useText();
   const { variables } = useOptions();

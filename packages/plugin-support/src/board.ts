@@ -16,7 +16,6 @@ import type { CauseRecord, Deadline, DeadlineKind, EventRecord, IncidentRecord }
 import type { Board, IncidentDetail, SupportOptionsData } from "./schemas";
 import type { LocalizedText, Quickben, QuickbenUser } from "@quickben/core";
 
-/** Most incidents a board shows. */
 const BOARD_LIMIT = 1000;
 const RELATED_LIMIT = 10;
 
@@ -33,13 +32,11 @@ const namesOf = (names: Readonly<Record<string, LocalizedText | Named>> = {}) =>
     }),
   );
 
-/** The address of a person of support, for the test messages. */
 export async function userEmail(qb: Quickben, user: QuickbenUser): Promise<string | null> {
   if (user.email) return user.email;
   return (await stateOf(qb).staff(qb)).find(({ id }) => id === user.id)?.email ?? null;
 }
 
-/** What the screens need to know about this app. */
 export async function readOptions(qb: Quickben, user: QuickbenUser): Promise<SupportOptionsData> {
   const state = stateOf(qb);
   const entries = <T>(record: Readonly<Record<string, T>>) => Object.entries(record);
@@ -88,13 +85,10 @@ export async function readOptions(qb: Quickben, user: QuickbenUser): Promise<Sup
       notice: notice?.(qb) ?? null,
     })),
     people: state.people !== undefined,
-    images: imagesEnabled(qb),
+    images: state.images !== undefined,
     brand: { name: state.brand.name, color: emailColor(state.brand) },
   };
 }
-
-export const imagesEnabled = (qb: Quickben): boolean =>
-  stateOf(qb).images !== undefined && qb.config.storage !== undefined;
 
 const factsOf = (state: SupportState, facts: IncidentRecord["facts"]) => ({
   ...cleanFacts(state, facts),
@@ -146,7 +140,6 @@ function cardOf(
 
 type CardData = ReturnType<typeof cardOf>;
 
-/** What is due first on top; what is resolved, latest first. */
 function byUrgency(a: CardData, b: CardData): number {
   if (a.resolvedAt && b.resolvedAt) return b.resolvedAt.localeCompare(a.resolvedAt);
   return (a.deadline?.dueAt ?? "9").localeCompare(b.deadline?.dueAt ?? "9");

@@ -17,7 +17,6 @@ import type { ReactNode } from "react";
 
 type IconProps = Readonly<{ size?: number; className?: string }>;
 
-/** Lucide icons with the line of the screens. */
 export const line = (size: number): LucideProps => ({
   size,
   strokeWidth: 1.7,
@@ -66,7 +65,6 @@ const pictures: Readonly<Record<Exclude<SupportIcon, keyof typeof logos>, Lucide
 
 const isLogo = (name: SupportIcon): name is keyof typeof logos => Object.hasOwn(logos, name);
 
-/** The icon of an origin or of the value of a fact. */
 export function PlaceIcon({ name, size = 14 }: Readonly<{ name: SupportIcon; size?: number }>) {
   if (isLogo(name)) {
     return (

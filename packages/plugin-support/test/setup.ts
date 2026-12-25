@@ -1,6 +1,7 @@
 /** A small shop: people place orders, pay them and get them. */
-import { createQuickben, defineConfig, memoryEmail } from "@quickben/core";
+import { createQuickben, defineConfig, memoryEmail, memoryStorage } from "@quickben/core";
 import { memoryAdapter } from "@quickben/db-memory";
+import { files, getFiles } from "@quickben/plugin-files";
 
 import {
   days,
@@ -9,12 +10,15 @@ import {
   defineProcess,
   emailChannel,
   minutes,
+  runSupport,
   support,
   watch,
 } from "../src";
 
+import { onlyIncident } from "./read";
+
 import type { StaffActor, SubjectWithFacts, SupportOptions } from "../src";
-import type { DatabaseAdapter, EmailAdapter, QuickbenUser, StorageAdapter } from "@quickben/core";
+import type { DatabaseAdapter, EmailAdapter, MemoryEmail, QuickbenUser } from "@quickben/core";
 
 export interface Order {
   readonly id: string;
@@ -209,10 +213,11 @@ export function options(shop: Shop, overrides: Partial<SupportOptions> = {}): Su
   };
 }
 
+export const images = { publicUrl: "https://shop.example/api/", files: getFiles };
+
 export interface SetupOptions {
   readonly db?: DatabaseAdapter;
   readonly email?: EmailAdapter;
-  readonly storage?: StorageAdapter;
   readonly support?: Partial<SupportOptions>;
   readonly shop?: Shop;
 }
@@ -224,13 +229,45 @@ export async function setup(input: SetupOptions = {}) {
     db: input.db ?? memoryAdapter(),
     collections: [],
     email: input.email ?? outbox,
-    ...(input.storage ? { storage: input.storage } : {}),
     admin: { timeZone: "America/New_York" },
-    plugins: [support(options(shop, input.support))],
+    plugins: [
+      support(options(shop, input.support)),
+      files({
+        stores: { main: { storage: memoryStorage() } },
+        rules: { "support-image": { store: "main" } },
+      }),
+    ],
   });
   const qb = await createQuickben(config);
   return { qb, config, shop, outbox };
 }
+
+/** A shop with one case: the payment of `u1` was rejected. */
+export async function withIncident(input?: SetupOptions) {
+  const app = await setup(input);
+  app.shop.order("u1", "rejected");
+  await runSupport(app.qb);
+  const { id } = await onlyIncident(app.qb);
+  return { ...app, id };
+}
+
+/** An email service that refuses the addresses in `refused`. */
+export function refusing(address: string, retryable = false) {
+  const outbox = memoryEmail({ from: "Acme <support@example.com>" });
+  const refused = new Set([address]);
+  const detail = "The mailbox does not exist";
+  const email: EmailAdapter = {
+    name: "refusing",
+    send: (mail) =>
+      typeof mail.to === "string" && refused.has(mail.to)
+        ? Promise.resolve({ status: "failed", provider: "refusing", retryable, detail })
+        : outbox.send(mail),
+  };
+  return { email, outbox, refused };
+}
+
+export const sentTo = ({ messages }: MemoryEmail) =>
+  messages.map(({ to }) => to[0]?.address ?? "").toSorted((a, b) => a.localeCompare(b));
 
 export const ago = (ms: number): Date => new Date(Date.now() - ms);
 export const hour = minutes(60);

@@ -143,7 +143,6 @@ function ReplyForm({ cause, id }: Readonly<{ cause: CauseDetail; id: string | nu
   );
 }
 
-/** A saved reply of a cause: support starts from it when a new case arrives. */
 export function ReplyPage({ cause: id, reply }: Readonly<{ cause: string; reply: string }>) {
   const { data: cause, error } = useCause(id);
   if (!cause) return <CauseState {...(error ? { status: error.status } : {})} />;

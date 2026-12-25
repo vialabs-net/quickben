@@ -6,6 +6,7 @@ import { toMessage } from "../src/admin/editor-content";
 
 import { choose, click, editorOf, openConsole, seen, type } from "./console";
 import { causeByCode } from "./read";
+import { images } from "./setup";
 
 import type { OpenOptions } from "./console";
 import type { Editor } from "@tiptap/core";
@@ -14,7 +15,7 @@ import type { Editor } from "@tiptap/core";
 async function openEditor(content: string, options: OpenOptions = {}) {
   const app = await openConsole({
     support: {
-      images: { publicUrl: "https://shop.example/api" },
+      images,
       links: [
         { label: "Your orders", url: "https://shop.example/orders" },
         { label: "Help", url: "https://shop.example/help" },

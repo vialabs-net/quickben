@@ -15,7 +15,6 @@ import { classes } from "./parts";
 import type { VariableValues } from "../message";
 import type { ReactNodeViewProps } from "@tiptap/react";
 
-/** The data of the person, or `null` while writing for anyone. */
 export const ValuesContext = createContext<VariableValues | null>(null);
 
 const textOf = (value: unknown): string => (typeof value === "string" ? value : "");

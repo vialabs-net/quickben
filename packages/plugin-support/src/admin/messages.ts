@@ -2,7 +2,6 @@ import { defineMessages } from "@quickben/admin/i18n";
 
 import type { MessageKey } from "@quickben/admin/i18n";
 
-/** The text of the screens, in English and Spanish. */
 export const supportMessages = defineMessages("support", {
   en: {
     "nav.support": "Support",

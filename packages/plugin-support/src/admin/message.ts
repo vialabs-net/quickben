@@ -12,7 +12,6 @@ import type { MessageDocument } from "../document";
 import type { VariableValues } from "../message";
 import type { IncidentDetail, SavedReplyInfo, SupportOptionsData } from "../schemas";
 
-/** The tab of the composer for notes of the team. */
 export const NOTE = "note";
 const SAVE_AFTER = 700;
 
@@ -20,7 +19,6 @@ export interface Written {
   readonly channel: string;
   readonly subject: string;
   readonly body: MessageDocument;
-  /** The saved reply it started from. */
   readonly reply: string | null;
 }
 
@@ -50,13 +48,11 @@ export function useMissing({ subject, body }: Written, values: VariableValues | 
     .map((name) => variables.find(({ key }) => key === name)?.label ?? name);
 }
 
-/** The channels to write to the person of a case. None when it is about the app. */
 export function useChannels({ process }: IncidentDetail) {
   const { channels, processes } = useOptions();
   return processes.some(({ id, system }) => id === process && system) ? [] : channels;
 }
 
-/** Whether they already got a message. */
 export const isAnswered = ({ events }: Pick<IncidentDetail, "events">): boolean =>
   events.some(({ type }) => type === "sent");
 
@@ -132,13 +128,11 @@ export function useMessage(incident: IncidentDetail) {
     };
     pending.current = { timer: setTimeout(send, SAVE_AFTER), save: send };
   };
-  /** Save now what is still waiting. */
   const flush = () => {
     if (!pending.current) return;
     clearTimeout(pending.current.timer);
     pending.current.save();
   };
-  // When the page is left.
   useEffect(() => flush, []);
 
   const change = (next: Partial<Written>, unfinished = isUnfinished) => {
@@ -147,7 +141,6 @@ export function useMessage(incident: IncidentDetail) {
     setUnfinished(unfinished);
     save(message);
   };
-  /** Put other content in the editor. */
   const replace = (message: Written, { keep = false }: { readonly keep?: boolean } = {}) => {
     setWritten(message);
     setUnfinished(false);
@@ -155,7 +148,6 @@ export function useMessage(incident: IncidentDetail) {
     setVersion((current) => current + 1);
     if (keep) save(message);
   };
-  /** Nothing is left to save. */
   const clear = () => {
     cancel();
     setSaved("untouched");

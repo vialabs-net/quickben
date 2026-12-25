@@ -1,15 +1,6 @@
 "use client";
 
-import {
-  ArrowRight,
-  Check,
-  ChevronDown,
-  CloudOff,
-  Ellipsis,
-  RotateCcw,
-  Tag,
-  UsersRound,
-} from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Ellipsis, RotateCcw, Tag, UsersRound } from "lucide-react";
 import { useState } from "react";
 
 import { paths, useBoard, useIncident } from "./api";
@@ -18,7 +9,16 @@ import { causeText } from "./board-page";
 import { AssigneeItems, StatusItems } from "./case-menus";
 import { CausePicker } from "./cause-picker";
 import { Composer } from "./composer";
-import { Go, useGo, useNow, useOptions, usePreference, useRoute, useText } from "./context";
+import {
+  calling,
+  Go,
+  useGo,
+  useNow,
+  useOptions,
+  usePreference,
+  useRoute,
+  useText,
+} from "./context";
 import { CauseDialog, ContactDialog, HandOffDialog, ReopenDialog, ResolveDialog } from "./dialogs";
 import { personName } from "./format";
 import { line, StatusIcon } from "./icons";
@@ -31,8 +31,9 @@ import {
   buttonLook,
   Crumbs,
   DueText,
-  Empty,
+  Failed,
   Loading,
+  Missing,
   Steps,
   Tabs,
 } from "./parts";
@@ -47,7 +48,6 @@ import type { Device } from "./preview";
 type Part = "history" | "reply" | "preview" | "data";
 type Opened = "resolve" | "reopen" | "contact" | "handoff" | { readonly create: string };
 
-/** The state of the case and who has it. */
 function CaseSelects({
   incident,
   onResolve,
@@ -133,12 +133,7 @@ function CauseLine({
           </Go>
           <span className="qbs-soft">{origin()}</span>
           {canChange && !cause.confirmed && detectedCause && (
-            <ActionButton
-              small
-              onClick={() => {
-                choose(cause.id);
-              }}
-            >
+            <ActionButton small onClick={calling(choose, cause.id)}>
               {t("cause.confirm")}
             </ActionButton>
           )}
@@ -181,11 +176,7 @@ function useQueue(id: string) {
   const back = formatQuery(query);
   const index = queue.findIndex((card) => card.id === id);
   const stepTo = (next: Card | undefined) =>
-    next
-      ? () => {
-          go(`/incidents/${next.id}${back}`);
-        }
-      : null;
+    next ? calling(go, `/incidents/${next.id}${back}`) : null;
   return {
     back,
     place: index + 1,
@@ -258,7 +249,6 @@ function CaseDialogs({
   }
 }
 
-/** The data of the case, or the message as the person will get it. */
 function CaseSide({
   incident,
   message,
@@ -321,9 +311,7 @@ function CaseSide({
           incident={incident}
           now={now}
           asked={message.requests}
-          onContact={() => {
-            onOpen("contact");
-          }}
+          onContact={calling(onOpen, "contact")}
           onAsk={
             target
               ? (key, question) => {
@@ -333,12 +321,7 @@ function CaseSide({
               : null
           }
         >
-          <CaseSelects
-            incident={incident}
-            onResolve={() => {
-              onOpen("resolve");
-            }}
-          />
+          <CaseSelects incident={incident} onResolve={calling(onOpen, "resolve")} />
         </SidePanel>
       )}
     </aside>
@@ -361,9 +344,7 @@ function Case({ incident }: Readonly<{ incident: IncidentDetail }>) {
     <ActionButton
       small={small}
       icon={canResolve ? Check : RotateCcw}
-      onClick={() => {
-        setOpened(canResolve ? "resolve" : "reopen");
-      }}
+      onClick={calling(setOpened, canResolve ? "resolve" : "reopen")}
     >
       {t(canResolve ? "action.resolve" : "action.reopen")}
     </ActionButton>
@@ -390,19 +371,9 @@ function Case({ incident }: Readonly<{ incident: IncidentDetail }>) {
           </div>
           <span className="qbs-end" />
           <span className="qbs-desk-only">
-            <CaseSelects
-              incident={incident}
-              onResolve={() => {
-                setOpened("resolve");
-              }}
-            />
+            <CaseSelects incident={incident} onResolve={calling(setOpened, "resolve")} />
             {canResolve && (
-              <CaseMore
-                incident={incident}
-                onHandOff={() => {
-                  setOpened("handoff");
-                }}
-              />
+              <CaseMore incident={incident} onHandOff={calling(setOpened, "handoff")} />
             )}
             {closing(false)}
           </span>
@@ -434,9 +405,7 @@ function Case({ incident }: Readonly<{ incident: IncidentDetail }>) {
             onWide={(value) => {
               setWide(value ? "wide" : "normal");
             }}
-            onContact={() => {
-              setOpened("contact");
-            }}
+            onContact={calling(setOpened, "contact")}
             onNext={queue.first}
           />
         </section>
@@ -446,20 +415,12 @@ function Case({ incident }: Readonly<{ incident: IncidentDetail }>) {
           part={part}
           canWrite={canWrite}
           isWide={isWide}
-          onAsk={() => {
-            setPart("reply");
-          }}
+          onAsk={calling(setPart, "reply")}
           onOpen={setOpened}
         />
       </div>
       {opened && (
-        <CaseDialogs
-          incident={incident}
-          opened={opened}
-          onClose={() => {
-            setOpened(null);
-          }}
-        />
+        <CaseDialogs incident={incident} opened={opened} onClose={calling(setOpened, null)} />
       )}
     </>
   );
@@ -470,20 +431,9 @@ export function IncidentPage({ id }: Readonly<{ id: string }>) {
   const { data, error, mutate } = useIncident(id);
   if (data) return <Case key={id} incident={data} />;
   if (!error) return <Loading label={t("board.loading")} />;
-  const isGone = error.status === 404;
-  return (
-    <Empty
-      icon={CloudOff}
-      title={t(isGone ? "case.notFound" : "case.failed")}
-      text={t(isGone ? "case.notFoundHint" : "board.failedHint")}
-    >
-      {isGone ? (
-        <Go to="" className={buttonLook("secondary")}>
-          {t("action.back", { name: t("board.title") })}
-        </Go>
-      ) : (
-        <ActionButton onClick={() => void mutate()}>{t("action.retry")}</ActionButton>
-      )}
-    </Empty>
+  return error.status === 404 ? (
+    <Missing title={t("case.notFound")} text={t("case.notFoundHint")} back={t("board.title")} />
+  ) : (
+    <Failed title={t("case.failed")} onRetry={mutate} />
   );
 }

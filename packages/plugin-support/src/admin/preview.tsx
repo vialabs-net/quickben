@@ -17,7 +17,6 @@ export interface PreviewRequest {
   readonly subject: string;
   readonly body: MessageDocument;
   readonly incidents: readonly string[];
-  /** Whose message to show. */
   readonly sample?: string;
 }
 

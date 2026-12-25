@@ -6,11 +6,9 @@ import { useSupport } from "./context";
 
 import type { Board, CauseDetail, CauseInfo, IncidentDetail, SupportOptionsData } from "../schemas";
 
-/** The API refused or did not answer. */
 export class ApiError extends Error {
   constructor(
     message: string,
-    /** 0 when there was no answer. */
     readonly status: number,
     /** Why the plugin refused it, e.g. `already_open`. */
     readonly reason: string | null = null,
@@ -34,7 +32,6 @@ export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 export type Send = (url: string, init: RequestInit) => Promise<Response>;
 
 export interface Api {
-  /** Without a slash at the end. */
   readonly url: string;
   readonly send: Send;
 }

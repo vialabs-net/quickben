@@ -12,22 +12,12 @@ import {
   updateCause,
 } from "../src";
 
-import {
-  choose,
-  click,
-  leave,
-  openConsole,
-  press,
-  refusing,
-  seen,
-  threePeople,
-  type,
-} from "./console";
+import { choose, click, leave, openConsole, press, seen, threePeople, type } from "./console";
 import { causeByCode, incidentsIn } from "./read";
-import { actor, ago, hour } from "./setup";
+import { actor, ago, hour, refusing, sentTo } from "./setup";
 
 import type { IncidentRecord } from "../src";
-import type { App, OpenOptions } from "./console";
+import type { OpenOptions } from "./console";
 import type { Shop } from "./setup";
 
 const four = (shop: Shop) => {
@@ -58,9 +48,6 @@ const confirm = async (count: number) => {
 };
 const side = () => screen.getByRole("complementary", { name: "People and preview" });
 const row = (name: string) => within(side()).getByText(name).closest("li") ?? document.body;
-const addresses = ({ messages }: App["outbox"]) =>
-  messages.map(({ to }) => to[0]?.address ?? "").toSorted((a, b) => a.localeCompare(b));
-
 describe("the message for a group", () => {
   it("goes to the people support chose, one email each, after seeing who they are", async () => {
     const { outbox, qb } = await openGroup();
@@ -83,7 +70,7 @@ describe("the message for a group", () => {
 
     await confirm(2);
     await seen("2 emails sent");
-    expect(addresses(outbox)).toEqual(["ada@example.com", "hedy@example.com"]);
+    expect(sentTo(outbox)).toEqual(["ada@example.com", "hedy@example.com"]);
     expect(outbox.messages[0]?.text).toContain("Hi ");
     const waiting = (await incidentsIn(qb)).filter(({ status }) => status === "waiting");
     expect(waiting).toHaveLength(2);
@@ -157,7 +144,7 @@ describe("the message for a group", () => {
     await seen("4 of 4 chosen");
     await confirm(4);
     await seen("4 emails sent");
-    expect(addresses(closed.outbox)).toEqual([
+    expect(sentTo(closed.outbox)).toEqual([
       "ada@new.example",
       "grace@example.com",
       "hedy@example.com",
@@ -186,7 +173,7 @@ describe("the message for a group", () => {
     fireEvent.click(again());
     await leave();
     await seen("3 emails sent");
-    expect(addresses(outbox)).toEqual(["ada@example.com", "grace@example.com", "hedy@new.example"]);
+    expect(sentTo(outbox)).toEqual(["ada@example.com", "grace@example.com", "hedy@new.example"]);
   });
 
   it("is for the people seen when it was opened", async () => {
@@ -207,7 +194,7 @@ describe("the message for a group", () => {
     await seen("1 of 4 chosen");
     await confirm(1);
     await seen("1 email sent");
-    expect(addresses(outbox)).toEqual(["hedy@example.com"]);
+    expect(sentTo(outbox)).toEqual(["hedy@example.com"]);
   });
 
   it("leaves unmarked who already has a message", async () => {

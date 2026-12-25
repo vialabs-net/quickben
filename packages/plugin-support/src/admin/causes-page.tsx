@@ -1,16 +1,25 @@
 "use client";
 
-import { ArrowDown, CircleHelp, CloudOff, Merge, Plus, Search, Tags } from "lucide-react";
+import { ArrowDown, CircleHelp, Merge, Plus, Search, Tags } from "lucide-react";
 import { useState } from "react";
 
 import { useBoard, useCauses } from "./api";
 import { ALL, isOpen } from "./board";
 import { RisingChip } from "./board-page";
-import { Go, useGo, useOptions, useText } from "./context";
+import { calling, Go, useGo, useOptions, useText } from "./context";
 import { CauseDialog, MergeDialog } from "./dialogs";
 import { placesOf, typical } from "./format";
 import { line, PlaceIcon } from "./icons";
-import { ActionButton, buttonLook, Crumbs, Empty, Loading, ProcessTabs, SearchBox } from "./parts";
+import {
+  ActionButton,
+  buttonLook,
+  Crumbs,
+  Empty,
+  Failed,
+  Loading,
+  ProcessTabs,
+  SearchBox,
+} from "./parts";
 import { plainText, similarTo } from "./search";
 
 import type { CauseInfo } from "../schemas";
@@ -22,7 +31,6 @@ const compare: Readonly<Record<Order, (a: CauseInfo, b: CauseInfo) => number>> =
   time: (a, b) => (b.counts.medianMinutes ?? 0) - (a.counts.medianMinutes ?? 0),
 };
 
-/** Days of the small chart of a row. */
 const DAYS = 10;
 
 /** The cases of the last days in ten bars, three days each. */
@@ -111,7 +119,6 @@ function CauseRow({
 
 type Opened = { readonly create: string } | { readonly merge: CauseInfo };
 
-/** The catalog: why people get stuck, how often, and what to answer. */
 export function CausesPage() {
   const { t } = useText();
   const go = useGo();
@@ -148,17 +155,10 @@ export function CausesPage() {
       cause.title,
       named.filter(({ id, process: own }) => id !== cause.id && own === cause.process),
     );
-  const close = () => {
-    setOpened(null);
-  };
+  const close = calling(setOpened, null);
   const head = (id: Order, isRight = false) => (
     <th scope="col" aria-sort={id === order ? "descending" : undefined}>
-      <button
-        type="button"
-        onClick={() => {
-          setOrder(id);
-        }}
-      >
+      <button type="button" onClick={calling(setOrder, id)}>
         {isRight && id === order && <ArrowDown {...line(12)} />}
         {t(`causes.by.${id}`)}
         {!isRight && id === order && <ArrowDown {...line(12)} />}
@@ -173,13 +173,7 @@ export function CausesPage() {
         <div className="qbs-title-row">
           <h1 className="qbs-alone">{t("causes.title")}</h1>
           <span className="qbs-end" />
-          <ActionButton
-            look="primary"
-            icon={Plus}
-            onClick={() => {
-              setOpened({ create: "" });
-            }}
-          >
+          <ActionButton look="primary" icon={Plus} onClick={calling(setOpened, { create: "" })}>
             {t("cause.create")}
           </ActionButton>
         </div>
@@ -213,9 +207,7 @@ export function CausesPage() {
           </div>
         )}
         {error && !data && (
-          <Empty icon={CloudOff} title={t("causes.failed")} text={t("causes.failedHint")}>
-            <ActionButton onClick={() => void mutate()}>{t("action.retry")}</ActionButton>
-          </Empty>
+          <Failed title={t("causes.failed")} text={t("causes.failedHint")} onRetry={mutate} />
         )}
         {!data && !error && <Loading label={t("causes.loading")} />}
         {rows.length > 0 && (
@@ -238,9 +230,7 @@ export function CausesPage() {
                     key={cause.id}
                     cause={cause}
                     {...(similar ? { similar } : {})}
-                    onMerge={() => {
-                      setOpened({ merge: cause });
-                    }}
+                    onMerge={calling(setOpened, { merge: cause })}
                   />
                 );
               })}
@@ -253,11 +243,7 @@ export function CausesPage() {
             title={t(words ? "board.noResults" : "causes.none")}
             text={words ? t("causes.noMatch", { search: search.trim() }) : t("causes.noneHint")}
           >
-            <ActionButton
-              onClick={() => {
-                setOpened({ create: search.trim() });
-              }}
-            >
+            <ActionButton onClick={calling(setOpened, { create: search.trim() })}>
               {t(words ? "causes.createThis" : "cause.create")}
             </ActionButton>
           </Empty>

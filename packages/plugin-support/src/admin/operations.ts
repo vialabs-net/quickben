@@ -46,7 +46,6 @@ export function useCaseOperations() {
     );
 
   const personOf = ({ name }: CaseRef) => firstName(name) || t("case.anonymous");
-  /** Leave a case as it was, with who had it. */
   const restore = ({ id, status, assignee }: CaseRef) =>
     void act(async () => {
       await send("PUT", `${paths.incident(id)}/status`, { status });
@@ -104,7 +103,6 @@ export function useCaseOperations() {
       return null;
     });
   };
-  /** Send a message to the user, as the person of the case would get it. */
   const test = async (incident: string, message: OutgoingMessage) => {
     const result = await run(() =>
       send<{ to: string; error: string | null }>("POST", "/support/replies/test", {

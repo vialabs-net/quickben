@@ -1,4 +1,3 @@
-/** Stored shapes of the plugin's collections, as the plugin reads them. */
 import type { MessageDocument } from "./document";
 import type { Facts, Related, Resolver, Severity } from "./process";
 
@@ -19,7 +18,6 @@ export const resolvers = [
   "provider",
 ] as const satisfies readonly Resolver[];
 
-/** Who did something: a person of support, the detector, an automated agent, or the customer. */
 export const actorKinds = ["staff", "system", "agent", "customer"] as const;
 export type ActorKind = (typeof actorKinds)[number];
 
@@ -59,7 +57,6 @@ export interface Datum {
 }
 export type DatumMap = Readonly<Record<string, Datum>>;
 
-/** Why an incident closed. `duplicate` names the incident that stays. */
 export interface Resolution {
   readonly type: "staff" | "done" | "duplicate" | "erased";
   readonly text?: string;
@@ -72,9 +69,7 @@ export interface Contact {
   readonly phone?: string;
 }
 
-/** A reply of the catalog, ready to use. */
 export interface SavedReply {
-  /** Unique in the catalog. */
   readonly id: string;
   readonly name: string;
   readonly subject: string;
@@ -94,7 +89,6 @@ export interface IncidentRecord extends System {
   readonly resolver: Resolver;
   readonly resolverName: string | null;
   readonly summary: string | null;
-  /** The cause in force. */
   readonly cause: string;
   readonly detectedCause: string | null;
   readonly confirmedCause: string | null;
@@ -106,14 +100,11 @@ export interface IncidentRecord extends System {
   readonly phone: string | null;
   readonly contact: Contact | null;
   readonly facts: Facts;
-  /** The facts when the incident opened. */
   readonly openedFacts: Facts;
   readonly related: Related | null;
   readonly data: DatumMap;
   readonly deadlines: Deadlines;
-  /** The next deadline that has not passed. */
   readonly dueAt: string | null;
-  /** The last message did not arrive. */
   readonly undelivered: string | null;
   /** Ids of the saved replies sent to the person. */
   readonly usedReplies: readonly string[];
@@ -196,7 +187,6 @@ export const actionStates = [
 ] as const;
 export type ActionState = (typeof actionStates)[number];
 
-/** What an action sends. */
 export interface ActionContent {
   /** With its variables, to write it again. `sentSubject` has their values. */
   readonly subject?: string;

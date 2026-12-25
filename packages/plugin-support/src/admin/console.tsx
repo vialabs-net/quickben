@@ -1,7 +1,7 @@
 "use client";
 
 import { Toast } from "@quickben/admin/ui";
-import { CloudOff } from "lucide-react";
+import { Lock } from "lucide-react";
 import { useMemo, useState } from "react";
 import { SWRConfig } from "swr";
 
@@ -14,7 +14,7 @@ import { OptionsContext, SupportContext, useRoute, useText } from "./context";
 import { GroupPage } from "./group-page";
 import { IncidentPage } from "./incident-page";
 import { GRACE, useOutboxState } from "./outbox";
-import { ActionButton, Empty, Loading } from "./parts";
+import { Empty, Failed, Loading } from "./parts";
 import { ReplyPage } from "./reply-page";
 import { UnclassifiedPage } from "./unclassified-page";
 
@@ -60,17 +60,10 @@ function Content() {
     );
   }
   if (!error) return <Loading label={t("board.loading")} />;
-  const isForbidden = error.status === 401 || error.status === 403;
-  return (
-    <Empty
-      icon={CloudOff}
-      title={t(isForbidden ? "console.forbidden" : "board.failed")}
-      text={t(isForbidden ? "console.forbiddenHint" : "board.failedHint")}
-    >
-      {!isForbidden && (
-        <ActionButton onClick={() => void mutate()}>{t("action.retry")}</ActionButton>
-      )}
-    </Empty>
+  return error.status === 401 || error.status === 403 ? (
+    <Empty icon={Lock} title={t("console.forbidden")} text={t("console.forbiddenHint")} />
+  ) : (
+    <Failed title={t("board.failed")} onRetry={mutate} />
   );
 }
 

@@ -4,7 +4,6 @@ import type { Block, Inline, List, MessageDocument } from "./document";
 export const linkPattern = /^(?:https?:\/\/|mailto:|tel:)\S+$/i;
 export const imagePattern = /^https:\/\/\S+$/i;
 
-/** Values of the variables of a message, by name. */
 export type VariableValues = Readonly<Record<string, string>>;
 
 const TOKEN = /\{\{\s*([a-z][\w-]{0,39})\s*\}\}/i;
@@ -88,7 +87,6 @@ export const fillKnown = (line: string, values: VariableValues): string =>
     })
     .join("");
 
-/** The variables of one line of text, such as a subject, with their values. */
 export const fillLine = (line: string, values: VariableValues): string =>
   fillInline(inlineOf(line), values)
     .map((node) => (node.type === "text" ? node.text : ""))
@@ -150,7 +148,6 @@ export function documentToText(document: MessageDocument, values?: VariableValue
     .join("\n\n");
 }
 
-/** Whether there is nothing to send. */
 export const isEmptyDocument = (document: MessageDocument): boolean =>
   document.content.every(
     (node) =>
@@ -167,7 +164,6 @@ interface AnyNode {
 const namesIn = ({ type, attrs, content = [] }: AnyNode): string[] =>
   type === "variable" && attrs && "name" in attrs ? [String(attrs.name)] : content.flatMap(namesIn);
 
-/** Names of the variables a message uses, in order. */
 export const variablesOf = (subject: string, { content }: MessageDocument): string[] => [
   ...new Set([...inlineOf(subject), ...content].flatMap(namesIn)),
 ];

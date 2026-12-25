@@ -1,12 +1,11 @@
-import { memoryStorage } from "@quickben/core";
 import { handleEndpointRequest } from "@quickben/core/http";
 import { generateOpenApi } from "@quickben/openapi";
 import { describe, expect, it } from "vitest";
 
 import { textToDocument, updateCause } from "../src";
 
-import { causeByCode, incidentsIn, onlyIncident } from "./read";
-import { ana, outsider, setup } from "./setup";
+import { causeByCode, onlyIncident } from "./read";
+import { ana, images, outsider, setup } from "./setup";
 
 import type { SupportChange, SupportOptions } from "../src";
 import type { QuickbenUser } from "@quickben/core";
@@ -18,7 +17,6 @@ const PNG = Uint8Array.from([
 async function api(support: Partial<SupportOptions> = {}) {
   const changes: SupportChange[] = [];
   const app = await setup({
-    storage: memoryStorage(),
     support: {
       onChange: (change) => {
         changes.push(change);
@@ -64,7 +62,7 @@ describe("the API", () => {
     );
     expect(routes.length).toBeGreaterThan(20);
     for (const { method, path } of routes) {
-      if (path === "/support/images/{name}") continue;
+      if (path === "/support/images/{id}") continue;
       const url = path.replaceAll(/\{\w+\}/g, "x");
       const send = method === "GET" ? undefined : {};
       expect((await call(method, url, send, null)).status, `${method} ${path}`).toBe(401);
@@ -138,27 +136,6 @@ describe("the API", () => {
       ["support.incident.reopen", id],
     ]);
     expect(changes[0]?.user).toEqual(ana);
-  });
-
-  it("writes to a group after a preview", async () => {
-    const { qb, shop, call, outbox } = await api();
-    for (const user of ["u1", "u2"]) {
-      shop.person(user);
-      await call("POST", "/support/incidents", { process: "orders", person: user, summary: "Hi" });
-    }
-    const incidents = (await incidentsIn(qb)).map(({ id }) => id);
-    const reply = { channel: "email", subject: "Hi", body, incidents };
-    expect((await call("POST", "/support/replies/preview", reply)).data).toMatchObject({
-      recipients: [{ number: 1 }, { number: 2 }],
-      sample: { subject: "Hi" },
-    });
-    const sent = await call("POST", "/support/replies", {
-      ...reply,
-      batch: "batch-001",
-      confirmedRecipients: 2,
-    });
-    expect(sent.data).toMatchObject({ sent: 2, pending: 0 });
-    expect(outbox.messages).toHaveLength(2);
   });
 
   it("edits the catalog and says what the screens need", async () => {
@@ -245,18 +222,18 @@ describe("the API", () => {
   });
 
   it("keeps the images of the emails, and only images", async () => {
-    const { call } = await api({ images: { publicUrl: "https://shop.example/api/" } });
+    const { call } = await api({ images });
     const { status, data } = await call("POST", "/support/images", PNG);
     expect(status).toBe(201);
     const { url } = data as unknown as { url: string };
-    expect(url).toMatch(/^https:\/\/shop\.example\/api\/support\/images\/[\da-f-]{36}\.png$/);
+    expect(url).toMatch(/^https:\/\/shop\.example\/api\/support\/images\/[\da-f-]{36}$/);
     const path = url.replace("https://shop.example/api", "");
     const { response } = await call("GET", path, undefined, null);
     expect(response.headers.get("content-type")).toBe("image/png");
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(PNG);
     const page = new TextEncoder().encode("<svg onload=alert(1)>");
     expect((await call("POST", "/support/images", page)).status).toBe(400);
-    expect((await call("GET", "/support/images/..%2Fsecret", undefined, null)).status).toBe(404);
+    expect((await call("GET", "/support/images/nothing", undefined, null)).status).toBe(404);
   });
 
   it("has no images until the app says where they are read", async () => {

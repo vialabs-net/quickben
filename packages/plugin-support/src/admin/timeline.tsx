@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { useOptions, useText } from "./context";
+import { calling, useOptions, useText } from "./context";
 import { eventText } from "./event-text";
 import { capital, clock, dayName, dayOffset, excerptOf, factValues, firstName } from "./format";
 import { line, PlaceIcon } from "./icons";
@@ -46,13 +46,7 @@ function Message({ event }: Readonly<{ event: IncidentEvent }>) {
     <li className="qbs-event-card">
       <Avatar name={actorName ?? ""} small />
       <article className="qbs-mail" data-bad={isFailed || undefined}>
-        <button
-          type="button"
-          aria-expanded={isOpen}
-          onClick={() => {
-            setOpen(!isOpen);
-          }}
-        >
+        <button type="button" aria-expanded={isOpen} onClick={calling(setOpen, !isOpen)}>
           <span className="qbs-mail-top">
             <b>{isText(data.subject) ? data.subject : t("event.message")}</b>
             <span className="qbs-mail-state">
@@ -139,7 +133,6 @@ function Entry({ event, incident }: Readonly<{ event: IncidentEvent; incident: I
   );
 }
 
-/** Everything that happened in a case, oldest first. It opens at the end. */
 export function Timeline({ incident, now }: Readonly<{ incident: IncidentDetail; now: Date }>) {
   const { i18n, t } = useText();
   const list = useRef<HTMLDivElement>(null);

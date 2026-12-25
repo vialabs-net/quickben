@@ -23,7 +23,6 @@ const reasons = {
   recipients_changed: "error.recipients_changed",
 } as const satisfies Readonly<Record<string, SupportMessageKey>>;
 
-/** What went wrong, for the person who tried. */
 export function useErrorText() {
   const { t } = useText();
   return (error: unknown): string => {

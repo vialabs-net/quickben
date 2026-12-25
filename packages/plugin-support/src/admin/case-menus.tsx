@@ -14,7 +14,6 @@ import type { Status } from "../records";
 import type { IncidentDetail } from "../schemas";
 import type { CaseRef } from "./operations";
 
-/** The states a case can go to. */
 export function StatusItems({
   card,
   onMove,
@@ -34,7 +33,6 @@ export function StatusItems({
   ));
 }
 
-/** Who can have a case: the user first. */
 export function AssigneeItems({ card }: Readonly<{ card: CaseRef }>) {
   const { t } = useText();
   const { staff, user } = useOptions();
@@ -63,7 +61,6 @@ export function AssigneeItems({ card }: Readonly<{ card: CaseRef }>) {
   });
 }
 
-/** When to look at a case again, if nobody answers. */
 export function ReviewMenu({
   incident: { id, reviews, deadlines },
 }: Readonly<{ incident: Pick<IncidentDetail, "id" | "reviews" | "deadlines"> }>) {

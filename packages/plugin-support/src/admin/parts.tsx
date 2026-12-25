@@ -7,6 +7,7 @@ import {
   ChevronRight,
   ChevronUp,
   CircleDashed,
+  CloudOff,
   Flag,
   History,
   Search,
@@ -18,7 +19,7 @@ import { Fragment, useEffect, useId, useRef } from "react";
 
 import { useAction } from "./action";
 import { ALL } from "./board";
-import { Go, useOptions, useText } from "./context";
+import { calling, Go, useOptions, useText } from "./context";
 import { dueOf, initials, placeOf } from "./format";
 import { line, PlaceIcon } from "./icons";
 
@@ -102,7 +103,6 @@ export function IconButton({
   );
 }
 
-/** Initials of a person of support, or an empty circle when nobody has the case. */
 export function Avatar({
   name,
   small = false,
@@ -154,7 +154,6 @@ export function DueText({
   );
 }
 
-/** Where a case comes from. */
 export function CardPlace({ card }: Readonly<{ card: Card }>) {
   const { i18n } = useText();
   const { icons, texts, title } = placeOf(i18n, useOptions(), card);
@@ -178,7 +177,6 @@ export interface TabOption<T extends string> {
   readonly icon?: LucideIcon;
 }
 
-/** Tabs that change a part of the page. */
 export function Tabs<T extends string>({
   label,
   options,
@@ -200,9 +198,7 @@ export function Tabs<T extends string>({
           type="button"
           role="tab"
           aria-selected={id === value}
-          onClick={() => {
-            onChange(id);
-          }}
+          onClick={calling(onChange, id)}
         >
           {Icon && <Icon {...line(15)} />}
           {name}
@@ -212,7 +208,6 @@ export function Tabs<T extends string>({
   );
 }
 
-/** Two ways to see the same, as icons. */
 export function Pair<T extends string>({
   label,
   options,
@@ -233,9 +228,7 @@ export function Pair<T extends string>({
           aria-pressed={id === value}
           aria-label={name}
           title={name}
-          onClick={() => {
-            onChange(id);
-          }}
+          onClick={calling(onChange, id)}
         >
           <Icon {...line(15)} />
         </button>
@@ -244,7 +237,6 @@ export function Pair<T extends string>({
   );
 }
 
-/** Two or three choices side by side. */
 export function Choices<T extends string>({
   label,
   options,
@@ -266,9 +258,7 @@ export function Choices<T extends string>({
             name={name}
             className="qbs-hidden"
             checked={id === value}
-            onChange={() => {
-              onChange(id);
-            }}
+            onChange={calling(onChange, id)}
           />
           <span>{text}</span>
         </label>
@@ -293,6 +283,36 @@ export function Empty({
   );
 }
 
+export function Failed({
+  title,
+  text,
+  onRetry,
+}: Readonly<{ title: string; text?: string; onRetry: () => Promise<unknown> }>) {
+  const { t } = useText();
+  return (
+    <Empty icon={CloudOff} title={title} text={text ?? t("board.failedHint")}>
+      <ActionButton onClick={() => void onRetry()}>{t("action.retry")}</ActionButton>
+    </Empty>
+  );
+}
+
+/** Something that is not there, with the way back. `to` is the page above. */
+export function Missing({
+  title,
+  text,
+  to = "",
+  back,
+}: Readonly<{ title: string; text: string; to?: string; back: string }>) {
+  const { t } = useText();
+  return (
+    <Empty icon={CloudOff} title={title} text={text}>
+      <Go to={to} className={buttonLook("secondary")}>
+        {t("action.back", { name: back })}
+      </Go>
+    </Empty>
+  );
+}
+
 export const Loading = ({ label }: Readonly<{ label: string }>) => (
   <div className="qbs-loading" aria-busy="true" aria-label={label} />
 );
@@ -304,7 +324,6 @@ export interface CrumbsProps {
   readonly children?: ReactNode;
 }
 
-/** The path at the top of a page. */
 export function Crumbs({ path, here, children }: CrumbsProps) {
   const { t } = useText();
   const [back, name] = path.at(-1) ?? ["", ""];
@@ -332,7 +351,6 @@ export function Crumbs({ path, here, children }: CrumbsProps) {
   );
 }
 
-/** The place in a list, with the case before and the one after. */
 export function Steps({
   place,
   count,
@@ -401,7 +419,6 @@ export function SearchBox({
   );
 }
 
-/** All the processes and each one, with how many there are. */
 export function ProcessTabs({
   all,
   value,
@@ -418,14 +435,7 @@ export function ProcessTabs({
   return (
     <div className="qbs-tabs" role="group" aria-label={t("board.process")}>
       {[{ id: ALL, label: all }, ...processes].map(({ id, label }) => (
-        <button
-          key={id}
-          type="button"
-          aria-pressed={id === value}
-          onClick={() => {
-            onChange(id);
-          }}
-        >
+        <button key={id} type="button" aria-pressed={id === value} onClick={calling(onChange, id)}>
           {i18n.text(label)}
           {count && <span className="qbs-num">{count(id)}</span>}
         </button>
@@ -438,10 +448,8 @@ export interface DialogProps {
   readonly title: string;
   readonly sub?: ReactNode;
   readonly wide?: boolean;
-  /** Text of the button that does it. */
   readonly action: string;
   readonly disabled?: boolean;
-  /** Left side of the footer. */
   readonly note?: ReactNode;
   /** The form closes when it is done, and stays when it fails. */
   readonly onSubmit: () => unknown;
@@ -509,7 +517,6 @@ export function Dialog({
   );
 }
 
-/** A label with its input. `group` for the ones with several controls. */
 export function Field({
   label,
   hint,
@@ -535,11 +542,9 @@ export interface TextInputProps {
   readonly placeholder?: string;
   readonly maxLength?: number;
   readonly type?: "text" | "email";
-  /** Several lines. It grows with what is written. */
   readonly rows?: number;
 }
 
-/** A text of a form. */
 export function TextInput({
   onChange,
   label,

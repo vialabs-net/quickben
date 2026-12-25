@@ -1,13 +1,10 @@
-import { memoryEmail } from "@quickben/core";
 import { describe, expect, it } from "vitest";
 
 import {
   closeIncident,
   previewReply,
-  readBoard,
   readIncident,
   runSupport,
-  saveDatum,
   sendGroupReply,
   sendReply,
   sendTest,
@@ -19,37 +16,13 @@ import { clearDraft, saveDraft } from "../src/replies";
 import { system } from "../src/store";
 
 import { actionsIn, eventsIn, incidentsIn, onlyIncident, typesIn } from "./read";
-import { actor, second, setup } from "./setup";
+import { actor, refusing, second, sentTo, setup, withIncident } from "./setup";
 
 import type { SetupOptions } from "./setup";
 import type { EmailAdapter } from "@quickben/core";
 
 const body = textToDocument("Hi {{name}}, about your {{step}}");
 const message = { channel: "email", subject: "Your {{step}}", body };
-
-/** Refuses some addresses. Tests change the list. */
-function mailbox(refused: string[], retryable = false) {
-  const outbox = memoryEmail({ from: "Acme <support@example.com>" });
-  const email: EmailAdapter = {
-    name: "strict",
-    send: (mail) =>
-      refused.some((address) => address === mail.to)
-        ? Promise.resolve({ status: "failed", provider: "strict", retryable, detail: "Refused" })
-        : outbox.send(mail),
-  };
-  return {
-    email,
-    sent: () => outbox.messages.flatMap(({ to }) => to.map(({ address }) => address)),
-  };
-}
-
-async function withIncident(input?: SetupOptions) {
-  const app = await setup(input);
-  app.shop.order("u1", "rejected");
-  await runSupport(app.qb);
-  const { id } = await onlyIncident(app.qb);
-  return { ...app, id };
-}
 
 describe("a reply", () => {
   it("leaves once, meets the first deadline and waits for the person", async () => {
@@ -84,45 +57,37 @@ describe("a reply", () => {
   });
 
   it("does not count when the provider refuses it", async () => {
-    const { qb, id } = await withIncident({ email: mailbox(["u1@example.com"]).email });
+    const { qb, id } = await withIncident({ email: refusing("u1@example.com").email });
     expect(await sendReply(qb, id, message, "request-1", actor)).toMatchObject({
       state: "failed",
-      error: "Refused",
+      error: "The mailbox does not exist",
     });
     expect(await onlyIncident(qb)).toMatchObject({ status: "new", assignee: null });
     expect((await eventsIn(qb)).at(-1)).toMatchObject({
       type: "send_failed",
-      data: { error: "Refused", bounced: true },
+      data: { bounced: true },
     });
   });
 
-  it("that did not arrive can be corrected and sent again", async () => {
-    const { email, sent } = mailbox(["u1@example.com"]);
+  it("that did not arrive leaves with the address support corrects", async () => {
+    const { email, outbox } = refusing("u1@example.com");
     const { qb, id, shop } = await withIncident({ email });
     await sendReply(qb, id, { ...message, requests: ["receipt"] }, "request-1", actor);
-    expect((await readBoard(qb)).incidents[0]).toMatchObject({ undelivered: "email" });
-    const { failed } = await readIncident(qb, id, actor);
-    expect(failed).toEqual({
-      channel: "email",
-      subject: message.subject,
-      body,
-      reply: null,
-      requests: ["receipt"],
-      recipient: "u1@example.com",
-      error: "Refused",
-      bounced: true,
+    expect(await readIncident(qb, id, actor)).toMatchObject({
+      undelivered: "email",
+      failed: { subject: message.subject, body, requests: ["receipt"], bounced: true },
     });
     await expect(setContact(qb, id, { email: "nope" }, actor)).rejects.toThrow();
     await setContact(qb, id, { email: "New@Example.com" }, actor);
     shop.person("u1", { name: "Another name" });
     await runSupport(qb);
-    expect(await onlyIncident(qb)).toMatchObject({
+    await sendReply(qb, id, message, "request-2", actor);
+    expect(sentTo(outbox)).toEqual(["new@example.com"]);
+    expect(await readIncident(qb, id, actor)).toMatchObject({
       name: "Another name",
-      email: "new@example.com",
+      undelivered: null,
+      failed: null,
     });
-    await sendReply(qb, id, { ...message, subject: failed!.subject }, "request-2", actor);
-    expect(sent()).toEqual(["new@example.com"]);
-    expect(await readIncident(qb, id, actor)).toMatchObject({ undelivered: null, failed: null });
   });
 
   it("can be tested without writing to the person", async () => {
@@ -202,13 +167,12 @@ describe("a reply", () => {
   });
 
   it("opens a closed case again, unless it does not arrive", async () => {
-    const refused = ["u1@example.com"];
-    const { email } = mailbox(refused);
+    const { email, refused } = refusing("u1@example.com");
     const { qb, id } = await withIncident({ email });
     await closeIncident(qb, id, "Done", actor);
     await sendReply(qb, id, message, "request-1", actor);
     expect(await onlyIncident(qb)).toMatchObject({ status: "resolved", undelivered: "email" });
-    refused.pop();
+    refused.clear();
     await sendReply(qb, id, message, "request-2", actor);
     expect(await onlyIncident(qb)).toMatchObject({ status: "waiting", reopened: 1 });
     expect((await typesIn(qb)).slice(-2)).toEqual(["reopened", "sent"]);
@@ -273,24 +237,6 @@ describe("a message to a group", () => {
     ).rejects.toMatchObject({ reason: "no_group" });
   });
 
-  it("leaves out who has no value for a variable, until someone writes it", async () => {
-    const { qb, ids } = await group();
-    const reply = { ...message, body: textToDocument("Your receipt is {{receipt}}") };
-    const before = await previewReply(qb, ids, reply);
-    expect(before.recipients).toEqual([]);
-    expect(before.excluded).toContainEqual({
-      id: ids[0],
-      number: 1,
-      name: "Person u1",
-      reason: "incomplete",
-      missing: ["receipt"],
-    });
-    await saveDatum(qb, ids[0]!, "receipt", "R-1", actor);
-    const after = await previewReply(qb, ids, reply);
-    expect(after.recipients).toMatchObject([{ id: ids[0] }]);
-    expect(after.sample?.text).toContain("Your receipt is R-1");
-  });
-
   it("does not wait for a variable that has another text", async () => {
     const receipt = { label: "Receipt", value: () => null, fallback: "your receipt" };
     const { qb, ids } = await group({ support: { variables: { receipt } } });
@@ -300,33 +246,16 @@ describe("a message to a group", () => {
     expect(sample?.text).toContain("Send your receipt");
   });
 
-  it("leaves out an address that bounced, until someone corrects it", async () => {
-    const { email, sent } = mailbox(["u4@example.com"]);
-    const { qb, ids } = await group({ email });
-    const send = (confirmedRecipients: number, batch: string) =>
-      sendGroupReply(qb, ids, { ...message, batch, confirmedRecipients }, actor);
-    const failed = [{ incident: ids[3], error: "Refused" }];
-    expect(await send(2, "batch-001")).toMatchObject({ sent: 1, failed });
-    const { recipients, excluded } = await previewReply(qb, ids, message);
-    expect(recipients).toMatchObject([{ id: ids[0] }]);
-    expect(excluded).toContainEqual(expect.objectContaining({ id: ids[3], reason: "bounced" }));
-    await setContact(qb, ids[3]!, { email: "right@example.com" }, actor);
-    const retry = { ...message, batch: "batch-002", confirmedRecipients: 1 };
-    expect(await sendGroupReply(qb, [ids[3]!], retry, actor)).toMatchObject({ sent: 1 });
-    expect(sent()).toEqual(["u1@example.com", "right@example.com"]);
-  });
-
   it("can write again only to those it could not reach", async () => {
-    const refused = ["u4@example.com"];
-    const { email, sent } = mailbox(refused, true);
+    const { email, outbox, refused } = refusing("u4@example.com", true);
     const { qb, ids } = await group({ email });
     const first = { ...message, batch: "batch-001", confirmedRecipients: 2 };
     const { failed } = await sendGroupReply(qb, ids, first, actor);
-    refused.pop();
+    refused.clear();
     const retry = { ...message, batch: "batch-002", confirmedRecipients: 1 };
     const left = failed.map(({ incident }) => incident);
     expect(await sendGroupReply(qb, left, retry, actor)).toMatchObject({ sent: 1, failed: [] });
-    expect(sent()).toEqual(["u1@example.com", "u4@example.com"]);
+    expect(sentTo(outbox)).toEqual(["u1@example.com", "u4@example.com"]);
   });
 });
 

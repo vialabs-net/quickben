@@ -10,7 +10,6 @@ import type { Written } from "./message";
 /** Milliseconds to undo a message before it leaves. */
 export const GRACE = 6500;
 
-/** A message ready to send. */
 export interface OutgoingMessage extends Written {
   readonly requests?: readonly string[];
 }
@@ -18,11 +17,9 @@ export interface OutgoingMessage extends Written {
 /** A message that is leaving, or already left. */
 export interface Delivery {
   readonly message: OutgoingMessage;
-  /** The cases it is for. */
   readonly ids: readonly string[];
   /** The ones it is leaving for now, when it is sent again to the ones that failed. */
   readonly sending?: readonly string[];
-  /** It cannot be undone any more. */
   readonly isSending?: boolean;
   readonly result?: GroupResult;
   /** The one that left before for the same case or group. */
@@ -67,7 +64,6 @@ export function useOutboxState(onError: (error: unknown) => void) {
     clearTimeout(timers.current.get(key));
     goBack(key);
   };
-  /** Forget one that left. */
   const drop = (key: string) => {
     put(key, null);
   };

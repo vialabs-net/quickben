@@ -34,11 +34,9 @@ import type { LocalizedText, Quickben } from "@quickben/core";
 /** Longest time between approving an action and sending it. */
 const APPROVAL_MS = minutes(15);
 const PARALLEL = 5;
-/** Most people one message can go to. */
 const GROUP_LIMIT = 200;
 
 export interface Reply {
-  /** Id of a channel. */
   readonly channel: string;
   readonly subject?: string;
   readonly body: MessageDocument;
@@ -62,7 +60,6 @@ export function stepLabel(
   return definition?.steps.find(({ id }) => id === step)?.label ?? null;
 }
 
-/** The variables of the messages, with their values for this incident. Without one that is missing. */
 export function variablesOf(
   qb: Quickben,
   incident: IncidentRecord,
@@ -79,7 +76,6 @@ export function variablesOf(
   );
 }
 
-/** Variables of the message without a value for this incident. */
 function missingIn(qb: Quickben, incident: IncidentRecord, { subject = "", body }: Reply) {
   const values = variablesOf(qb, incident, "-");
   return namesIn(subject, body).filter((name) => values[name] === undefined);
@@ -161,7 +157,6 @@ async function record(
   });
 }
 
-/** Take the action to send it. Of several requests at once, one gets it. */
 async function claim(qb: Quickben, action: ActionRecord, actor: StaffActor): Promise<boolean> {
   return changeIncident(qb, action.incident, async (change) => {
     const now = new Date();
@@ -189,7 +184,6 @@ async function openForReply(change: Change, actor: StaffActor, now: Date): Promi
   }
 }
 
-/** The person has the message: the case waits for them. */
 function waitForAnswer(
   change: Change,
   { requests = [], reply }: ActionRecord["content"],
@@ -293,11 +287,9 @@ export async function sendReply(
   return run(qb, await record(qb, id, reply, actor, { key: `${id}:${requestKey}` }), actor);
 }
 
-/** Why a person of a group does not get the message. */
 export const exclusions = ["resolved", "unreachable", "bounced", "incomplete", "repeated"] as const;
 export type Exclusion = (typeof exclusions)[number];
 
-/** The addresses the provider refused the last time. */
 async function bouncedIn(qb: Quickben, addresses: readonly string[]): Promise<Set<string>> {
   const last = await all<ActionRecord>(qb, ACTIONS, {
     where: { recipient: { in: [...addresses] }, state: { in: ["sent", "failed"] } },
@@ -307,7 +299,6 @@ async function bouncedIn(qb: Quickben, addresses: readonly string[]): Promise<Se
   return new Set(addresses.filter((address) => byAddress.get(address) === true));
 }
 
-/** Who gets a message to these incidents, in their order: each address once. */
 async function groupRecipients(qb: Quickben, ids: readonly string[], reply: Reply) {
   const channel = channelOf(qb, reply.channel);
   const found = await all<IncidentRecord>(qb, INCIDENTS, { where: { id: { in: [...ids] } } });
@@ -403,7 +394,6 @@ export async function sendTest(
   });
 }
 
-/** The last message of an incident, when it did not arrive: to correct it and send it again. */
 export async function readFailed(qb: Quickben, { id, undelivered }: IncidentRecord) {
   if (!undelivered) return null;
   const [last] = await all<ActionRecord>(qb, ACTIONS, {
@@ -475,7 +465,6 @@ export async function sendGroupReply(
     failed: results
       .filter(({ state }) => state === "failed")
       .map(({ incident, error }) => ({ incident, error })),
-    /** Not finished, or with an unknown outcome. */
     pending: results.filter(({ state }) => state !== "sent" && state !== "failed").length,
   };
 }
@@ -504,7 +493,6 @@ const draftKey = (incident: string, user: string) => `draft:${incident}:${user}`
 /** What a person of support is writing in an incident. `channel` can also be `note`. */
 export type Draft = Omit<Reply, "requests">;
 
-/** Keep the draft of `actor`: one for each incident. */
 export async function saveDraft(
   qb: Quickben,
   id: string,

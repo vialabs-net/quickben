@@ -19,6 +19,7 @@ import type {
 } from "./process";
 import type { IncidentRecord } from "./records";
 import type { LocalizedText, Quickben, QuickbenConfig, QuickbenUser } from "@quickben/core";
+import type { FileLibrary } from "@quickben/plugin-files";
 
 /** Icons an origin or the value of a fact can have. */
 export const supportIcons = [
@@ -187,16 +188,18 @@ export interface SupportOptions {
   /** Who works in support. Default: users with the role `platform-admin`. */
   readonly canUse?: (user: QuickbenUser) => boolean;
   /**
-   * Images in emails, kept in the `storage` of the config. `publicUrl` is the address of the
-   * API as people reach it, e.g. `https://example.com/api`. Without it, images are inserted by
-   * address only.
+   * Images in emails, kept by `@quickben/plugin-files` with the rule `support-image`. `files` is
+   * its `getFiles`. `publicUrl` is the address of the API as people reach it, e.g.
+   * `https://example.com/api`. Without it, images are inserted by address only.
    */
-  readonly images?: { readonly publicUrl: string };
+  readonly images?: {
+    readonly publicUrl: string;
+    readonly files: (qb: Quickben) => FileLibrary;
+  };
   /** Called after each change a person makes through the endpoints. */
   readonly onChange?: (change: SupportChange, qb: Quickben) => void | Promise<void>;
 }
 
-/** Options after defaults. */
 export interface SupportState {
   readonly processes: ReadonlyMap<string, SupportProcess>;
   readonly channels: ReadonlyMap<string, Channel>;
@@ -249,7 +252,6 @@ const defaultTerms = {
   high: { firstResponseMinutes: HOUR, solutionMinutes: 8 * HOUR },
 } as const satisfies Record<Severity, Terms>;
 
-/** Tells a definition from a bare name. */
 export const isDefined = <T extends { readonly label: LocalizedText }>(
   value: LocalizedText | T,
 ): value is T => typeof value === "object" && "label" in value;
@@ -320,7 +322,6 @@ export function timeZoneOf(qb: Quickben): string {
   return isTimeZone(timeZone) ? (timeZone ?? "UTC") : "UTC";
 }
 
-/** Counts the time of the deadlines. */
 export function clockOf(qb: Quickben): Clock {
   const { workingHours } = stateOf(qb);
   const timeZone = timeZoneOf(qb);
@@ -330,7 +331,6 @@ export function clockOf(qb: Quickben): Clock {
   };
 }
 
-/** The declared facts that have a value. */
 export function cleanFacts(state: SupportState, facts: Facts | undefined): Facts {
   return Object.fromEntries(
     Object.keys(state.facts).flatMap((key) => {

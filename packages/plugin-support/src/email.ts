@@ -17,7 +17,6 @@ export interface EmailBrand {
   readonly lang?: string;
 }
 
-/** An email ready to send. */
 export interface RenderedEmail {
   readonly subject: string;
   readonly html: string;
@@ -123,7 +122,6 @@ function blockHtml(node: Block, writer: Writer): string {
 
 const colorPattern = /^#[\da-f]{6}$/i;
 
-/** Color of the links and buttons of the emails. */
 export const emailColor = ({ color }: EmailBrand): string =>
   color && colorPattern.test(color) ? color : INK;
 

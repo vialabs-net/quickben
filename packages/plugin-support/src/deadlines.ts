@@ -3,7 +3,6 @@ import { after, days, iso, minutes } from "./time";
 import type { Severity } from "./process";
 import type { Deadline, DeadlineKind, Deadlines, Status } from "./records";
 
-/** Counts support time. */
 export interface Clock {
   /** Milliseconds of a day of support. */
   readonly day: number;
@@ -11,13 +10,11 @@ export interface Clock {
   readonly after: (now: Date, ms: number) => Date;
 }
 
-/** Minutes of support time to answer and to solve. */
 export interface Terms {
   readonly firstResponseMinutes: number;
   readonly solutionMinutes: number;
 }
 
-/** The deadlines of an incident that opens. */
 export const startDeadlines = (terms: Terms, now: Date, clock: Clock): Deadlines => ({
   firstResponse: { dueAt: iso(clock.after(now, minutes(terms.firstResponseMinutes))) },
   solution: { dueAt: iso(clock.after(now, minutes(terms.solutionMinutes))) },
@@ -57,7 +54,6 @@ export function retime(
   };
 }
 
-/** When to look again at a case that waits for the person. */
 export const reviews = ["today", "tomorrow", "two_days", "week"] as const;
 export type Review = (typeof reviews)[number];
 
@@ -116,14 +112,12 @@ export function missDeadlines(
 const earliest = (entries: [DeadlineKind, Deadline][]) =>
   entries.toSorted(([, a], [, b]) => a.dueAt.localeCompare(b.dueAt))[0];
 
-/** When the next deadline passes: the value of the `dueAt` field. */
 export function nextDueAt(status: Status, deadlines: Deadlines): string | null {
   if (status === "resolved") return null;
   const pending = entriesOf(deadlines).filter(([, { metAt, missedAt }]) => !metAt && !missedAt);
   return earliest(pending)?.[1].dueAt ?? null;
 }
 
-/** The deadline to show: the first one to meet, passed or not. */
 export function currentDeadline(status: Status, deadlines: Deadlines, now: Date) {
   if (status === "resolved") return null;
   const first = earliest(entriesOf(deadlines).filter(([, { metAt }]) => !metAt));

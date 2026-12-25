@@ -4,7 +4,7 @@ import { ArrowUpRight, Check, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 
 import { ReviewMenu } from "./case-menus";
-import { Go, useOptions, useText } from "./context";
+import { calling, Go, useOptions, useText } from "./context";
 import { DatumDialog } from "./dialogs";
 import { capital, distance, factValues, moment } from "./format";
 import { line, PlaceIcon, StatusIcon } from "./icons";
@@ -25,7 +25,6 @@ function Section({ title, children }: Readonly<{ title: string; children: ReactN
 
 const isWeb = (href: string) => /^https?:/i.test(href);
 
-/** A link to the record in the app that has it. */
 function AppLink({ href, children }: Readonly<{ href: string; children: ReactNode }>) {
   return (
     <a
@@ -67,16 +66,13 @@ function Rows({ rows }: Readonly<{ rows: readonly Row[] }>) {
 export interface SidePanelProps {
   readonly incident: IncidentDetail;
   readonly now: Date;
-  /** What the message already asks for. */
   readonly asked: readonly string[];
-  /** Add a question to the message. */
   readonly onAsk: ((key: string, question: string) => void) | null;
   readonly onContact: () => void;
   /** Shown first on a phone: the state and who has the case. */
   readonly children: ReactNode;
 }
 
-/** What support has to know about the case and the person. */
 export function SidePanel({ incident, now, asked, onAsk, onContact, children }: SidePanelProps) {
   const { i18n, t } = useText();
   const options = useOptions();
@@ -130,9 +126,7 @@ export function SidePanel({ incident, now, asked, onAsk, onContact, children }: 
           <button
             type="button"
             className="qbs-link"
-            onClick={() => {
-              setDatum({ key, value: null });
-            }}
+            onClick={calling(setDatum, { key, value: null })}
           >
             {t("panel.write")}
           </button>
@@ -253,9 +247,7 @@ export function SidePanel({ incident, now, asked, onAsk, onContact, children }: 
                     icon={Pencil}
                     size={13}
                     label={t("panel.edit", { name: labelOf(entry.key) })}
-                    onClick={() => {
-                      setDatum(entry);
-                    }}
+                    onClick={calling(setDatum, entry)}
                   />
                 </>
               ),
@@ -301,9 +293,7 @@ export function SidePanel({ incident, now, asked, onAsk, onContact, children }: 
           incident={incident}
           title={labelOf(datum.key)}
           fields={[{ key: datum.key, label: t("datum.value"), value: datum.value }]}
-          onClose={() => {
-            setDatum(null);
-          }}
+          onClose={calling(setDatum, null)}
         />
       )}
     </div>

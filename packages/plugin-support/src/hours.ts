@@ -14,7 +14,6 @@ export interface WorkingHours {
 }
 
 const DAY = 24 * 60;
-/** Days searched for enough working time. */
 const HORIZON = 730;
 
 const minuteOf = (time: string): number => {

@@ -21,7 +21,6 @@ export interface Notice {
 
 export interface SupportContextValue {
   readonly api: Api;
-  /** Path of the console in the app. */
   readonly basePath: string;
   readonly notify: (notice: Notice) => void;
   readonly outbox: Outbox;
@@ -36,14 +35,12 @@ export function useSupport(): SupportContextValue {
   return value;
 }
 
-/** What the app told the plugin: its processes, its people of support, its channels. */
 export function useOptions(): SupportOptionsData {
   const value = use(OptionsContext);
   if (!value) throw new Error("Render this inside <SupportConsole>");
   return value;
 }
 
-/** The messages of the screens and the formats of the locale. */
 export function useText() {
   const i18n = useAdminI18n();
   return { i18n, t: i18n.scope(supportMessages).t };
@@ -78,7 +75,6 @@ export function useGo() {
 const opensElsewhere = (event: MouseEvent) =>
   event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0;
 
-/** A link to another screen of the console. */
 export function Go({
   to,
   children,
@@ -101,6 +97,12 @@ export function Go({
   );
 }
 
+/** A handler that calls `work` with `value`. */
+export const calling =
+  <T,>(work: (value: T) => unknown, value: T) =>
+  () =>
+    void work(value);
+
 /** The current time, updated twice a minute: the deadlines are relative to it. */
 export function useNow(): Date {
   const [now, setNow] = useState(() => new Date());
@@ -122,7 +124,6 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
-/** How this person likes to see the console. Kept in the browser. */
 export function usePreference<T extends string>(
   name: string,
   values: readonly [T, ...T[]],

@@ -1,15 +1,15 @@
 "use client";
 
-import { ChevronRight, CloudOff, Mail, Merge, Pencil } from "lucide-react";
+import { ChevronRight, Mail, Merge, Pencil } from "lucide-react";
 import { useState } from "react";
 
 import { useBoard, useCause } from "./api";
 import { isOpen, sortCards } from "./board";
-import { Go, useGo, useNow, useOptions, useText } from "./context";
+import { calling, Go, useGo, useNow, useOptions, useText } from "./context";
 import { CauseDialog, MergeDialog } from "./dialogs";
 import { capital, personName, placesOf, term, typical } from "./format";
 import { line, PlaceIcon, StatusIcon } from "./icons";
-import { ActionButton, buttonLook, Crumbs, DueText, Empty, Loading } from "./parts";
+import { ActionButton, buttonLook, Crumbs, DueText, Loading, Missing } from "./parts";
 
 import type { CauseDetail } from "../schemas";
 
@@ -34,21 +34,14 @@ function DayChart({ days, total }: Readonly<{ days: CauseDetail["days"]; total: 
           {shown && t("cause.onDay", { day: dayText(shown.date), count: shown.count })}
         </span>
       </h2>
-      <figure
-        className="qbs-chart"
-        onMouseLeave={() => {
-          setPointed(null);
-        }}
-      >
+      <figure className="qbs-chart" onMouseLeave={calling(setPointed, null)}>
         <div role="img" aria-label={t("cause.chart", { count: total })}>
           {days.map(({ date, count }, index) => (
             <span
               key={date}
               data-pointed={index === pointed}
               data-now={index === days.length - 1}
-              onMouseEnter={() => {
-                setPointed(index);
-              }}
+              onMouseEnter={calling(setPointed, index)}
             >
               {count > 0 && (count === max || index === days.length - 1) && (
                 <b className="qbs-num">{count}</b>
@@ -276,7 +269,6 @@ function CauseBody({ cause }: Readonly<{ cause: CauseDetail }>) {
   );
 }
 
-/** The pages above the one of a cause, or of something of a cause. */
 export function useCausePath(cause?: Pick<CauseDetail, "id" | "title">) {
   const { t } = useText();
   return [
@@ -286,20 +278,16 @@ export function useCausePath(cause?: Pick<CauseDetail, "id" | "title">) {
   ] as const;
 }
 
-/** Shown while a cause is read, or when it is not there. */
 export function CauseState({ status }: Readonly<{ status?: number }>) {
   const { t } = useText();
   if (status === undefined) return <Loading label={t("causes.loading")} />;
   return (
-    <Empty
-      icon={CloudOff}
+    <Missing
       title={t(status === 404 ? "cause.notFound" : "causes.failed")}
       text={t(status === 404 ? "cause.notFoundHint" : "causes.failedHint")}
-    >
-      <Go to="/causes" className={buttonLook("secondary")}>
-        {t("action.back", { name: t("causes.title") })}
-      </Go>
-    </Empty>
+      to="/causes"
+      back={t("causes.title")}
+    />
   );
 }
 
@@ -311,9 +299,7 @@ export function CausePage({ id }: Readonly<{ id: string }>) {
   const { data: cause, error } = useCause(id);
   const [opened, setOpened] = useState<"edit" | "merge" | null>(null);
   if (!cause) return <CauseState {...(error ? { status: error.status } : {})} />;
-  const close = () => {
-    setOpened(null);
-  };
+  const close = calling(setOpened, null);
   const isSystem = processes.some((process) => process.id === cause.process && process.system);
   return (
     <>
@@ -324,21 +310,10 @@ export function CausePage({ id }: Readonly<{ id: string }>) {
           <span className="qbs-end" />
           {!cause.unclassified && (
             <>
-              <ActionButton
-                look="ghost"
-                icon={Merge}
-                onClick={() => {
-                  setOpened("merge");
-                }}
-              >
+              <ActionButton look="ghost" icon={Merge} onClick={calling(setOpened, "merge")}>
                 {t("merge.open")}
               </ActionButton>
-              <ActionButton
-                icon={Pencil}
-                onClick={() => {
-                  setOpened("edit");
-                }}
-              >
+              <ActionButton icon={Pencil} onClick={calling(setOpened, "edit")}>
                 {t("action.edit")}
               </ActionButton>
               {cause.counts.open > 1 && !isSystem && (

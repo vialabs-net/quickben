@@ -1,5 +1,6 @@
 import { defineCollection, defineConfig, definePlugin, fields as f } from "@quickben/core";
 import { connections } from "@quickben/plugin-connections";
+import { files } from "@quickben/plugin-files";
 import { templates, TEMPLATE_COLLECTIONS } from "@quickben/plugin-templates";
 import { organizationFromPath, tenancy } from "@quickben/plugin-tenancy";
 import { z } from "zod";
@@ -229,6 +230,10 @@ const integrations = connections({
 
 // With QUICKBEN_SUPPORT=1, a month of orders to look after. Emails stay in memory.
 const supportDemo = definePlugin({ name: "playground-support", onInit: seedSupport });
+const supportFiles = files({
+  stores: { main: { storage: playgroundStorage } },
+  rules: { "support-image": { store: "main" } },
+});
 
 const config = defineConfig({
   db: createDb(),
@@ -245,7 +250,7 @@ const config = defineConfig({
     ...(templatesEnabled ? [documentTemplates] : []),
     ...(tenancyEnabled ? [multiTenant, tenancyFields] : []),
     ...(connectionsEnabled ? [integrations] : []),
-    ...(supportEnabled ? [playgroundSupport, supportDemo] : []),
+    ...(supportEnabled ? [supportFiles, playgroundSupport, supportDemo] : []),
   ],
   auth: playgroundAuth(),
   // QUICKBEN_LOCALE=es shows the admin in Spanish; otherwise cookie, Accept-Language, English.

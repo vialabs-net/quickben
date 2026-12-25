@@ -15,7 +15,6 @@ const wordsOf = (text: string) =>
 /** How many letters two words share to count as the same one: "payment" and "payments". */
 const STEM = 5;
 
-/** The entry whose title shares most words with `title`, when it shares more than half. */
 export function similarTo<T extends { readonly title: string }>(
   title: string,
   entries: readonly T[],

@@ -23,7 +23,6 @@ import type { Resolver, Severity } from "./process";
 import type { Actor, CauseRecord, IncidentRecord, SavedReply, StaffActor } from "./records";
 import type { Quickben } from "@quickben/core";
 
-/** A saved reply. Without an id, it is a new one. */
 export type ReplyInput = Omit<SavedReply, "id"> & { readonly id?: string };
 
 export interface CauseInput {
@@ -110,7 +109,6 @@ export async function updateCause(
   await qb.update(CAUSES, id, withIds(fields), system);
 }
 
-/** Move an incident out of a cause that was merged. */
 async function follow(qb: Quickben, id: string, actor: Actor): Promise<void> {
   await changeIncident(qb, id, async (change) => {
     const { incident } = change;
@@ -190,16 +188,12 @@ export async function mergeCauses(
 
 export interface CauseCounts {
   readonly open: number;
-  /** Open, and nobody wrote to the person yet. */
   readonly unanswered: number;
-  /** Opened in the last 30 days, and in the 30 before. */
   readonly recent: number;
   readonly previous: number;
   /** Median from opening to closing, in minutes, of the ones closed in the last 90 days. */
   readonly medianMinutes: number | null;
-  /** How many the median counts. */
   readonly resolved: number;
-  /** Incidents with a detected cause that support confirmed or changed, and how many matched. */
   readonly reviewed: number;
   readonly matched: number;
 }
@@ -243,7 +237,6 @@ const DAYS = 30;
 const PLACES = 8;
 const SOLUTIONS = 12;
 
-/** Cases of each of the last 30 days, today last. */
 function byDay(incidents: readonly IncidentRecord[], now: Date, timeZone: string) {
   const dates = Array.from({ length: DAYS }, (_, index) =>
     dateInTimeZone(before(now, days(DAYS - 1 - index)), timeZone),
@@ -252,7 +245,6 @@ function byDay(incidents: readonly IncidentRecord[], now: Date, timeZone: string
   return dates.map((date) => ({ date, count: opened.filter((day) => day === date).length }));
 }
 
-/** Most frequent first. */
 function tally(keys: readonly string[]): { key: string; count: number }[] {
   const counts = new Map<string, number>();
   for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
@@ -286,7 +278,6 @@ const figuresOf = (qb: Quickben, incidents: readonly IncidentRecord[], now: Date
   places: placesOf(stateOf(qb), incidents, now),
 });
 
-/** The id of the cause each cause stands for, following merges. */
 function targetsOf(causes: readonly CauseRecord[]): (id: string) => string {
   const byId = new Map(causes.map((cause) => [cause.id, cause]));
   return (id) => {
@@ -343,7 +334,6 @@ export async function readCause(qb: Quickben, id: string, now = new Date()) {
     solutions: tally(every.flatMap(({ resolution }) => resolution?.text ?? []))
       .slice(0, SOLUTIONS)
       .map(({ key: text, count }) => ({ text, count })),
-    /** Codes of the causes merged into this one. */
     codes: merged.map(({ code }) => code),
   };
 }

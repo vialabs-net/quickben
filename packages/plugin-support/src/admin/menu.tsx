@@ -3,6 +3,7 @@
 import { Check } from "lucide-react";
 import { createContext, use, useEffect, useRef, useState } from "react";
 
+import { calling } from "./context";
 import { line } from "./icons";
 import { classes } from "./parts";
 
@@ -55,7 +56,6 @@ export interface MenuProps {
 /** Closes the menu it is used in. */
 export const CloseContext = createContext<() => void>(() => undefined);
 
-/** A button that opens a panel over the page. */
 export function Menu({
   label,
   button,
@@ -126,11 +126,8 @@ export interface MenuItemProps {
   readonly icon?: ReactNode;
   /** For options: whether it is the chosen one. */
   readonly checked?: boolean;
-  /** Several can be chosen at once. */
   readonly many?: boolean;
-  /** The menu stays open. */
   readonly stays?: boolean;
-  /** Second line. */
   readonly sub?: string | null;
   readonly note?: ReactNode;
   readonly disabled?: boolean;
@@ -189,7 +186,6 @@ export function MenuItem({
   );
 }
 
-/** A title and one choice among several. */
 export function MenuOptions<T extends string>({
   title,
   options,
@@ -213,9 +209,7 @@ export function MenuOptions<T extends string>({
           key={option}
           checked={option === value}
           stays={stays}
-          onSelect={() => {
-            onChange(option);
-          }}
+          onSelect={calling(onChange, option)}
         >
           {nameOf(option)}
         </MenuItem>
@@ -235,9 +229,7 @@ export function MenuSwitch({
       className="qbs-item"
       role="menuitemcheckbox"
       aria-checked={checked}
-      onClick={() => {
-        onChange(!checked);
-      }}
+      onClick={calling(onChange, !checked)}
     >
       <span>{children}</span>
       <span className="qbs-switch qbs-end" />

@@ -101,7 +101,6 @@ export class Change {
     this.current = incident;
   }
 
-  /** The incident with the changes so far. */
   get incident(): IncidentRecord {
     return this.current;
   }
@@ -181,7 +180,6 @@ export async function changeIncident<T>(
   });
 }
 
-/** The cause an id stands for today, following merges. */
 export async function causeOf(qb: Quickben, id: string): Promise<CauseRecord | null> {
   let next = id;
   // A merge never makes a loop; the limit is for data changed by hand.
@@ -200,7 +198,6 @@ export const personFields = (subject: Subject, contact: Contact | null = null) =
   phone: contact?.phone ?? subject.phone ?? null,
 });
 
-/** What an incident takes from its cause. */
 const causeFields = (cause: CauseRecord) => ({
   cause: cause.id,
   severity: cause.severity,
@@ -315,7 +312,6 @@ export function applyCause(change: Change, cause: CauseRecord) {
   });
 }
 
-/** What the person did before, once each. */
 export async function logPast(change: Change, history: readonly PastStep[] = []) {
   if (history.length === 0) return;
   const known = await all<EventRecord>(change.qb, EVENTS, {
@@ -329,7 +325,6 @@ export async function logPast(change: Change, history: readonly PastStep[] = [])
   }
 }
 
-/** Add what the detector knows. What support wrote stays. */
 export function withDetected(
   data: DatumMap,
   detected: Readonly<Record<string, DetectedDatum | undefined>> = {},
