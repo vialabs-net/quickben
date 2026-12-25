@@ -182,6 +182,7 @@ For anything else, `detect` takes a function that returns observations, or a lis
 | `relatedLink`  | shows the id               | Link to the record of a case. `null` hides the record.                                                                          |
 | `canUse`       | role `platform-admin`      | Who works in support.                                                                                                           |
 | `images`       | off                        | Upload images for the emails. See below.                                                                                        |
+| `inbox`        | off                        | Receive the answers to the emails, each one in its case. See below.                                                             |
 | `onChange`     | none                       | Called after each change a person makes, for your audit log. An error is logged: the change is already done.                    |
 
 | Fact option | Purpose                                                                                                    |
@@ -244,6 +245,49 @@ Every message needs the action of a person. A message to a group goes to at most
 
 Nobody can close a case while a message to that person is leaving.
 
+## Answers by email
+
+With `inbox`, each case has its own reply address, such as `case-<code>@reply.example.com`. The code is random and never changes. Your email provider posts what arrives there to `POST /support/inbound`:
+
+```ts filename="lib/support-inbox.ts"
+import { sendgridInbound } from "@quickben/email-sendgrid";
+import { getFiles } from "@quickben/plugin-files";
+
+/** The `inbox` option of `support()`. */
+export const inbox = {
+  domain: "reply.example.com",
+  name: "Acme support",
+  read: sendgridInbound({ publicKey: process.env.SENDGRID_INBOUND_PUBLIC_KEY ?? "" }),
+  forwardTo: "team@example.com",
+  files: getFiles,
+};
+```
+
+| Field       | Default            | Purpose                                                                                           |
+| ----------- | ------------------ | ------------------------------------------------------------------------------------------------- |
+| `domain`    | required           | A domain only for this. See [SendGrid](/docs/email/sendgrid#receive-emails) for its DNS.          |
+| `read`      | required           | Checks who sends the request and reads the email.                                                 |
+| `forwardTo` | required           | The mailbox of the team, in another domain.                                                       |
+| `name`      | name of the brand  | Name of the reply address.                                                                        |
+| `email`     | the config `email` | Sends the emails without a case to `forwardTo`.                                                   |
+| `files`     | keeps no files     | `getFiles` of `@quickben/plugin-files`. Add a rule named `support-attachment` to a private store. |
+
+| An email                                   | What happens                                                                         |
+| ------------------------------------------ | ------------------------------------------------------------------------------------ |
+| From a person                              | Added to the history. The case is in progress, and an answer is due from then.       |
+| To a resolved case                         | The case opens again.                                                                |
+| To a case joined with another              | It goes to the one that stayed.                                                      |
+| From another address, or not confirmed     | Added, with a notice. The data of the person does not change.                        |
+| An automatic reply or a bounce             | Added. The case does not change.                                                     |
+| With files                                 | Images and PDF files are kept, by their first bytes. The history names the others.   |
+| Delivered twice                            | Added once.                                                                          |
+| Without a case, or its person was erased   | Sent to `forwardTo`, with the person in `Reply-To`. Automatic replies are discarded. |
+| Not saved, because the server had an error | The endpoint answers with an error, so the provider delivers it again.               |
+
+The screens show the text of an email, never its HTML. The earlier messages are folded.
+
+`receiveEmail(qb, email)` does the same without the endpoint.
+
 ## Screens
 
 In the admin:
@@ -302,9 +346,9 @@ Peers: `@quickben/admin`, `@dnd-kit/core` and `@tiptap/*`. `@tiptap/extension-dr
 
 ## People who leave
 
-| Helper                      | What it does                                                                                                           |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `eraseSubject(qb, id)`      | Deletes names, addresses, notes, messages, their images and data of a person. The figures of each cause stay the same. |
-| `moveSubject(qb, from, to)` | Moves the cases of a person to another id, for apps that merge accounts.                                               |
+| Helper                      | What it does                                                                                                          |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `eraseSubject(qb, id)`      | Deletes names, addresses, notes, messages, their files and data of a person. The figures of each cause stay the same. |
+| `moveSubject(qb, from, to)` | Moves the cases of a person to another id, for apps that merge accounts.                                              |
 
 Call them after your own transaction commits. A run that already read the person can open a case just after the erasure: erase again at the end of each run the people your app no longer has. An image that another person also got, or that a saved reply uses, is kept.

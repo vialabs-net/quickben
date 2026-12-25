@@ -184,7 +184,7 @@ export async function setStatus(
         status,
         deadlines:
           status === "waiting"
-            ? startReview(deadlines, now, clockOf(qb))
+            ? startReview(meetDeadlines(deadlines, now, ["response"]), now, clockOf(qb))
             : meetDeadlines(deadlines, now, ["review"]),
         ...(status === "new" ? { assignee: null, assigneeName: null } : takeIfFree(change, actor)),
       })

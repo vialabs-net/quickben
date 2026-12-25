@@ -3,6 +3,7 @@ import { ConflictError } from "@quickben/core";
 import { ACTIONS, CAUSES, EVENTS, INCIDENTS } from "./collections";
 import {
   isMoreUrgent,
+  isPending,
   meetDeadlines,
   nextDueAt,
   reopenedDeadlines,
@@ -12,6 +13,7 @@ import {
 import { clockOf, stateOf } from "./options";
 import { before, iso, minutes } from "./time";
 
+import type { Terms } from "./deadlines";
 import type { DetectedDatum, PastStep, Severity, Subject } from "./process";
 import type {
   Actor,
@@ -34,7 +36,7 @@ const EVERY = 100_000;
 
 interface Query {
   readonly where?: object;
-  readonly sort?: string;
+  readonly sort?: string | readonly string[];
   readonly limit?: number;
   readonly select?: readonly string[];
 }
@@ -82,6 +84,7 @@ interface NewEvent {
   readonly data?: Readonly<Record<string, unknown>>;
   readonly body?: string | null;
   readonly at?: Date | string;
+  readonly source?: string;
 }
 
 /**
@@ -142,7 +145,7 @@ export class Change {
     const { id } = this.current;
     const now = new Date();
     for (const [index, event] of this.events.entries()) {
-      const { type, actor, data = {}, body = null, at = now } = event;
+      const { type, actor, data = {}, body = null, at = now, source = null } = event;
       await this.qb.create(
         EVENTS,
         {
@@ -155,6 +158,7 @@ export class Change {
           data,
           body,
           at: new Date(at).toISOString(),
+          source,
         },
         system,
       );
@@ -272,6 +276,20 @@ export function resolveIncident(change: Change, actor: Actor, resolution: Resolu
     .log(actor, "resolved", { data: { ...resolution }, at: now });
 }
 
+/** Close it because the person has `rival` open, which takes the emails that nobody answered. */
+export async function joinIncident(change: Change, rival: IncidentRecord, now: Date) {
+  const { qb, incident } = change;
+  const { response } = incident.deadlines;
+  resolveIncident(change, SYSTEM, { type: "duplicate", number: rival.number }, now);
+  if (!isPending(response)) return;
+  const where = { incident: { eq: incident.id }, type: { eq: "received" } };
+  for (const { id } of await all<EventRecord>(qb, EVENTS, { where })) {
+    await qb.update(EVENTS, id, { incident: rival.id }, system);
+  }
+  const deadlines = { ...rival.deadlines, response };
+  await new Change(qb, rival).set({ status: "in_progress", deadlines }).save();
+}
+
 /** Open it again. A detector starts it over; support has it in hand and a day to solve it. */
 export function reopenIncident(
   change: Change,
@@ -297,13 +315,16 @@ export function reopenIncident(
     .log(actor, "reopened", { data: reason ? { reason } : {}, at: now });
 }
 
-/** The severity of an incident with the deadlines of its cause or, when it has another one, its own. */
+/** The terms of an incident: the ones of its cause or, when it has another severity, its own. */
+export const termsOf = (qb: Quickben, severity: Severity, cause: CauseRecord | null): Terms =>
+  cause?.severity === severity ? cause : stateOf(qb).terms[severity];
+
 export function severityFields(
   { qb, incident }: Change,
   severity: Severity,
   cause: CauseRecord | null,
 ) {
-  const terms = cause?.severity === severity ? cause : stateOf(qb).terms[severity];
+  const terms = termsOf(qb, severity, cause);
   const nearest = isMoreUrgent(severity, incident.severity);
   const from = nearest ? new Date() : new Date(incident.openedAt);
   return {

@@ -20,10 +20,29 @@ export const startDeadlines = (terms: Terms, now: Date, clock: Clock): Deadlines
   solution: { dueAt: iso(clock.after(now, minutes(terms.solutionMinutes))) },
 });
 
+/** The person wrote: an answer is due, counted from now. */
+export const startResponse = (
+  deadlines: Deadlines,
+  { firstResponseMinutes }: Terms,
+  now: Date,
+  clock: Clock,
+): Deadlines => ({
+  ...deadlines,
+  response: {
+    dueAt: iso(clock.after(now, minutes(firstResponseMinutes))),
+    startedAt: iso(now),
+  },
+});
+
+export const isPending = (deadline: Deadline | undefined): boolean =>
+  deadline !== undefined && !deadline.metAt;
+
 /** The deadline of one that support reopens: a day of support. */
 export const reopenedDeadlines = (now: Date, clock: Clock): Deadlines => ({
   solution: { dueAt: iso(clock.after(now, clock.day)) },
 });
+
+const entriesOf = (deadlines: Deadlines) => Object.entries(deadlines) as [DeadlineKind, Deadline][];
 
 const URGENCY: readonly Severity[] = ["low", "normal", "high"];
 export const isMoreUrgent = (next: Severity, current: Severity): boolean =>
@@ -42,7 +61,15 @@ export function retime(
     nearest,
   }: { readonly from: Date; readonly clock: Clock; readonly nearest: boolean },
 ): Deadlines {
-  const fresh = Object.entries(startDeadlines(terms, from, clock)) as [DeadlineKind, Deadline][];
+  const { startedAt } = deadlines.response ?? {};
+  const next = startDeadlines(terms, from, clock);
+  const fresh = entriesOf({
+    ...next,
+    // A lower severity counts from the opening, and an answer is due from the last message.
+    ...(nearest && startedAt && next.firstResponse
+      ? { response: { ...next.firstResponse, startedAt } }
+      : {}),
+  });
   return {
     ...deadlines,
     ...Object.fromEntries(
@@ -79,8 +106,6 @@ export function startReview(
   return { ...deadlines, review: { dueAt: iso(at) } };
 }
 
-const entriesOf = (deadlines: Deadlines) => Object.entries(deadlines) as [DeadlineKind, Deadline][];
-
 /** Mark these deadlines as met, all of them by default. */
 export function meetDeadlines(
   deadlines: Deadlines,
@@ -105,7 +130,9 @@ export function missDeadlines(
   const missed = entriesOf(deadlines).flatMap(([kind, { dueAt, metAt, missedAt }]) =>
     !metAt && !missedAt && dueAt <= iso(now) ? [{ kind, dueAt }] : [],
   );
-  const marked = missed.map(({ kind, dueAt }) => [kind, { dueAt, missedAt: iso(now) }] as const);
+  const marked = missed.map(
+    ({ kind }) => [kind, { ...deadlines[kind], missedAt: iso(now) }] as const,
+  );
   return { deadlines: { ...deadlines, ...Object.fromEntries(marked) }, missed };
 }
 

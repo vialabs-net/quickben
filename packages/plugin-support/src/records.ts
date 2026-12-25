@@ -33,11 +33,14 @@ export interface StaffActor extends Actor {
   readonly name: string;
 }
 
-export const deadlineKinds = ["firstResponse", "review", "solution"] as const;
+/** `response`: the person wrote back. */
+export const deadlineKinds = ["firstResponse", "response", "review", "solution"] as const;
 export type DeadlineKind = (typeof deadlineKinds)[number];
 
 export interface Deadline {
   readonly dueAt: string;
+  /** When the person wrote, in `response`. */
+  readonly startedAt?: string;
   readonly metAt?: string;
   readonly missedAt?: string;
 }
@@ -106,6 +109,8 @@ export interface IncidentRecord extends System {
   readonly deadlines: Deadlines;
   readonly dueAt: string | null;
   readonly undelivered: string | null;
+  /** Its part of the reply address. Never changes. */
+  readonly replyCode: string | null;
   /** Ids of the saved replies sent to the person. */
   readonly usedReplies: readonly string[];
   readonly assignee: string | null;
@@ -158,6 +163,7 @@ export const eventTypes = [
   "sending",
   "sent",
   "send_failed",
+  "received",
   "deadline_missed",
   "erased",
 ] as const;
@@ -173,6 +179,29 @@ export interface EventRecord extends System {
   readonly data: Readonly<Record<string, unknown>>;
   readonly body: string | null;
   readonly at: string;
+  readonly source: string | null;
+}
+
+/** A file of an email the person sent. Without `file`, only its name was kept. */
+export interface ReceivedFile {
+  readonly name: string;
+  readonly size: number;
+  /** Id in the file library. */
+  readonly file?: string;
+}
+
+/** `data` of a `received` event. */
+export interface ReceivedData {
+  readonly channel: string;
+  readonly subject: string;
+  /** What the person did not write now: the earlier messages and the signature. */
+  readonly quoted?: string;
+  /** The address it came from, when it is not the one of the incident. */
+  readonly from?: string;
+  /** Neither SPF nor DKIM confirms the sender. */
+  readonly unconfirmed?: boolean;
+  readonly automatic?: boolean;
+  readonly files: readonly ReceivedFile[];
 }
 
 export const actionStates = [

@@ -53,7 +53,9 @@
     "clean": "rm -rf dist coverage .turbo"
   },
   "dependencies": {
+    "email-reply-parser": "^3.0.1",
     "lucide-react": "^1.95.0",
+    "postal-mime": "^4.2.2",
     "swr": "^2.5.1",
     "zod": "^4.6.7"
   },

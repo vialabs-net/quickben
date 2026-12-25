@@ -56,7 +56,7 @@ import {
   useText,
 } from "./context";
 import { NewIncidentDialog, ReopenDialog, ResolveDialog } from "./dialogs";
-import { channelName, firstName, personName, tallyOf } from "./format";
+import { channelName, duration, firstName, minutesBetween, personName, tallyOf } from "./format";
 import { line, PlaceIcon, StatusIcon } from "./icons";
 import { Menu, MenuItem, MenuOptions, MenuSwitch } from "./menu";
 import { useCaseOperations } from "./operations";
@@ -93,16 +93,22 @@ interface Flag {
 }
 
 /** What changes the priority of a case. At most two. */
-export function Flags({ card }: Readonly<{ card: Card }>) {
+export function Flags({ card, now }: Readonly<{ card: Card; now: Date }>) {
   const { i18n, t } = useText();
   const { channels } = useOptions();
   const undelivered = channels.find(({ id }) => id === card.undelivered);
+  const wrote = card.wroteAt === null ? null : minutesBetween(new Date(card.wroteAt), now);
   const isHandedOff = card.level > 1 && card.resolver !== "support";
   const name = card.resolverName ?? t(`resolver.${card.resolver}`);
   const open: (Flag | false | undefined)[] = [
     undelivered && {
       text: t("flag.undelivered", { channel: channelName(i18n, undelivered) }),
       tone: "bad",
+    },
+    wrote !== null && {
+      text: wrote > 0 ? t("flag.wrote", { duration: duration(i18n, wrote) }) : t("flag.wroteNow"),
+      tone: "now",
+      hint: t("flag.wroteHint"),
     },
     isHandedOff && {
       text: t("flag.handedOff", { name }),
@@ -152,7 +158,7 @@ function SingleTile({
       </span>
       <span className="qbs-tile-cause">{causeText(t, card)}</span>
       <span className="qbs-tile-flags">
-        <Flags card={card} />
+        <Flags card={card} now={now} />
       </span>
       <span className="qbs-tile-foot">
         <CardPlace card={card} />
@@ -411,7 +417,7 @@ function CaseList({
                 <strong className="qbs-cut">{personName(card)}</strong>
                 <span className="qbs-row-cause">
                   <span className="qbs-cut">{causeText(t, card)}</span>
-                  <Flags card={card} />
+                  <Flags card={card} now={now} />
                 </span>
                 <CardPlace card={card} />
                 <DueText card={card} now={now} />

@@ -8,14 +8,16 @@ import {
   createIncident,
   handOff,
   readIncident,
+  receiveEmail,
   runSupport,
   sendReply,
   textToDocument,
 } from "../src";
 
 import { choose, click, editorOf, gone, leave, openConsole, press, seen, type } from "./console";
+import { mailTo } from "./mail";
 import { causeByCode, incidentsIn } from "./read";
-import { actor, ago, hour, refusing, second } from "./setup";
+import { actor, ago, hour, inbox, PNG, refusing, second } from "./setup";
 
 import type { App, OpenOptions } from "./console";
 
@@ -75,6 +77,71 @@ describe("the page of a case", () => {
     expect(within(panel()).getByRole("link", { name: "Order o1" }).getAttribute("href")).toBe(
       "/orders/o1",
     );
+  });
+
+  /** What Ada answers to the first email of support. */
+  const answered =
+    (...answers: Partial<Parameters<typeof mailTo>[1]>[]) =>
+    async ({ qb, id, outbox }: App & { id: string }) => {
+      const message = { channel: "email", subject: "Your order", body: textToDocument("Hi") };
+      await sendReply(qb, id, message, "first", actor);
+      const address = outbox.messages[0]?.replyTo[0]?.address ?? "";
+      const from = "Ada Lovelace <ada@example.com>";
+      for (const answer of answers) await receiveEmail(qb, mailTo(address, { from, ...answer }));
+    };
+
+  it("shows what the person answered as text, with its files and its notices", async () => {
+    const text = "<b>It</b> fails\n\nOn Fri, Dec 25, 2026 at 10:30 AM Acme wrote:\n> Hi";
+    const files = [
+      { name: "screen.png", bytes: PNG },
+      { name: "page.html", bytes: new TextEncoder().encode("<p>") },
+    ];
+    await openCase({
+      support: { inbox },
+      prepare: answered(
+        { text, files },
+        { text: "", from: "Bob <bob@example.org>" },
+        { text: "I am on holiday", headers: ["Auto-Submitted: auto-replied"] },
+      ),
+    });
+    const [first, second, third] = within(history())
+      .getAllByRole("listitem")
+      .filter(({ dataset }) => dataset.from === "person");
+    expect(first?.textContent).toContain("<b>It</b> fails");
+    expect(first?.textContent).toContain("page.html was not kept: only images and PDF files are.");
+    expect(first?.textContent).toMatch(/Email, \d/);
+    expect(first?.textContent).not.toContain("another address");
+    expect(first?.querySelector("details")?.open).toBe(false);
+    expect(first?.querySelector("details")?.textContent).toContain("> Hi");
+    expect(second?.textContent).toContain("The email has no text");
+    expect(second?.textContent).toContain("It came from another address: bob@example.org");
+    expect(second?.textContent).toContain("It is not confirmed who sent it.");
+    expect(third?.textContent).toContain("Automatic reply: the case did not change.");
+
+    const saved: string[] = [];
+    const save = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download);
+    });
+    const keep = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:x");
+    click("button", "screen.png");
+    await waitFor(() => {
+      expect(saved).toEqual(["screen.png"]);
+    });
+    expect(await (keep.mock.calls[0]?.[0] as Blob).arrayBuffer()).toEqual(PNG.buffer);
+    save.mockRestore();
+    keep.mockRestore();
+  });
+
+  it("says when a file does not arrive", async () => {
+    const { network } = await openCase({
+      support: { inbox },
+      prepare: answered({ files: [{ name: "screen.png", bytes: PNG }] }),
+    });
+    network.isDown = true;
+    click("button", "screen.png");
+    expect(await seen("There is no connection. Try again.")).toBeTruthy();
   });
 
   it("writes the suggested reply for this person, sends it once and offers the next case", async () => {

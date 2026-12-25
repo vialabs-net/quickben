@@ -45,3 +45,31 @@ export default defineConfig({
 SendGrid has no idempotency header. A retry after a lost answer can send the message twice. The key is in `custom_args`, so it shows in the Activity feed and in Event Webhook payloads, where you can find duplicates. It replaces a tag with the same name.
 
 SendGrid answers `202` with an `X-Message-Id` header. That header is the result `id`. A failed result joins SendGrid's `errors[].message` (and `field`) in `detail`.
+
+## Receive emails
+
+`sendgridInbound` reads the requests of SendGrid's Inbound Parse and checks their signature. It returns an `InboundEmail`: the raw message, the sender and recipients of the server, and the domains that SPF and DKIM confirm.
+
+```ts
+import { sendgridInbound } from "@quickben/email-sendgrid";
+
+const read = sendgridInbound({ publicKey: process.env.SENDGRID_INBOUND_PUBLIC_KEY ?? "" });
+
+export async function POST(request: Request) {
+  const { raw, to } = await read(request);
+  // Save the message here, once for each `Message-ID`.
+  return Response.json({ to, bytes: raw.byteLength });
+}
+```
+
+| Option      | Default  | Purpose                                                            |
+| ----------- | -------- | ------------------------------------------------------------------ |
+| `publicKey` | required | Public key of the security policy, in base64 as SendGrid gives it. |
+| `maxBytes`  | 32 MiB   | Largest request. SendGrid takes messages of up to 30 MB.           |
+
+1. Use a domain only for this, such as `reply.example.com`, and authenticate it in SendGrid.
+2. Add an `MX` record to it: priority `10`, `mx.sendgrid.net`.
+3. Create a security policy with a signature: `POST /v3/user/webhooks/security/policies`. The answer has the public key.
+4. Add the domain in Inbound Parse with the URL of your endpoint, the raw message on, and the id of the policy in `security_policy`.
+
+A request without a valid signature throws `UnauthorizedError`. Answer with a `5xx` when you could not save the message: SendGrid delivers it again for up to 3 days. It does not follow redirects.

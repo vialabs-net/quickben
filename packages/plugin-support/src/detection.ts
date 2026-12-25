@@ -1,4 +1,5 @@
 import { CAUSES, INCIDENTS } from "./collections";
+import { isPending } from "./deadlines";
 import { cleanFacts } from "./options";
 import { detectorsOf } from "./process";
 import {
@@ -10,6 +11,7 @@ import {
   detectionKeyOf,
   first,
   isLeaving,
+  joinIncident,
   logPast,
   openIncident,
   openKeyOf,
@@ -99,7 +101,7 @@ async function claim(qb: Quickben, target: Target, cause: CauseRecord, holder: C
   if (holder) {
     holder.set({ detectionKey: null });
     if (holder.incident.status !== "resolved") {
-      resolveIncident(holder, SYSTEM, { type: "duplicate", number: rival.number }, now);
+      await joinIncident(holder, rival, now);
     }
     await holder.save();
   }
@@ -214,6 +216,10 @@ async function causeFor(qb: Quickben, signal: Signal, id: string | null) {
   return cause;
 }
 
+/** A later run closes it, once the message leaves or the person has an answer. */
+const mustStay = async (qb: Quickben, { id, deadlines }: IncidentRecord, now: Date) =>
+  isPending(deadlines.response) || isLeaving(qb, id, now);
+
 async function apply(qb: Quickben, target: Target, causeId: string | null): Promise<Decision> {
   const { process, observation, now } = target;
   const { signal } = observation;
@@ -222,8 +228,7 @@ async function apply(qb: Quickben, target: Target, causeId: string | null): Prom
   });
   if (holder && isAway(holder, target)) return letGo(qb, holder, signal);
   const decision = decide(holder, signal, now);
-  // The next run closes it.
-  if (holder && decision === "close" && (await isLeaving(qb, holder.id, now))) return "nothing";
+  if (holder && decision === "close" && (await mustStay(qb, holder, now))) return "nothing";
   const cause = await causeFor(qb, signal, causeId);
   const change = holder && new Change(qb, holder);
   if (decision === "replace") await change?.set({ detectionKey: null }).save();

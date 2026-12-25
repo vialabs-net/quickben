@@ -112,6 +112,8 @@ const cardFields = {
   facts,
   warnings: z.array(z.object({ key: z.string(), label: localized, hint: localized.nullable() })),
   undelivered: maybe,
+  /** When the person wrote, while nobody answers. */
+  wroteAt: maybe,
   closedAlone: z.boolean(),
   assignee: z.object({ id: z.string(), name: maybe }).nullable(),
   deadline: z.object({ kind: deadlineKind, dueAt: z.string(), overdue: z.boolean() }).nullable(),
@@ -267,6 +269,10 @@ export const contactInput = z
   .partial()
   .refine(({ email, phone }) => email ?? phone, "Give an email or a phone");
 export const draftInput = z.object(draftFields);
+
+export const receivedOutput = z.object({
+  result: z.enum(["saved", "repeated", "forwarded", "discarded"]),
+});
 
 const reply = {
   channel: key,

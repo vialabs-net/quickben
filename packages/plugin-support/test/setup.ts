@@ -220,6 +220,17 @@ export const PNG = Uint8Array.from([
 
 export const images = { publicUrl: "https://shop.example/api/", files: getFiles };
 
+export const TEAM = "team@shop.example";
+
+/** The provider of these tests already gives the email. */
+export const inbox = {
+  domain: "reply.example.com",
+  name: "Acme support",
+  forwardTo: `The team <${TEAM}>`,
+  read: () => Promise.reject(new Error("Not in this test")),
+  files: getFiles,
+} satisfies SupportOptions["inbox"];
+
 export interface SetupOptions {
   readonly db?: DatabaseAdapter;
   readonly email?: EmailAdapter;
@@ -230,6 +241,7 @@ export interface SetupOptions {
 export async function setup(input: SetupOptions = {}) {
   const shop = input.shop ?? new Shop();
   const outbox = memoryEmail({ from: "Acme <support@example.com>" });
+  const stored = memoryStorage();
   const config = defineConfig({
     db: input.db ?? memoryAdapter(),
     collections: [],
@@ -238,13 +250,13 @@ export async function setup(input: SetupOptions = {}) {
     plugins: [
       support(options(shop, input.support)),
       files({
-        stores: { main: { storage: memoryStorage() } },
-        rules: { "support-image": { store: "main" } },
+        stores: { main: { storage: stored } },
+        rules: { "support-image": { store: "main" }, "support-attachment": { store: "main" } },
       }),
     ],
   });
   const qb = await createQuickben(config);
-  return { qb, config, shop, outbox };
+  return { qb, config, shop, outbox, stored };
 }
 
 /** A shop with one case: the payment of `u1` was rejected. */

@@ -9,6 +9,7 @@ import { ACTIONS, INCIDENTS } from "./collections";
 import { meetDeadlines, startReview } from "./deadlines";
 import { renderEmail } from "./email";
 import { report, SupportError } from "./errors";
+import { giveReplyCode, replyToOf } from "./inbox";
 import { assertKnown, assertReopens, invalid, takeIfFree } from "./incidents";
 import {
   documentToText,
@@ -188,6 +189,7 @@ async function record(
         text: reachable.reason,
       });
     }
+    if (channel.format === "email") giveReplyCode(change);
     const content = contentFor(qb, change.incident, reply, channel, actor.name);
     const doc = await tx.create(
       ACTIONS,
@@ -241,7 +243,7 @@ function waitForAnswer(
     key,
     { ...incident.data[key], requestedAt: iso(now) },
   ]);
-  const met = meetDeadlines(incident.deadlines, now, ["firstResponse"]);
+  const met = meetDeadlines(incident.deadlines, now, ["firstResponse", "response"]);
   change.set({
     status: "waiting",
     deadlines: startReview(met, now, clockOf(qb)),
@@ -349,6 +351,7 @@ async function send(
       incident,
       user: { id: actor.id },
       qb,
+      ...replyToOf(qb, incident),
     });
   } catch (error) {
     report(`no answer for the message ${action.id}`, error);

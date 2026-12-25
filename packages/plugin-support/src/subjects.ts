@@ -1,5 +1,6 @@
 import { ACTIONS, EVENTS, INCIDENTS } from "./collections";
 import { eraseImages } from "./images";
+import { deleteFiles, filesOf } from "./inbox";
 import { stateOf } from "./options";
 import {
   all,
@@ -7,6 +8,7 @@ import {
   changeIncident,
   erasedSubject,
   first,
+  joinIncident,
   loadChange,
   resolveIncident,
   system,
@@ -58,8 +60,7 @@ export async function moveSubject(qb: Quickben, from: string, to: string): Promi
       const open = rival ?? (follower?.status === "resolved" ? null : follower);
       if (open) {
         change.set({ detectionKey: null });
-        const resolution = { type: "duplicate", number: open.number } as const;
-        resolveIncident(change, SYSTEM, resolution, new Date());
+        await joinIncident(change, open, new Date());
         return;
       }
       if (follower) {
@@ -93,9 +94,9 @@ async function anonymousResolution(
 
 /**
  * Erase what support knows about a person: their name and contact, the context, the data, the
- * notes, the messages with the images that nothing else has, and the history. The incidents stay
- * with their cause, their dates and the facts marked `anonymous`, so the figures of each cause do
- * not change.
+ * notes, the messages with the images that nothing else has, the emails they sent with their
+ * files, and the history. The incidents stay with their cause, their dates and the facts marked
+ * `anonymous`, so the figures of each cause do not change.
  *
  * `id` is the one of `subject.person` or `subject.key`. Erase the person in the app first: a
  * detector that still sees them opens new incidents. Returns how many incidents it erased.
@@ -108,7 +109,7 @@ export async function eraseSubject(qb: Quickben, id: string): Promise<number> {
   });
   for (const { id: incident } of incidents) {
     await eraseImages(qb, incident);
-    await atomic(qb, async (tx) => {
+    const files = await atomic(qb, async (tx) => {
       const change = await loadChange(tx, incident);
       const { status, facts, openedFacts, resolution } = change.incident;
       const wasClosed = status === "resolved" && resolution !== null;
@@ -130,6 +131,7 @@ export async function eraseSubject(qb: Quickben, id: string): Promise<number> {
         openKey: null,
         detectionKey: null,
         signalKey: null,
+        replyCode: null,
         resolution: await anonymousResolution(change, wasClosed ? resolution : null),
       });
       change.log(SYSTEM, "erased");
@@ -142,7 +144,9 @@ export async function eraseSubject(qb: Quickben, id: string): Promise<number> {
         where: { ...own, type: { ne: "erased" } },
       });
       for (const event of past) await tx.delete(EVENTS, event.id, system);
+      return filesOf(past);
     });
+    await deleteFiles(qb, files);
   }
   return incidents.length;
 }

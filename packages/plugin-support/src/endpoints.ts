@@ -5,6 +5,7 @@ import { readBoard, readIncident, readOptions, userEmail, userName } from "./boa
 import { createCause, listCauses, mergeCauses, readCause, updateCause } from "./causes";
 import { report } from "./errors";
 import { IMAGE_MAX_BYTES, readImage, saveImage } from "./images";
+import { readFile, receiveEmail } from "./inbox";
 import {
   addNote,
   assignIncident,
@@ -361,6 +362,30 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
     }),
   ];
 
+  const { inbox } = state;
+  const received = inbox && [
+    defineEndpoint({
+      method: "POST",
+      path: "/support/inbound",
+      operationId: "support.email.receive",
+      summary: "An email for support, from the email provider",
+      description:
+        "`inbox.read` checks who sends the request. An error asks the provider to deliver it again.",
+      tags,
+      access: true,
+      output: schemas.receivedOutput,
+      handler: async ({ qb, req }) => ({ result: await receiveEmail(qb, await inbox.read(req)) }),
+    }),
+    defineEndpoint({
+      ...base,
+      method: "GET",
+      path: "/support/incidents/:id/files/:file",
+      operationId: "support.file.read",
+      summary: "Download a file that the person sent",
+      handler: ({ qb, input }) => readFile(qb, input.params.id, input.params.file),
+    }),
+  ];
+
   const catalog = [
     defineEndpoint({
       ...base,
@@ -421,5 +446,5 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
     }),
   ];
 
-  return [...incidents, ...messages, ...catalog] as AnyEndpoint[];
+  return [...incidents, ...messages, ...(received ?? []), ...catalog] as AnyEndpoint[];
 }

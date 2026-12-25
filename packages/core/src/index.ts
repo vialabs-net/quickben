@@ -103,6 +103,7 @@ export type {
   EmailRecipients,
   EmailRequest,
   EmailResult,
+  InboundEmail,
   MemoryEmail,
   MemoryEmailMessage,
   MemoryEmailOptions,

@@ -8,18 +8,22 @@ import {
   Footprints,
   Lock,
   MailX,
+  Paperclip,
   Tag,
   UserRound,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { calling, useOptions, useText } from "./context";
+import { useAction } from "./action";
+import { download, paths } from "./api";
+import { calling, useOptions, useSupport, useText } from "./context";
 import { eventText } from "./event-text";
 import { capital, clock, dayName, dayOffset, excerptOf, factValues, firstName } from "./format";
 import { line, PlaceIcon } from "./icons";
 import { Avatar } from "./parts";
 
+import type { ReceivedData } from "../records";
 import type { IncidentDetail, IncidentEvent } from "../schemas";
 
 const isText = (value: unknown): value is string => typeof value === "string" && value !== "";
@@ -86,6 +90,61 @@ function Bubble({ event }: Readonly<{ event: IncidentEvent }>) {
   );
 }
 
+function ReceivedFiles({
+  incident,
+  files,
+}: Readonly<{ incident: string; files: ReceivedData["files"] }>) {
+  const { t } = useText();
+  const { api } = useSupport();
+  const { run, isBusy } = useAction();
+  return files.map(({ name, file }, index) =>
+    file ? (
+      <button
+        key={file}
+        type="button"
+        className="qbs-link"
+        disabled={isBusy}
+        title={t("received.download", { name })}
+        onClick={() => void run(() => download(api, paths.file(incident, file), name))}
+      >
+        <Paperclip {...line(13)} />
+        <span className="qbs-cut">{name}</span>
+      </button>
+    ) : (
+      <span key={`${String(index)}:${name}`}>{t("received.notKept", { name })}</span>
+    ),
+  );
+}
+
+/** An email the person sent: always as text, never its HTML. */
+function Received({ event, incident }: Readonly<{ event: IncidentEvent; incident: string }>) {
+  const { i18n, t } = useText();
+  const { channels } = useOptions();
+  const { quoted, from, unconfirmed, automatic, files, channel } =
+    event.data as unknown as ReceivedData;
+  const label = channels.find(({ id }) => id === channel)?.label;
+  return (
+    <li className="qbs-bubble-row" data-from="person" data-quiet={automatic}>
+      <div>
+        <p>{event.body ?? <i>{t("received.empty")}</i>}</p>
+        <ReceivedFiles incident={incident} files={files} />
+        {quoted && (
+          <details>
+            <summary>{t("received.rest")}</summary>
+            <p>{quoted}</p>
+          </details>
+        )}
+        {automatic && <span>{t("received.automatic")}</span>}
+        {from !== undefined && (
+          <span>{t("received.other", { address: from || t("fact.unknown") })}</span>
+        )}
+        {unconfirmed && <span>{t("received.unconfirmed")}</span>}
+        <span className="qbs-num">{[i18n.text(label), clock(i18n, event.at)].join(", ")}</span>
+      </div>
+    </li>
+  );
+}
+
 function Entry({ event, incident }: Readonly<{ event: IncidentEvent; incident: IncidentDetail }>) {
   const { i18n, t } = useText();
   const options = useOptions();
@@ -94,6 +153,7 @@ function Entry({ event, incident }: Readonly<{ event: IncidentEvent; incident: I
     const isPlain = options.channels.find(({ id }) => id === data.channel)?.format === "text";
     return isPlain && type === "sent" ? <Bubble event={event} /> : <Message event={event} />;
   }
+  if (type === "received") return <Received event={event} incident={incident.id} />;
   if (type === "note") {
     return (
       <li className="qbs-event-card">

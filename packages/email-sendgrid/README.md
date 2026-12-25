@@ -29,4 +29,6 @@ export default defineConfig({
 
 SendGrid has no idempotency header, so a retry after a lost answer can send twice. `idempotencyKey` goes in `custom_args.idempotency_key`, which shows in the Activity feed and Event Webhook payloads. `tags` also go in `custom_args`.
 
+`sendgridInbound({ publicKey })` returns a function that reads a request of Inbound Parse and checks its signature.
+
 Docs: https://quickben.vialabs.net/docs/email/sendgrid

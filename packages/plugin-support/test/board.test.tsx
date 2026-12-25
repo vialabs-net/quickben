@@ -2,9 +2,13 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import { receiveEmail, sendReply, textToDocument } from "../src";
+import { system } from "../src/store";
+
 import { choose, click, gone, openConsole, press, seen, threePeople, type } from "./console";
+import { mailTo } from "./mail";
 import { causeByCode, incidentsIn } from "./read";
-import { ago, hour } from "./setup";
+import { actor, ago, hour, inbox } from "./setup";
 
 import type { Shop } from "./setup";
 
@@ -31,6 +35,30 @@ describe("the board", () => {
     expect(within(lane("New")).getAllByTitle(/^High severity/)).toHaveLength(2);
     expect(within(lane("New")).getAllByText(/^Due/)).toHaveLength(3);
     expect(lane("Resolved today").textContent).toContain("Nothing resolved yet");
+  });
+
+  it("says who wrote and has no answer yet", async () => {
+    await openConsole({
+      support: { inbox },
+      before: async ({ qb, outbox }) => {
+        const [ada, grace] = await incidentsIn(qb);
+        const message = { channel: "email", subject: "Your order", body: textToDocument("Hi") };
+        for (const { id } of [ada!, grace!]) await sendReply(qb, id, message, id, actor);
+        for (const { replyTo } of outbox.messages) {
+          await receiveEmail(qb, mailTo(replyTo[0]?.address ?? ""));
+        }
+        const startedAt = ago(24 * 60_000).toISOString();
+        const deadlines = { response: { dueAt: ago(-hour).toISOString(), startedAt } };
+        await qb.update("support-incidents", ada!.id, { deadlines }, system);
+      },
+    });
+    await seen("Ada Lovelace");
+    const cards = within(lane("In progress"));
+    const notice = cards.getByText("Wrote 24 min ago");
+    expect(notice.title).toBe("They wait for your answer");
+    expect(notice.closest("article")?.getAttribute("aria-label")).toContain("Ada Lovelace");
+    expect(cards.getByText("Wrote just now")).toBeTruthy();
+    expect(screen.queryByText(/^Wrote/, { selector: "[data-tone=bad]" })).toBeNull();
   });
 
   it("speaks Spanish", async () => {
