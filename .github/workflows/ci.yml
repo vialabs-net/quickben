@@ -135,7 +135,7 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
-      - run: pnpm turbo run test --filter=@quickben/db-drizzle --filter=@quickben/plugin-support
+      - run: pnpm turbo run test --filter=@quickben/db-drizzle --filter=@quickben/plugin-files --filter=@quickben/plugin-support
 
   # The playground commits its OpenAPI document. Fail when it is stale or breaks clients.
   openapi:

@@ -29,6 +29,8 @@ export interface SignedUrlOptions {
   expiresIn?: number;
   /** Ask the store to send `Content-Disposition: attachment` with this file name. */
   downloadName?: string;
+  /** Ask the store to send this `Content-Type` instead of the stored one. */
+  contentType?: string;
 }
 
 /**
@@ -44,7 +46,10 @@ export interface StorageAdapter {
   get(key: string): Promise<StorageObject | null>;
   /** The object's bytes, or `null` when it does not exist. */
   getBytes(key: string): Promise<Uint8Array | null>;
-  /** Size and type of an object, or `null` when it does not exist. */
+  /**
+   * Size and type of an object. `null` means that the store knows the object does not exist.
+   * Missing access, failures and unclear answers must throw.
+   */
   head(key: string): Promise<StorageObjectInfo | null>;
   /** Remove an object. A missing object is not an error. */
   delete(key: string): Promise<void>;

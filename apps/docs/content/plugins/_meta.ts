@@ -5,6 +5,7 @@ const meta: MetaRecord = {
   connections: "Connections",
   templates: "Document templates",
   "doc-reader": "Document reading",
+  files: "File library",
   support: "Support",
 };
 

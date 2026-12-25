@@ -98,9 +98,14 @@ describe("gcsStorage", () => {
     const bucket = fakeBucket();
     const storage = gcsStorage({ bucket: bucket as unknown as Bucket });
     expect(await storage.signedUrl?.("a/b.pdf")).toBe("https://storage.test/a/b.pdf");
-    await storage.signedUrl?.("a/b.pdf", { expiresIn: 60, downloadName: "Año.pdf" });
+    await storage.signedUrl?.("a/b.pdf", {
+      expiresIn: 60,
+      downloadName: "Año.pdf",
+      contentType: "application/pdf",
+    });
     expect(bucket.signed[0]).toMatchObject({ version: "v4", action: "read" });
     expect(bucket.signed[1]).toMatchObject({
+      responseType: "application/pdf",
       responseDisposition: "attachment; filename*=UTF-8''A%C3%B1o.pdf",
     });
   });
