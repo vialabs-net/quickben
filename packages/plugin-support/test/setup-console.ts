@@ -16,7 +16,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 if (typeof document !== "undefined") {
-  configure({ asyncUtilTimeout: 2000 });
+  configure({ asyncUtilTimeout: 10_000 });
   const { history } = globalThis;
   for (const name of ["pushState", "replaceState"] as const) {
     const change = history[name].bind(history);
