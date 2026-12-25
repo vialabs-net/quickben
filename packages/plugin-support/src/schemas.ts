@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { reviews } from "./deadlines";
 import { messageDocument } from "./document";
-import { supportIcons } from "./options";
+import { levels, supportIcons } from "./options";
 import { actorKinds, deadlineKinds, eventTypes, resolvers, severities, statuses } from "./records";
 import { exclusions, groupOutcomes, outcomes } from "./replies";
 
@@ -38,7 +38,7 @@ export const okOutput = z.object({ ok: z.literal(true) });
 export const createdOutput = z.object({ id: z.string() });
 
 export const optionsOutput = z.object({
-  user: option.extend({ email: maybe }),
+  user: option.extend({ email: maybe, level: z.enum(levels) }),
   detector: localized,
   processes: z.array(
     z.object({
@@ -56,7 +56,7 @@ export const optionsOutput = z.object({
       ),
     }),
   ),
-  staff: z.array(option),
+  team: z.array(option),
   data: z.array(z.object({ key: z.string(), label: localized, ask: localized.nullable() })),
   facts: z.array(
     z.object({
@@ -127,6 +127,11 @@ export const boardOutput = z.object({
   incidents: z.array(z.object({ ...cardFields, terms: z.array(z.string()) })),
   /** More than the incidents returned when there are too many. */
   total: z.number(),
+});
+
+export const teamOutput = z.object({
+  /** The last one, without id, is for the incidents that nobody has. */
+  people: z.array(z.object({ id: maybe, name: maybe, open: z.number(), overdue: z.number() })),
 });
 
 const recipient = z.object({ id: z.string(), number: z.number(), name: maybe });
@@ -387,6 +392,7 @@ export const imageOutput = z.object({ url: z.string() });
 export type SupportOptionsData = z.infer<typeof optionsOutput>;
 export type ProcessInfo = SupportOptionsData["processes"][number];
 export type Board = z.infer<typeof boardOutput>;
+export type TeamLoad = z.infer<typeof teamOutput>;
 export type Card = Board["incidents"][number];
 export type IncidentDetail = z.infer<typeof incidentOutput>;
 export type IncidentEvent = IncidentDetail["events"][number];

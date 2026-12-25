@@ -294,12 +294,12 @@ const returnsProcess = defineProcess({
 export const playgroundSupport = support({
   brand: { name: "Harbor Books", color: "#0f766e", footer: "Harbor Books, 12 Harbor Street" },
   processes: [ordersProcess, returnsProcess],
-  canUse: ({ roles }) => roles?.some((role) => role === "admin" || role === "editor") ?? false,
-  staff: () =>
+  team: () =>
     Promise.resolve([
-      { id: "admin", name: "Sam Rivera", email: "admin@example.com" },
-      { id: "editor", name: "Noa Castillo", email: "editor@example.com" },
+      { id: "admin", name: "Sam Rivera", email: "admin@example.com", level: "lead" },
+      { id: "editor", name: "Noa Castillo", email: "editor@example.com", level: "agent" },
     ]),
+  overdueEmails: { url: "http://localhost:3000/admin/support", email: demoOutbox },
   people: {
     search: (term) =>
       Promise.resolve(

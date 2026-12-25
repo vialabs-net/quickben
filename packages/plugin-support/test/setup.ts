@@ -76,10 +76,13 @@ export class Shop {
   }
 }
 
-export const ana: QuickbenUser = { id: "ana", email: "ana@shop.example", roles: ["support"] };
+/** Leads support. */
+export const ana: QuickbenUser = { id: "ana", email: "ana@shop.example" };
 export const outsider: QuickbenUser = { id: "bob", email: "bob@shop.example" };
-export const actor: StaffActor = { kind: "staff", id: "ana", name: "Ana" };
-export const second: StaffActor = { kind: "staff", id: "leo", name: "Leo" };
+/** Works on the cases, and nothing else. */
+export const leo: QuickbenUser = { id: "leo" };
+export const actor: StaffActor = { kind: "staff", id: "ana", name: "Ana", level: "lead" };
+export const second: StaffActor = { kind: "staff", id: "leo", name: "Leo", level: "agent" };
 
 export function options(shop: Shop, overrides: Partial<SupportOptions> = {}): SupportOptions {
   const orders = defineProcess({
@@ -157,10 +160,10 @@ export function options(shop: Shop, overrides: Partial<SupportOptions> = {}): Su
   return {
     brand: { name: "Acme", color: "#0f766e", footer: "The Acme support team" },
     processes: [orders, returns],
-    staff: () =>
+    team: () =>
       Promise.resolve([
-        { id: "ana", name: "Ana" },
-        { id: "leo", name: "Leo" },
+        { id: "ana", name: "Ana", level: "lead" },
+        { id: "leo", name: "Leo", level: "agent" },
       ]),
     people: {
       search: (term) =>
@@ -209,7 +212,6 @@ export function options(shop: Shop, overrides: Partial<SupportOptions> = {}): Su
       receipt: { label: { en: "Receipt", es: "Boleta" }, value: () => null },
     },
     relatedLink: ({ id }) => ({ href: `/orders/${id}`, label: `Order ${id}` }),
-    canUse: ({ roles }) => roles?.includes("support") === true,
     ...overrides,
   };
 }

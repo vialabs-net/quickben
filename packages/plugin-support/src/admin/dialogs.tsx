@@ -10,7 +10,7 @@ import { resolvers, severities } from "../records";
 import { paths, useCause, useCauses, useIncident, useSend } from "./api";
 import { isSystem } from "./board";
 import { CauseInput } from "./cause-picker";
-import { calling, useGo, useOptions, useSupport, useText } from "./context";
+import { calling, useGo, useIsLead, useOptions, useSupport, useText } from "./context";
 import { firstName, term } from "./format";
 import { line } from "./icons";
 import { isAnswered } from "./message";
@@ -34,6 +34,7 @@ export function ResolveDialog({
   const { t } = useText();
   const { notify, outbox } = useSupport();
   const { closing, channels, processes } = useOptions();
+  const isLead = useIsLead();
   const { send, deliver } = useCaseOperations();
   const name = useId();
   const [cause, setCause] = useState(card.cause.unclassified ? null : card.cause.id);
@@ -64,7 +65,7 @@ export function ResolveDialog({
     if (cause !== null && (cause !== card.cause.id || !card.cause.confirmed)) {
       await send("PUT", `${path}/cause`, { cause });
     }
-    if (isOther && isLearning && detail) {
+    if (isLead && isOther && isLearning && detail) {
       const knownSolution = [detail.knownSolution, reason].filter(Boolean).join("\n");
       await send("PATCH", paths.cause(detail.id), { knownSolution });
     }
@@ -125,9 +126,11 @@ export function ResolveDialog({
               placeholder={t("resolve.sentence")}
               onChange={setText}
             />
-            <Checkbox checked={isLearning} onChange={setLearning}>
-              {t("resolve.learn")}
-            </Checkbox>
+            {isLead && (
+              <Checkbox checked={isLearning} onChange={setLearning}>
+                {t("resolve.learn")}
+              </Checkbox>
+            )}
           </>
         )}
       </fieldset>

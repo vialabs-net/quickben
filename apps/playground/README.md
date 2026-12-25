@@ -76,7 +76,7 @@ Start with `QUICKBEN_DOC_READER=1` (or `pnpm dev:doc-reader`) to add `@quickben/
 
 ## Support
 
-Start with `QUICKBEN_SUPPORT=1` (or `pnpm dev:support`) to add `@quickben/plugin-support` with a demo bookshop. The admin gets a Support page with open cases and a month of history. Emails and texts stay in memory. `e2e/support.spec.ts` runs only in this mode.
+Start with `QUICKBEN_SUPPORT=1` (or `pnpm dev:support`) to add `@quickben/plugin-support` with a demo bookshop. The admin gets a Support page with open cases and a month of history. The role `admin` leads support and `editor` is an agent. Emails and texts stay in memory. `e2e/support.spec.ts` runs only in this mode.
 
 ## Better Auth
 

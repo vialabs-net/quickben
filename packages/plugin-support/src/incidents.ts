@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from "@quickben/core";
+import { ForbiddenError, NotFoundError, ValidationError } from "@quickben/core";
 
 import { ensureCatalog } from "./catalog";
 import { cleanEmail } from "./channel";
@@ -134,6 +134,14 @@ const takenDeadlines = ({ qb, incident }: Change, now: Date) =>
     ? meetDeadlines(incident.deadlines, now, ["firstResponse"])
     : incident.deadlines;
 
+/** An agent takes an incident for themselves, and leaves their own. A lead decides about all. */
+function assertAssigns({ incident }: Change, assignee: string | null, actor: StaffActor): void {
+  const isOwn = assignee === actor.id || (assignee === null && incident.assignee === actor.id);
+  if (actor.level !== "lead" && !isOwn) {
+    throw new ForbiddenError("Only a lead assigns the incidents of other people");
+  }
+}
+
 /** Assign an incident, or leave it without anyone with `null`. A new one is then in progress. */
 export async function assignIncident(
   qb: Quickben,
@@ -141,12 +149,13 @@ export async function assignIncident(
   assignee: string | null,
   actor: StaffActor,
 ): Promise<void> {
-  const staff = assignee === null ? [] : await stateOf(qb).staff(qb);
-  const member = staff.find((candidate) => candidate.id === assignee);
+  const team = assignee === null ? [] : await stateOf(qb).team(qb);
+  const member = team.find((candidate) => candidate.id === assignee);
   if (assignee !== null && !member) throw invalid("assignee", "That person is not in support");
   await changeIncident(qb, id, (change) => {
     assertOpen(change);
     if (change.incident.assignee === assignee) return;
+    assertAssigns(change, assignee, actor);
     const name = member?.name ?? null;
     if (member) {
       const { status } = change.incident;
@@ -177,6 +186,7 @@ export async function setStatus(
   await changeIncident(qb, id, (change) => {
     assertOpen(change);
     if (change.incident.status === status) return;
+    if (status === "new" && change.incident.assignee) assertAssigns(change, null, actor);
     const now = new Date();
     const deadlines = status === "new" ? change.incident.deadlines : takenDeadlines(change, now);
     change

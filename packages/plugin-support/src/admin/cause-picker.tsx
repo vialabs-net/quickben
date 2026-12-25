@@ -4,7 +4,7 @@ import { ChevronDown, Plus } from "lucide-react";
 import { Fragment, use, useState } from "react";
 
 import { useCauses } from "./api";
-import { calling, useOptions, useText } from "./context";
+import { calling, useIsLead, useOptions, useText } from "./context";
 import { line } from "./icons";
 import { CloseContext, Menu, MenuItem } from "./menu";
 import { SearchBox } from "./parts";
@@ -49,6 +49,7 @@ function CauseOptions({
 }: Omit<CausePickerProps, "label" | "className" | "button">) {
   const { i18n, t } = useText();
   const { processes } = useOptions();
+  const isLead = useIsLead();
   const close = use(CloseContext);
   const [search, setSearch] = useState("");
   const words = plainText(search);
@@ -103,7 +104,7 @@ function CauseOptions({
         ))}
         {!first && <p className="qbs-menu-none">{t("cause.noMatch")}</p>}
       </div>
-      {onCreate && (
+      {onCreate && isLead && (
         <>
           <hr />
           <MenuItem icon={<Plus {...line(15)} />} onSelect={calling(onCreate, missing)}>

@@ -33,7 +33,10 @@ export declare function findPayments(filter: {
   orUsers: string[];
 }): Promise<Payment[]>;
 export declare function findCustomers(ids: string[]): Promise<Customer[]>;
-export declare function findStaff(): Promise<{ id: string; name: string }[]>;
+/** The people of support, by the id of their user. */
+export declare function findTeam(): Promise<
+  { id: string; name: string; email: string; level: "agent" | "lead" }[]
+>;
 ```
 
 ```ts filename="quickben.config.ts"
@@ -41,7 +44,7 @@ import { defineConfig, memoryEmail } from "@quickben/core";
 import { memoryAdapter } from "@quickben/db-memory";
 import { defineProcess, hours, minutes, support, watch } from "@quickben/plugin-support";
 
-import { findCustomers, findPayments, findStaff } from "./lib/shop";
+import { findCustomers, findPayments, findTeam } from "./lib/shop";
 
 import type { Payment } from "./lib/shop";
 
@@ -111,9 +114,9 @@ export default defineConfig({
     support({
       processes: [orders],
       brand: { name: "Acme", color: "#0f766e", footer: "Acme, 12 Main Street" },
-      staff: () => findStaff(),
+      team: () => findTeam(),
+      overdueEmails: { url: "https://example.com/support" },
       origins: { web: { label: "Web", icon: "monitor" } },
-      canUse: ({ roles }) => roles?.includes("support") === true,
     }),
   ],
 });
@@ -134,7 +137,26 @@ const { detection, missedDeadlines } = await runSupport(qb);
 console.log({ detection, missedDeadlines });
 ```
 
-It opens, updates, closes and reopens cases, and records the deadlines that passed. It writes to nobody. Two runs at the same time do not repeat anything: each open case has a unique key.
+It opens, updates, closes and reopens cases, and records the deadlines that passed. It never writes to the people of the cases. Two runs at the same time do not repeat anything: each open case has a unique key.
+
+## Levels
+
+`team` says who works in support and the level of each person. The server reads it in each request. Nobody else gets in, whatever their roles.
+
+| Operation                                                            | `agent`         | `lead`                   |
+| -------------------------------------------------------------------- | --------------- | ------------------------ |
+| See and work on cases, create one, write notes and confirm its cause | Yes             | Yes                      |
+| Write to a person and resolve                                        | Yes             | Yes                      |
+| Take a case, and leave their own                                     | Yes             | Yes                      |
+| Assign a case to another person, or take it away from them           | No              | Yes                      |
+| See what each person has open and overdue                            | No              | Yes                      |
+| Email when a deadline passes                                         | Their own cases | All, also without anyone |
+| Write to a group                                                     | No              | Yes                      |
+| Change causes, their deadlines and their suggested replies           | No              | Yes                      |
+
+With `overdueEmails`, each run sends at most one email to each person, with every case whose deadline passed since the one before. An email that did not leave goes in the next run.
+
+`people.describe` and `relatedLink` get who reads the case as their last argument: leave out a link they cannot open.
 
 ## Detectors
 
@@ -163,27 +185,27 @@ For anything else, `detect` takes a function that returns observations, or a lis
 
 ## Options
 
-| Option         | Default                    | Purpose                                                                                                                         |
-| -------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `processes`    | required                   | What support watches. Each one has a board. `system: true` is for problems of the app itself: nobody to write to.               |
-| `brand`        | required                   | `{ name, logoUrl, color, footer }` of the emails.                                                                               |
-| `staff`        | required                   | Who can take a case.                                                                                                            |
-| `people`       | none                       | `{ search, load, describe }`: find a person to open a case by hand, and data for the panel.                                     |
-| `data`         | none                       | Data a case may need, by key: `{ label, ask }`, where `ask` is the question a message asks. Causes list them in `requiredData`. |
-| `facts`        | none                       | Context of the cases, such as the app version. See below.                                                                       |
-| `origins`      | none                       | Names and icons of where cases come from. One with the id of a channel says that the person wrote there: the reply opens in it. |
-| `channels`     | `[emailChannel()]`         | Ways to write to people.                                                                                                        |
-| `variables`    | `defaultVariables`         | `{{name}}`, `{{step}}`, `{{sender}}`, and yours.                                                                                |
-| `links`        | none                       | Addresses the editor offers for buttons.                                                                                        |
-| `detector`     | `the system`               | Who finds the problems, inside a sentence.                                                                                      |
-| `workingHours` | day and night              | `{ days, from, to, holidays }`. Deadlines count only these hours, in `admin.timeZone`.                                          |
-| `terms`        | 1, 4 and 8 hours to answer | Deadlines of each severity, for a case whose cause has another one.                                                             |
-| `closing`      | none                       | `{ subject, text }`: the email that tells a person the case is solved. Staff chooses to send it.                                |
-| `relatedLink`  | shows the id               | Link to the record of a case. `null` hides the record.                                                                          |
-| `canUse`       | role `platform-admin`      | Who works in support.                                                                                                           |
-| `images`       | off                        | Upload images for the emails. See below.                                                                                        |
-| `inbox`        | off                        | Receive the answers to the emails, each one in its case. See below.                                                             |
-| `onChange`     | none                       | Called after each change a person makes, for your audit log. An error is logged: the change is already done.                    |
+| Option          | Default                    | Purpose                                                                                                                         |
+| --------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `processes`     | required                   | What support watches. Each one has a board. `system: true` is for problems of the app itself: nobody to write to.               |
+| `brand`         | required                   | `{ name, logoUrl, color, footer }` of the emails.                                                                               |
+| `team`          | required                   | Who works in support: `{ id, name, email, level }`. See [Levels](#levels).                                                      |
+| `overdueEmails` | off                        | `{ url, email }`: tell the team when a deadline passes. `url` is where the screens are. See [Levels](#levels).                  |
+| `people`        | none                       | `{ search, load, describe }`: find a person to open a case by hand, and data for the panel.                                     |
+| `data`          | none                       | Data a case may need, by key: `{ label, ask }`, where `ask` is the question a message asks. Causes list them in `requiredData`. |
+| `facts`         | none                       | Context of the cases, such as the app version. See below.                                                                       |
+| `origins`       | none                       | Names and icons of where cases come from. One with the id of a channel says that the person wrote there: the reply opens in it. |
+| `channels`      | `[emailChannel()]`         | Ways to write to people.                                                                                                        |
+| `variables`     | `defaultVariables`         | `{{name}}`, `{{step}}`, `{{sender}}`, and yours.                                                                                |
+| `links`         | none                       | Addresses the editor offers for buttons.                                                                                        |
+| `detector`      | `the system`               | Who finds the problems, inside a sentence.                                                                                      |
+| `workingHours`  | day and night              | `{ days, from, to, holidays }`. Deadlines count only these hours, in `admin.timeZone`.                                          |
+| `terms`         | 1, 4 and 8 hours to answer | Deadlines of each severity, for a case whose cause has another one.                                                             |
+| `closing`       | none                       | `{ subject, text }`: the email that tells a person the case is solved. Staff chooses to send it.                                |
+| `relatedLink`   | shows the id               | Link to the record of a case. `null` hides the record.                                                                          |
+| `images`        | off                        | Upload images for the emails. See below.                                                                                        |
+| `inbox`         | off                        | Receive the answers to the emails, each one in its case. See below.                                                             |
+| `onChange`      | none                       | Called after each change a person makes, for your audit log. An error is logged: the change is already done.                    |
 
 | Fact option | Purpose                                                                                                    |
 | ----------- | ---------------------------------------------------------------------------------------------------------- |

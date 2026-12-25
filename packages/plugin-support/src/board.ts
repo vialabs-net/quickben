@@ -5,7 +5,7 @@ import { currentDeadline, isPending, reviewAt, reviews } from "./deadlines";
 import { emailColor } from "./email";
 import { workdayMinutes } from "./hours";
 import { textToDocument } from "./message";
-import { cleanFacts, clockOf, isDefined, stateOf, timeZoneOf } from "./options";
+import { cleanFacts, clockOf, isDefined, memberOf, stateOf, timeZoneOf } from "./options";
 import { deadlineKinds, isContact } from "./records";
 import { readDraft, readFailed, variablesOf } from "./replies";
 import { all, first, system } from "./store";
@@ -13,18 +13,13 @@ import { all, first, system } from "./store";
 import type { Named, SupportState } from "./options";
 import type { Subject } from "./process";
 import type { CauseRecord, EventRecord, IncidentRecord } from "./records";
-import type { Board, IncidentDetail, SupportOptionsData } from "./schemas";
+import type { Board, IncidentDetail, SupportOptionsData, TeamLoad } from "./schemas";
 import type { LocalizedText, Quickben, QuickbenUser } from "@quickben/core";
 
 const BOARD_LIMIT = 1000;
 /** After every date: first the open ones, then the resolved ones. */
 const LAST = { open: "9", resolved: "99" };
 const RELATED_LIMIT = 10;
-
-export async function userName(qb: Quickben, user: QuickbenUser): Promise<string> {
-  const member = (await stateOf(qb).staff(qb)).find(({ id }) => id === user.id);
-  return member?.name ?? user.email ?? user.id;
-}
 
 const namesOf = (names: Readonly<Record<string, LocalizedText | Named>> = {}) =>
   Object.fromEntries(
@@ -34,20 +29,12 @@ const namesOf = (names: Readonly<Record<string, LocalizedText | Named>> = {}) =>
     }),
   );
 
-export async function userEmail(qb: Quickben, user: QuickbenUser): Promise<string | null> {
-  if (user.email) return user.email;
-  return (await stateOf(qb).staff(qb)).find(({ id }) => id === user.id)?.email ?? null;
-}
-
 export async function readOptions(qb: Quickben, user: QuickbenUser): Promise<SupportOptionsData> {
   const state = stateOf(qb);
   const entries = <T>(record: Readonly<Record<string, T>>) => Object.entries(record);
+  const { id: userId, name: userName, email = null, level } = await memberOf(qb, user);
   return {
-    user: {
-      id: user.id,
-      name: await userName(qb, user),
-      email: await userEmail(qb, user),
-    },
+    user: { id: userId, name: userName, email, level },
     detector: state.detector,
     processes: [...state.processes.values()].map(({ id, label, board, system, steps }) => ({
       id,
@@ -61,7 +48,7 @@ export async function readOptions(qb: Quickben, user: QuickbenUser): Promise<Sup
         last,
       })),
     })),
-    staff: (await state.staff(qb)).map(({ id, name }) => ({ id, name })),
+    team: (await state.team(qb)).map(({ id, name }) => ({ id, name })),
     data: entries(state.data).map(([key, { label, ask = null }]) => ({ key, label, ask })),
     facts: entries(state.facts).map(([key, fact]) => ({
       key,
@@ -182,6 +169,31 @@ export async function readBoard(qb: Quickben, now = new Date()): Promise<Board> 
   };
 }
 
+/** The open and the overdue incidents of each person of the team, and at the end, of nobody. */
+export async function readTeam(qb: Quickben, now = new Date()): Promise<TeamLoad> {
+  const { processes, team } = stateOf(qb);
+  const where = { process: { in: [...processes.keys()] }, status: { ne: "resolved" } };
+  const select = ["status", "deadlines", "assignee", "assigneeName"];
+  const [members, open] = await Promise.all([
+    team(qb),
+    all<IncidentRecord>(qb, INCIDENTS, { where, select }),
+  ]);
+  const names = new Map([
+    // Someone who left the team can still have cases.
+    ...open.flatMap(({ assignee, assigneeName }) => (assignee ? [[assignee, assigneeName]] : [])),
+    ...members.map(({ id, name }) => [id, name]),
+  ] as [string, string | null][]);
+  const loadOf = (id: string | null, name: string | null) => {
+    const own = open.filter(({ assignee }) => assignee === id);
+    const late = own.filter((row) => currentDeadline(row.status, row.deadlines, now)?.overdue);
+    return { id, name, open: own.length, overdue: late.length };
+  };
+  const people = [...names]
+    .map(([id, name]) => loadOf(id, name))
+    .toSorted((a, b) => b.overdue - a.overdue || b.open - a.open);
+  return { people: [...people, loadOf(null, null)] };
+}
+
 const subjectOf = ({ subject, person, origin, name, email, phone }: IncidentRecord): Subject => ({
   key: subject,
   person,
@@ -261,16 +273,24 @@ async function channelsOf(qb: Quickben, incident: IncidentRecord) {
   );
 }
 
-function relatedLinkOf(qb: Quickben, { related }: IncidentRecord): IncidentDetail["related"] {
+function relatedLinkOf(
+  qb: Quickben,
+  { related }: IncidentRecord,
+  viewer: QuickbenUser,
+): IncidentDetail["related"] {
   if (!related) return null;
   const { relatedLink } = stateOf(qb);
   if (!relatedLink) return { ...related, href: null, label: null };
-  const link = relatedLink(related, qb);
+  const link = relatedLink(related, qb, viewer);
   return link && { ...related, ...link };
 }
 
-async function personOf(qb: Quickben, incident: IncidentRecord): Promise<IncidentDetail["person"]> {
-  const found = await stateOf(qb).people?.describe?.(subjectOf(incident), qb);
+async function personOf(
+  qb: Quickben,
+  incident: IncidentRecord,
+  viewer: QuickbenUser,
+): Promise<IncidentDetail["person"]> {
+  const found = await stateOf(qb).people?.describe?.(subjectOf(incident), qb, viewer);
   return {
     href: found?.href ?? null,
     lines: (found?.lines ?? []).map(({ label, value, note = null, section = null }) => ({
@@ -287,17 +307,20 @@ const deadlinesOf = ({ deadlines }: IncidentRecord): IncidentDetail["deadlines"]
     const deadline = deadlines[kind];
     // One answer at a time: the one to their last message.
     if (kind === "firstResponse" && deadline?.metAt && deadlines.response) return [];
-    return deadline ? [{ kind, metAt: null, missedAt: null, ...deadline }] : [];
+    if (!deadline) return [];
+    const { dueAt, metAt = null, missedAt = null } = deadline;
+    return [{ kind, dueAt, metAt, missedAt }];
   });
 
 /** One incident with everything its page shows. `user` is who reads it: it includes their draft. */
 export async function readIncident(
   qb: Quickben,
   id: string,
-  user: { readonly id: string; readonly name: string },
+  user: QuickbenUser,
   now = new Date(),
 ): Promise<IncidentDetail> {
   const state = stateOf(qb);
+  const { name: sender } = await memberOf(qb, user);
   const incident = await first<IncidentRecord>(qb, INCIDENTS, { id: { eq: id } });
   if (!incident) throw new NotFoundError("The incident does not exist");
   const sameCause = {
@@ -320,7 +343,7 @@ export async function readIncident(
       qb.count(INCIDENTS, { where: sameCause }, system),
       relatedOf(qb, othersWhere(incident)),
       channelsOf(qb, incident),
-      personOf(qb, incident),
+      personOf(qb, incident, user),
       readDraft(qb, id, user.id),
       readFailed(qb, incident),
     ]);
@@ -338,7 +361,7 @@ export async function readIncident(
     phone: incident.phone,
     person,
     openedFacts: factsOf(state, incident.openedFacts),
-    related: relatedLinkOf(qb, incident),
+    related: relatedLinkOf(qb, incident, user),
     resolution: incident.resolution,
     steps,
     deadlines: deadlinesOf(incident),
@@ -361,7 +384,7 @@ export async function readIncident(
     sameCause: { count: sameCount, incidents: same },
     otherIncidents: others,
     channels,
-    variables: { ...variablesOf(qb, incident, user.name) },
+    variables: { ...variablesOf(qb, incident, sender) },
     draft,
     failed,
   };

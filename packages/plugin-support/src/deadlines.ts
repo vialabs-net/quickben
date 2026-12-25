@@ -42,7 +42,8 @@ export const reopenedDeadlines = (now: Date, clock: Clock): Deadlines => ({
   solution: { dueAt: iso(clock.after(now, clock.day)) },
 });
 
-const entriesOf = (deadlines: Deadlines) => Object.entries(deadlines) as [DeadlineKind, Deadline][];
+export const entriesOf = (deadlines: Deadlines) =>
+  Object.entries(deadlines) as [DeadlineKind, Deadline][];
 
 const URGENCY: readonly Severity[] = ["low", "normal", "high"];
 export const isMoreUrgent = (next: Severity, current: Severity): boolean =>
@@ -122,16 +123,18 @@ export function meetDeadlines(
   );
 }
 
-/** Mark the ones that passed. Returns them too, to record each one once. */
+/** Mark the ones that passed, with who has to know. Returns them too, to record each one once. */
 export function missDeadlines(
   deadlines: Deadlines,
   now: Date,
+  tell?: Deadline["tell"],
 ): { deadlines: Deadlines; missed: { kind: DeadlineKind; dueAt: string }[] } {
   const missed = entriesOf(deadlines).flatMap(([kind, { dueAt, metAt, missedAt }]) =>
     !metAt && !missedAt && dueAt <= iso(now) ? [{ kind, dueAt }] : [],
   );
   const marked = missed.map(
-    ({ kind }) => [kind, { ...deadlines[kind], missedAt: iso(now) }] as const,
+    ({ kind }) =>
+      [kind, { ...deadlines[kind], missedAt: iso(now), ...(tell && { tell }) }] as const,
   );
   return { deadlines: { ...deadlines, ...Object.fromEntries(marked) }, missed };
 }
