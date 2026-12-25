@@ -107,6 +107,22 @@ describe("the message", () => {
     expect(html).toContain("https://a.example/&quot;x");
   });
 
+  it("has the logo at the height of the brand, 28 pixels without one", () => {
+    const message = { subject: "Hi", body: textToDocument("Hi") };
+    const logo = (height?: number) =>
+      renderEmail(
+        message,
+        {},
+        {
+          ...brand,
+          logoUrl: "https://example.com/logo.png",
+          ...(height ? { logoHeight: height } : {}),
+        },
+      ).html;
+    expect(logo()).toContain('height="28" style="display:block;height:28px;border:0"');
+    expect(logo(44)).toContain('height="44" style="display:block;height:44px;border:0"');
+  });
+
   it.each([
     ["an unknown node", { type: "script", content: [text("x")] }],
     ["HTML", { type: "html", attrs: { html: "<b>x</b>" } }],
