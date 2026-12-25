@@ -53,9 +53,12 @@
     "clean": "rm -rf dist coverage .turbo"
   },
   "dependencies": {
+    "lucide-react": "^1.95.0",
+    "swr": "^2.5.1",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
+    "@dnd-kit/core": "^6.3.1",
     "@quickben/admin": "workspace:^",
     "@quickben/core": "workspace:^",
     "@tiptap/core": "^3.33.1",
@@ -71,6 +74,9 @@
     "react-dom": ">=19.0.0"
   },
   "peerDependenciesMeta": {
+    "@dnd-kit/core": {
+      "optional": true
+    },
     "@quickben/admin": {
       "optional": true
     },
@@ -109,6 +115,7 @@
     }
   },
   "devDependencies": {
+    "@dnd-kit/core": "6.3.1",
     "@electric-sql/pglite": "0.5.16",
     "@quickben/admin": "workspace:^",
     "@quickben/core": "workspace:^",

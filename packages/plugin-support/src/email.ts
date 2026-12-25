@@ -1,6 +1,7 @@
-import { fillInline, fillLine, documentToText } from "./document";
+import { documentToText, fillInline, fillLine } from "./message";
 
-import type { Block, Inline, List, Mark, MessageDocument, VariableValues } from "./document";
+import type { Block, Inline, List, Mark, MessageDocument } from "./document";
+import type { VariableValues } from "./message";
 
 /** Look of the emails. */
 export interface EmailBrand {

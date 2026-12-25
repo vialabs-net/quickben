@@ -136,15 +136,18 @@
 .qb-kanban[data-variant="dividers"] .qb-kanban-card:hover {
   --_qb-tile: var(--qb-surface-muted);
 }
+.qb-kanban-move,
+.qb-kanban-action {
+  position: absolute;
+  inset-block-start: 0.5rem;
+  inset-inline-end: 0.5rem;
+  opacity: 0;
+}
 .qb-kanban-move {
   display: grid;
   place-items: center;
   width: 2rem;
   height: 2rem;
-  position: absolute;
-  inset-block-start: 0.5rem;
-  inset-inline-end: 0.5rem;
-  opacity: 0;
   border-radius: var(--qb-button-radius);
   color: var(--qb-text-muted);
   background: var(--_qb-tile);
@@ -157,7 +160,7 @@
   opacity: 0;
   cursor: pointer;
 }
-.qb-kanban-card:is(:focus-within, :hover) .qb-kanban-move {
+.qb-kanban-card:is(:focus-within, :hover) :is(.qb-kanban-move, .qb-kanban-action) {
   opacity: 1;
 }
 .qb-kanban-move:hover {
@@ -170,7 +173,8 @@
   outline-offset: 2px;
 }
 @media (hover: none) {
-  .qb-kanban-move {
+  .qb-kanban-move,
+  .qb-kanban-action {
     opacity: 1;
   }
 }

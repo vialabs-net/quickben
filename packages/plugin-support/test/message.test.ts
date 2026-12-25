@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { cleanEmail, documentToText, messageDocument, renderEmail, textToDocument } from "../src";
-import { isEmptyDocument } from "../src/document";
+import { isEmptyDocument } from "../src/message";
 
 import type { MessageDocument } from "../src";
 

@@ -24,7 +24,8 @@ export { groupRecipients, previewReply, sendGroupReply, sendReply, sendTest } fr
 export { readBoard, readIncident } from "./board";
 export { listPermissions, permissionMode, setPermission } from "./permissions";
 export { SupportError } from "./errors";
-export { documentToText, messageDocument, textToDocument } from "./document";
+export { messageDocument } from "./document";
+export { documentToText, textToDocument } from "./message";
 export { renderEmail } from "./email";
 export { SUPPORT_COLLECTIONS } from "./collections";
 
@@ -70,7 +71,8 @@ export type {
   OutgoingMessage,
   SendResult,
 } from "./channel";
-export type { MessageDocument, VariableValues } from "./document";
+export type { MessageDocument } from "./document";
+export type { VariableValues } from "./message";
 export type { EmailBrand, RenderedEmail } from "./email";
 export type { WorkingHours } from "./hours";
 export type { DetectionResult } from "./detection";

@@ -43,6 +43,8 @@ export interface KanbanProps<Item, Id extends string = string> {
   getItemId: (item: Item) => string;
   getItemLabel: (item: Item) => string;
   renderCard?: (item: Item, column: KanbanColumn<Item, Id>) => ReactNode;
+  /** Controls in the corner of a card, instead of its move menu. */
+  renderCardAction?: (item: Item, column: KanbanColumn<Item, Id>) => ReactNode;
   renderColumnIcon?: (column: KanbanColumn<Item, Id>) => ReactNode;
   renderColumnAction?: (column: KanbanColumn<Item, Id>) => ReactNode;
   renderColumnFooter?: (column: KanbanColumn<Item, Id>) => ReactNode;
@@ -52,7 +54,7 @@ export interface KanbanProps<Item, Id extends string = string> {
   onMove?: (move: KanbanMove<Item, Id>) => void;
   onOpen?: (item: Item) => void;
   variant?: "cards" | "dividers";
-  empty?: ReactNode;
+  empty?: ReactNode | ((column: KanbanColumn<Item, Id>) => ReactNode);
   className?: string;
 }
 
@@ -76,6 +78,7 @@ function Tile<Id extends string>({
   choices,
   open,
   move,
+  action: ownAction,
   children,
 }: Readonly<{
   id: string;
@@ -83,6 +86,7 @@ function Tile<Id extends string>({
   choices: readonly KanbanDestination<Id>[];
   open?: () => void;
   move: (to: Id, control: HTMLSelectElement) => void;
+  action?: ReactNode;
   children: ReactNode;
 }>) {
   const { t } = useAdminI18n();
@@ -118,7 +122,8 @@ function Tile<Id extends string>({
           {children}
         </div>
       )}
-      {movable && (
+      {ownAction !== undefined && <div className="qb-kanban-action">{ownAction}</div>}
+      {movable && ownAction === undefined && (
         <label className="qb-kanban-move" title={action}>
           <span aria-hidden="true">•••</span>
           <select
@@ -150,6 +155,7 @@ export function Kanban<Item, Id extends string = string>({
   getItemId,
   getItemLabel,
   renderCard,
+  renderCardAction,
   renderColumnIcon,
   renderColumnAction,
   renderColumnFooter,
@@ -344,13 +350,16 @@ export function Kanban<Item, Id extends string = string>({
                     move={(to, control) => {
                       move(item, column.id, to, control);
                     }}
+                    action={renderCardAction?.(item, column)}
                   >
                     {renderCard ? renderCard(item, column) : name}
                   </Tile>
                 );
               })}
               {!column.items.length && (
-                <div className="qb-kanban-empty">{empty ?? t("kanban.empty")}</div>
+                <div className="qb-kanban-empty">
+                  {(typeof empty === "function" ? empty(column) : empty) ?? t("kanban.empty")}
+                </div>
               )}
               {renderColumnFooter?.(column)}
             </Lane>

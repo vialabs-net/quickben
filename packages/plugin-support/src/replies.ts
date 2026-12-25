@@ -7,16 +7,17 @@ import { localize, NotFoundError } from "@quickben/core";
 
 import { ACTIONS, INCIDENTS } from "./collections";
 import { meetDeadlines, startReview } from "./deadlines";
-import { documentToText, isEmptyDocument } from "./document";
 import { renderEmail } from "./email";
 import { SupportError } from "./errors";
 import { assertOpen, invalid, takeIfFree } from "./incidents";
+import { documentToText, isEmptyDocument } from "./message";
 import { stateOf } from "./options";
 import { all, atomic, changeIncident, first, isErased, loadChange, system } from "./store";
 import { after, before, iso, minutes } from "./time";
 
 import type { Channel, SendResult } from "./channel";
-import type { MessageDocument, VariableValues } from "./document";
+import type { MessageDocument } from "./document";
+import type { VariableValues } from "./message";
 import type { ActionContent, ActionRecord, Datum, IncidentRecord, StaffActor } from "./records";
 import type { LocalizedText, Quickben } from "@quickben/core";
 

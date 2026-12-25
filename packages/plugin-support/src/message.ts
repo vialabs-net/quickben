@@ -1,0 +1,153 @@
+/** Reads and writes messages without validating them, so the screens can use it too. */
+import type { Block, Inline, List, MessageDocument } from "./document";
+
+export const linkPattern = /^(?:https?:\/\/|mailto:|tel:)\S+$/i;
+export const imagePattern = /^https:\/\/\S+$/i;
+
+/** Values of the variables of a message, by name. */
+export type VariableValues = Readonly<Record<string, string>>;
+
+const TOKEN = /\{\{\s*([a-z][\w-]{0,39})\s*\}\}/i;
+
+/** `text` cut at its variables. */
+function inlineOf(text: string): Inline[] {
+  // split() with a capture group alternates text and variable names.
+  return text.split(TOKEN).flatMap((part, index): Inline[] => {
+    if (index % 2 === 1) return [{ type: "variable", attrs: { name: part } }];
+    return part === "" ? [] : [{ type: "text", text: part }];
+  });
+}
+
+/** Plain text as a message: a blank line starts a paragraph and `{{name}}` is a variable. */
+export function textToDocument(text: string): MessageDocument {
+  const paragraphs = text
+    .replaceAll("\r\n", "\n")
+    .trim()
+    .split(/\n{2,}/);
+  return {
+    type: "doc",
+    content: paragraphs.map((lines) => ({
+      type: "paragraph",
+      content: lines
+        .split("\n")
+        .flatMap((line, index): Inline[] => [
+          ...(index > 0 ? [{ type: "hardBreak" } as const] : []),
+          ...inlineOf(line),
+        ]),
+    })),
+  };
+}
+
+/**
+ * Put the values in place of the variables. One without a value takes the space before it with
+ * it: "Hi {{name}}," becomes "Hi,".
+ */
+export function fillInline(
+  content: readonly Inline[] | undefined,
+  values: VariableValues,
+): Inline[] {
+  const filled: Inline[] = [];
+  for (const node of content ?? []) {
+    if (node.type !== "variable") {
+      filled.push(node);
+      continue;
+    }
+    const value = values[node.attrs.name];
+    if (value) {
+      filled.push({ type: "text", text: value, marks: node.marks });
+      continue;
+    }
+    const last = filled.pop();
+    if (last?.type !== "text") {
+      if (last) filled.push(last);
+      continue;
+    }
+    const text = last.text.trimEnd();
+    if (text) filled.push({ ...last, text });
+  }
+  return filled;
+}
+
+/** The variables of one line of text, such as a subject, with their values. */
+export const fillLine = (line: string, values: VariableValues): string =>
+  fillInline(inlineOf(line), values)
+    .map((node) => (node.type === "text" ? node.text : ""))
+    .join("")
+    .replaceAll(/\s+/g, " ")
+    .trim();
+
+function inlineText(node: Inline): string {
+  if (node.type === "hardBreak") return "\n";
+  if (node.type === "variable") return `{{${node.attrs.name}}}`;
+  const link = node.marks?.find((entry) => entry.type === "link")?.attrs.href;
+  return link && link !== node.text && !link.endsWith(`:${node.text}`)
+    ? `${node.text} (${link})`
+    : node.text;
+}
+
+type Fill = (content: readonly Inline[] | undefined) => readonly Inline[];
+
+function listText({ type, content }: List, fill: Fill, indent: string): string {
+  return content
+    .map((item, index) => {
+      const bullet = type === "orderedList" ? `${String(index + 1)}.` : "-";
+      const parts = item.content.map((child) =>
+        child.type === "paragraph"
+          ? fill(child.content).map(inlineText).join("")
+          : ["\n", listText(child, fill, `${indent}  `)].join(""),
+      );
+      return `${indent}${bullet} ${parts.join("")}`;
+    })
+    .join("\n");
+}
+
+function blockText(node: Block, fill: Fill): string {
+  switch (node.type) {
+    case "bulletList":
+    case "orderedList":
+      return listText(node, fill, "");
+    case "blockquote":
+      return node.content
+        .map((child) => `> ${fill(child.content).map(inlineText).join("")}`)
+        .join("\n");
+    case "horizontalRule":
+      return "---";
+    case "image":
+      return node.attrs.alt ?? "";
+    case "button":
+      return `${node.attrs.label}: ${node.attrs.href}`;
+    default:
+      return fill(node.content).map(inlineText).join("");
+  }
+}
+
+/** The message as plain text. Without `values`, variables stay as `{{name}}`. */
+export function documentToText(document: MessageDocument, values?: VariableValues): string {
+  const fill: Fill = (content) => (values ? fillInline(content, values) : (content ?? []));
+  return document.content
+    .map((node) => blockText(node, fill))
+    .filter((text) => text.trim() !== "")
+    .join("\n\n");
+}
+
+/** Whether there is nothing to send. */
+export const isEmptyDocument = (document: MessageDocument): boolean =>
+  document.content.every(
+    (node) =>
+      node.type === "horizontalRule" ||
+      (node.type !== "image" && documentToText({ type: "doc", content: [node] }) === ""),
+  );
+
+interface AnyNode {
+  readonly type: string;
+  readonly attrs?: object;
+  readonly content?: readonly AnyNode[];
+}
+
+const namesIn = ({ type, attrs, content = [] }: AnyNode): string[] =>
+  type === "variable" && attrs && "name" in attrs ? [String(attrs.name)] : content.flatMap(namesIn);
+
+/** Names of the variables a message uses, in order. */
+export const variablesOf = (subject: string, { content }: MessageDocument): string[] => [
+  ...new Set([...inlineOf(subject), ...content].flatMap(namesIn)),
+];
