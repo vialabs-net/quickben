@@ -65,5 +65,6 @@ test("the catalog says what stops people", async ({ page }) => {
   await page.getByRole("button", { name: "Edit" }).click();
   await page.getByLabel("When it happens").fill("The order waits for the carrier.");
   await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("The order waits for the carrier.")).toBeVisible();
 });
