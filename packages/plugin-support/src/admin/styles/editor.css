@@ -1,0 +1,496 @@
+/* Composer: a sheet over the history */
+.qbs-composer {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  width: min(780px, 100% - 2 * var(--_gap));
+  min-height: 0;
+  max-height: 68%;
+  margin: 0 auto 20px;
+  border-radius: 12px;
+  background: var(--_paper);
+  box-shadow:
+    0 0 0 1px var(--_line),
+    0 1px 2px rgb(0 0 0 / 0.04),
+    0 12px 32px -12px rgb(0 0 0 / 0.15);
+}
+.qbs-main[data-sheet] .qbs-composer {
+  flex: 1 1 0;
+  max-height: none;
+}
+.qbs-composer > header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  height: 44px;
+  padding: 0 8px 0 18px;
+  border-bottom: 1px solid var(--_line);
+}
+.qbs-composer > header h2 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 530;
+  white-space: nowrap;
+}
+.qbs-composer > header h2 svg {
+  color: var(--_soft);
+}
+.qbs-composer > header .qbs-tabs {
+  flex-shrink: 0;
+  gap: 20px;
+}
+.qbs-composer > header .qbs-tabs button {
+  gap: 7px;
+}
+.qbs-composer > header .qbs-tool {
+  max-width: 240px;
+  height: 28px;
+}
+.qbs-composer-notice {
+  flex-shrink: 0;
+  padding: 8px 18px !important;
+  border-bottom: 1px solid var(--_line);
+  background: var(--_wash);
+  color: var(--_mid);
+  font-size: 12.5px;
+}
+.qbs-to {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--_line);
+  color: var(--_soft);
+}
+.qbs-to b {
+  flex-shrink: 0;
+  color: var(--_ink);
+  font-weight: 530;
+}
+.qbs-composer > footer {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  min-height: 52px;
+  padding: 8px 9px 8px 18px;
+  border-top: 1px solid var(--_line);
+}
+.qbs-state {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--_soft);
+  font-size: 12.5px;
+  line-height: 17px;
+}
+.qbs-state[data-tone="bad"] {
+  color: var(--_bad);
+}
+.qbs-plain {
+  display: block;
+  width: 100%;
+  min-height: 92px;
+  max-height: 240px;
+  padding: 14px 18px;
+  border: 0;
+  outline: none !important;
+  background: none;
+  line-height: 1.55 !important;
+  resize: none;
+  field-sizing: content;
+}
+.qbs-outcome-row {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 16px 16px 16px 18px;
+}
+.qbs-outcome-row > svg {
+  align-self: flex-start;
+  color: var(--_soft);
+}
+.qbs-outcome-row[data-tone="bad"] > svg {
+  color: var(--_bad);
+}
+.qbs-outcome-row b {
+  font-weight: 590;
+}
+.qbs-outcome-row p {
+  color: var(--_mid);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+/* The page someone writes on */
+.qbs-page {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.qbs-page-in {
+  position: relative;
+  max-width: 720px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 20px 60px 26px;
+}
+.qbs-subject {
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  outline: none !important;
+  background: none;
+  font-size: 20px !important;
+  font-weight: 600 !important;
+  line-height: 27px !important;
+  letter-spacing: -0.022em !important;
+  resize: none !important;
+  field-sizing: content;
+}
+.qbs-editor {
+  position: relative;
+  margin-top: 10px;
+}
+.qbs-bone-text {
+  height: 120px;
+  margin-top: 14px;
+}
+.qbs-prose {
+  min-height: 120px;
+  outline: none !important;
+  caret-color: var(--_ink);
+  font-size: 15px;
+  line-height: 1.6;
+  letter-spacing: -0.006em;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+.qbs-prose > * {
+  border-radius: 5px;
+}
+.qbs-prose p {
+  padding: 3px 0;
+}
+.qbs-prose h2 {
+  padding: 12px 0 3px;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.018em;
+}
+.qbs-prose h3 {
+  padding: 9px 0 2px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.012em;
+}
+.qbs-prose :is(ul, ol) {
+  padding: 3px 0 3px 24px;
+  list-style: decimal outside;
+}
+.qbs-prose ul {
+  list-style: disc outside;
+}
+.qbs-prose li p {
+  padding: 2px 0;
+}
+.qbs-prose li::marker {
+  color: var(--_soft);
+}
+.qbs-prose blockquote {
+  margin: 4px 0;
+  padding-inline-start: 14px;
+  border-inline-start: 2px solid var(--_line-strong);
+  border-radius: 0;
+  color: var(--_mid);
+}
+.qbs-prose hr {
+  margin: 14px 0;
+  border: 0;
+  border-top: 1px solid var(--_line-strong);
+}
+.qbs-prose a {
+  color: var(--_blue);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.qbs-prose strong {
+  font-weight: 600;
+}
+.qbs-prose .is-empty::before {
+  float: inline-start;
+  height: 0;
+  color: color-mix(in oklab, var(--_soft) 80%, var(--_paper));
+  content: attr(data-placeholder);
+  pointer-events: none;
+}
+.qbs-prose ::selection,
+.qbs-subject::selection {
+  background: color-mix(in oklab, var(--qb-focus-ring) 22%, var(--_paper));
+}
+.qbs-variable {
+  display: inline;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--_blue-soft);
+  color: var(--_blue);
+  white-space: nowrap;
+  cursor: default;
+}
+.qbs-variable[data-missing] {
+  background: var(--_bad-soft);
+  color: var(--_bad);
+}
+.qbs-variable.qbs-selected {
+  box-shadow: 0 0 0 1.5px var(--qb-focus-ring);
+}
+.qbs-callout {
+  margin: 5px 0 !important;
+  padding: 10px 14px !important;
+  border-radius: 8px !important;
+  background: var(--_tint);
+}
+.qbs-link-button {
+  padding: 7px 0 !important;
+}
+.qbs-link-button.is-empty::before {
+  display: none;
+}
+.qbs-link-button > span {
+  display: inline-block;
+  min-width: 60px;
+  padding: 9px 18px;
+  border-radius: 8px;
+  background: var(--qb-accent);
+  color: var(--qb-accent-text);
+  font-weight: 600;
+  line-height: 22px;
+}
+.qbs-image {
+  padding: 6px 0;
+}
+.qbs-image img {
+  display: block;
+  max-width: 100%;
+  border-radius: 8px;
+}
+.qbs-image.qbs-selected > * {
+  outline: 2px solid var(--qb-focus-ring);
+  outline-offset: 2px;
+}
+.qbs-image-input {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--_mid);
+  font-size: 13px;
+  font-weight: 510;
+  cursor: pointer;
+}
+.qbs-image > .qbs-image-input {
+  display: flex;
+  justify-content: center;
+  height: 112px;
+  border-radius: 8px;
+  outline: 1px dashed var(--_line-strong);
+  outline-offset: -1px;
+  background: var(--_wash);
+}
+.qbs-image-input:hover {
+  color: var(--_ink);
+}
+.qbs-image-input:focus-within {
+  outline: 2px solid var(--qb-focus-ring);
+}
+.qbs-image-input[aria-busy="true"] {
+  opacity: 0.5;
+}
+.qbs-prose hr.ProseMirror-selectednode {
+  outline: 2px solid var(--qb-focus-ring);
+  outline-offset: 2px;
+}
+.qbs-handle {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding-inline-end: 6px;
+}
+.qbs-grip {
+  width: 22px;
+  height: 26px;
+  cursor: grab;
+}
+
+/* Menus of the editor */
+.qbs-slash {
+  width: 304px;
+}
+.qbs-slash .qbs-item {
+  min-height: 34px;
+  padding: 4px 9px 4px 5px;
+  color: var(--_ink);
+}
+.qbs-slash .qbs-item:hover {
+  background: none;
+}
+.qbs-slash .qbs-item[data-active="true"] {
+  background: var(--_hover) !important;
+}
+.qbs-insert-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: var(--_paper);
+  box-shadow: inset 0 0 0 1px var(--_line);
+  color: var(--_mid);
+}
+.qbs-slash .qbs-item > .qbs-cut:not(.qbs-end) {
+  flex-shrink: 0;
+}
+.qbs-slash kbd {
+  flex-shrink: 0;
+  min-width: 20px;
+  color: var(--_soft);
+  font-family: inherit;
+  font-size: 12px;
+  text-align: end;
+}
+.qbs-bubble {
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 38px;
+  max-width: calc(100cqw - 24px);
+  padding: 0 5px;
+  border-radius: 9px;
+  outline: 1px solid var(--_ring);
+  background: var(--_paper);
+  box-shadow:
+    0 6px 22px rgb(0 0 0 / 0.12),
+    0 1px 4px rgb(0 0 0 / 0.06);
+  white-space: nowrap;
+}
+.qbs-bubble > i {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--_line);
+}
+.qbs-bubble > .qbs-tool {
+  gap: 4px;
+  height: 28px;
+}
+.qbs-bubble .qbs-icon-btn[aria-pressed="true"] {
+  background: var(--_blue-soft);
+  color: var(--_blue);
+}
+.qbs-address {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.qbs-address > input {
+  width: 220px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  outline: none !important;
+  background: none;
+}
+
+/* The whole page to write, with the preview next to it */
+.qbs-case[data-wide] {
+  grid-template-columns: minmax(0, 1fr) minmax(380px, 40cqw);
+}
+.qbs-case[data-wide] .qbs-history {
+  display: none;
+}
+.qbs-case[data-wide] .qbs-main {
+  background: var(--_paper);
+}
+.qbs-case[data-wide] .qbs-composer {
+  flex: 1;
+  width: 100%;
+  max-height: none;
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.qbs-case[data-wide] .qbs-composer > header {
+  height: 46px;
+}
+.qbs-case[data-wide] .qbs-page-in {
+  padding: 30px max(60px, var(--_gap) + 30px) 40px;
+}
+.qbs-case[data-wide] :is(.qbs-composer > header, .qbs-to, .qbs-composer > footer) {
+  padding-inline-start: var(--_gap);
+}
+.qbs-case[data-wide] .qbs-preview {
+  padding: 28px;
+}
+
+@container qbs (max-width: 900px) {
+  .qbs-case .qbs-main .qbs-composer {
+    flex: 1;
+    width: 100%;
+    max-height: none;
+    margin: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .qbs-case .qbs-composer > header > .qbs-icon-btn {
+    display: none;
+  }
+  .qbs-case[data-wide] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container qbs (max-width: 660px) {
+  .qbs-page-in,
+  .qbs-case[data-wide] .qbs-page-in {
+    padding-inline: 20px;
+  }
+  .qbs-handle {
+    display: none !important;
+  }
+  .qbs-composer > header,
+  .qbs-to,
+  .qbs-composer > footer {
+    padding-inline-start: 16px;
+  }
+  .qbs-composer > header .qbs-tabs svg,
+  .qbs-composer > header .qbs-tool span,
+  .qbs-composer > footer :is(.qbs-ghost, kbd) {
+    display: none;
+  }
+  .qbs-composer > footer .qbs-primary {
+    height: 44px;
+    padding-inline: 16px;
+  }
+  .qbs-outcome-row {
+    flex-wrap: wrap;
+  }
+  .qbs-outcome-row > div {
+    flex: 1 1 80%;
+  }
+}
