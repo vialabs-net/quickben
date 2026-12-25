@@ -132,11 +132,8 @@ function CauseBody({ cause }: Readonly<{ cause: CauseDetail }>) {
     { name: t("board.process"), value: i18n.text(steps?.label) || cause.process },
     ...(step ? [{ name: t("cause.step"), value: i18n.text(step.label) }] : []),
     { name: t("cause.severity"), value: t(`severity.${cause.severity}`) },
-    {
-      name: t("deadline.firstResponse"),
-      value: term(i18n, cause.firstResponseMinutes, options.workday),
-    },
-    { name: t("deadline.solution"), value: term(i18n, cause.solutionMinutes, options.workday) },
+    { name: t("cause.answer"), value: term(i18n, cause.firstResponseMinutes, options.workday) },
+    { name: t("cause.solve"), value: term(i18n, cause.solutionMinutes, options.workday) },
     { name: t("cause.resolver"), value: resolver },
     ...(dataNames.length > 0 ? [{ name: t("panel.data"), value: i18n.list(dataNames) }] : []),
   ];

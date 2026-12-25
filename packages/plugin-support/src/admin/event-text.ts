@@ -56,7 +56,11 @@ export function eventText(
       t(data.cleared === true ? "event.datumCleared" : "event.datum", { name: datumName() }),
     contact: () => t("event.contact"),
     handoff: () =>
-      t("event.handoff", { name: text("name") || t(`resolver.${known(resolvers, "resolver")}`) }),
+      data.resolver === "support"
+        ? t("event.handedBack")
+        : t("event.handoff", {
+            name: text("name") || t(`resolver.${known(resolvers, "resolver")}`),
+          }),
     deadline_missed: () => t(`event.missed.${known(deadlineKinds, "kind")}`),
     resolved: () => {
       if (data.type === "done") return t("event.doneAlone");

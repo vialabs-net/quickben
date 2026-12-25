@@ -345,9 +345,7 @@ export function HandOffDialog({
   const { t } = useText();
   const { notify } = useSupport();
   const send = useSend();
-  const [resolver, setResolver] = useState<Resolver>(
-    incident.resolver === "support" ? "development" : "support",
-  );
+  const [resolver, setResolver] = useState<Resolver>("development");
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
   const isProvider = resolver === "provider";
@@ -368,7 +366,12 @@ export function HandOffDialog({
       onSubmit={submit}
       onClose={onClose}
     >
-      <ResolverField label={t("handoff.who")} value={resolver} onChange={setResolver} />
+      <ResolverField
+        label={t("handoff.who")}
+        options={resolvers.filter((id) => id !== "support")}
+        value={resolver}
+        onChange={setResolver}
+      />
       {isProvider && (
         <Field label={t("handoff.name")} hint={t("optional")}>
           <TextInput value={name} maxLength={120} onChange={setName} />
@@ -388,15 +391,21 @@ export function HandOffDialog({
 
 function ResolverField({
   label,
+  options = resolvers,
   value,
   onChange,
-}: Readonly<{ label: string; value: Resolver; onChange: (value: Resolver) => void }>) {
+}: Readonly<{
+  label: string;
+  options?: readonly Resolver[];
+  value: Resolver;
+  onChange: (value: Resolver) => void;
+}>) {
   const { t } = useText();
   return (
     <Field label={label} group>
       <Choices
         label={label}
-        options={resolvers.map((id) => ({ id, label: t(`resolver.${id}`) }))}
+        options={options.map((id) => ({ id, label: t(`resolver.${id}`) }))}
         value={value}
         onChange={onChange}
       />

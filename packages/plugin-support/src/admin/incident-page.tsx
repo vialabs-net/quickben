@@ -1,6 +1,15 @@
 "use client";
 
-import { ArrowRight, Check, ChevronDown, Ellipsis, RotateCcw, Tag, UsersRound } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  Ellipsis,
+  RotateCcw,
+  Tag,
+  Undo2,
+  UsersRound,
+} from "lucide-react";
 import { useState } from "react";
 
 import { paths, useBoard, useIncident } from "./api";
@@ -193,6 +202,8 @@ function CaseMore({
 }: Readonly<{ incident: IncidentDetail; onHandOff: () => void }>) {
   const { t } = useText();
   const { send, act } = useCaseOperations();
+  const takeBack = () =>
+    void act(() => send("POST", `${paths.incident(incident.id)}/handoff`, { resolver: "support" }));
   return (
     <Menu
       label={t("case.more")}
@@ -210,9 +221,15 @@ function CaseMore({
         }}
       />
       <hr />
-      <MenuItem icon={<ArrowRight {...line(15)} />} onSelect={onHandOff}>
-        {t("handoff.open")}
-      </MenuItem>
+      {incident.resolver === "support" ? (
+        <MenuItem icon={<ArrowRight {...line(15)} />} onSelect={onHandOff}>
+          {t("handoff.open")}
+        </MenuItem>
+      ) : (
+        <MenuItem icon={<Undo2 {...line(15)} />} onSelect={takeBack}>
+          {t("handoff.back")}
+        </MenuItem>
+      )}
     </Menu>
   );
 }

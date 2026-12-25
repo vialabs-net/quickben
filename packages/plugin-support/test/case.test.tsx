@@ -311,6 +311,9 @@ describe("the page of a case", () => {
     expect(lines).toContain("assigned the case to Leo");
     expect(lines).toContain("left the case without a person");
     expect(lines).toContain("changed the severity to Low");
+    await choose("More options", "Back to support", "menuitem");
+    await within(history()).findByText(/took the case back/);
+    expect((await read()).resolver).toBe("support");
   });
 
   it("confirms the cause, changes it and creates the one that is missing", async () => {

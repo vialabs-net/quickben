@@ -285,7 +285,7 @@ export const datumInput = z.object({ value: text(500).nullable() });
 export const handOffInput = z.object({
   resolver,
   name: z.string().trim().max(120).optional(),
-  note: text(5000),
+  note: text(5000).optional(),
 });
 export const contactInput = z
   .object({ email: text(200), phone: text(40) })

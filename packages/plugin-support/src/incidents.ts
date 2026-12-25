@@ -296,14 +296,14 @@ export interface HandOff {
   readonly resolver: Resolver;
   /** Who, e.g. the name of the provider. */
   readonly name?: string;
-  readonly note: string;
+  readonly note?: string;
 }
 
 /** Hand the case over to development or a provider, or take it back with `support`. */
 export async function handOff(
   qb: Quickben,
   id: string,
-  { resolver, name, note }: HandOff,
+  { resolver, name, note = "" }: HandOff,
   actor: StaffActor,
 ): Promise<void> {
   await changeIncident(qb, id, (change) => {
