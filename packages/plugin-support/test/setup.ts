@@ -283,13 +283,35 @@ export function refusing(address: string, retryable = false) {
   return { email, outbox, refused };
 }
 
-/** A database that stops after `left` more transactions. */
+/**
+ * A database that stops after `left` more transactions, and does `beforeWrite` once, inside the
+ * next transaction that writes.
+ */
 export function breakable(db: DatabaseAdapter = memoryAdapter()) {
-  const limit = { left: Infinity };
+  const limit = { left: Infinity, beforeWrite: null as (() => Promise<unknown>) | null };
+  const update =
+    (tx: DatabaseAdapter): DatabaseAdapter["update"] =>
+    async (...input) => {
+      const { beforeWrite } = limit;
+      limit.beforeWrite = null;
+      await beforeWrite?.();
+      return tx.update(...input);
+    };
+  const inside =
+    (tx: DatabaseAdapter): DatabaseAdapter["transaction"] =>
+    (work) =>
+      tx.transaction((nested) => work(watched(nested)));
+  const watched = (tx: DatabaseAdapter): DatabaseAdapter =>
+    new Proxy(tx, {
+      get: (target, name): unknown => {
+        if (name === "update") return update(target);
+        return name === "transaction" ? inside(target) : Reflect.get(target, name);
+      },
+    });
   const transaction: DatabaseAdapter["transaction"] = async (work) => {
     limit.left -= 1;
     if (limit.left < 0) throw new Error("The database is down");
-    return db.transaction(work);
+    return inside(db)(work);
   };
   const get = (target: DatabaseAdapter, name: string): unknown =>
     name === "transaction" ? transaction : Reflect.get(target, name);

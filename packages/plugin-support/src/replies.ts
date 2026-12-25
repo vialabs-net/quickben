@@ -6,7 +6,7 @@
 import { localize, NotFoundError, sha256Hex } from "@quickben/core";
 
 import { ACTIONS, INCIDENTS } from "./collections";
-import { meetDeadlines, startReview } from "./deadlines";
+import { isPending, meetDeadlines, startReview } from "./deadlines";
 import { renderEmail } from "./email";
 import { report, SupportError } from "./errors";
 import { giveReplyCode, replyToOf } from "./inbox";
@@ -232,7 +232,7 @@ async function openForReply(change: Change, actor: StaffActor, now: Date): Promi
 
 function waitForAnswer(
   change: Change,
-  { requests = [], reply }: ActionRecord["content"],
+  { content: { requests = [], reply }, startedAt }: ActionRecord,
   actor: StaffActor,
   now: Date,
 ): void {
@@ -243,10 +243,17 @@ function waitForAnswer(
     key,
     { ...incident.data[key], requestedAt: iso(now) },
   ]);
-  const met = meetDeadlines(incident.deadlines, now, ["firstResponse", "response"]);
+  const { response } = incident.deadlines;
+  // They wrote again while this message was leaving.
+  const isBehind = isPending(response) && (response?.startedAt ?? "") > (startedAt ?? "");
+  const met = meetDeadlines(incident.deadlines, now, [
+    "firstResponse",
+    ...(isBehind ? [] : ["response" as const]),
+  ]);
   change.set({
-    status: "waiting",
-    deadlines: startReview(met, now, clockOf(qb)),
+    ...(isBehind
+      ? { deadlines: met }
+      : { status: "waiting", deadlines: startReview(met, now, clockOf(qb)) }),
     data: { ...incident.data, ...Object.fromEntries(asked) },
     ...takeIfFree(change, actor),
   });
@@ -312,7 +319,7 @@ async function saveResult(
     data: { ...messageData(action), ...redirect, ...(error ? { error, bounced } : {}) },
     at: now,
   });
-  if (isSent) waitForAnswer(change, content, actor, now);
+  if (isSent) waitForAnswer(change, action, actor, now);
   return saved as unknown as ActionRecord;
 }
 

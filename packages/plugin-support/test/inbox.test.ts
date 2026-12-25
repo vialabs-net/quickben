@@ -1,4 +1,5 @@
 /** What people send back, on every kind of database. */
+import { memoryEmail } from "@quickben/core";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -14,6 +15,7 @@ import {
   readIncident,
   receiveEmail,
   runSupport,
+  sendGroupReply,
   sendReply,
   sendTest,
   setSeverity,
@@ -44,7 +46,7 @@ const nowhere = `case-${"0".repeat(32)}@reply.example.com`;
 
 type Input = Omit<MailInput, "to">;
 
-describe.each(databases("support_inbox_test"))("an email from a person on %s", (_, connect) => {
+describe.each(databases("support_inbox_test"))("an email from a person on %s", (kind, connect) => {
   /** A case that already wrote to the person, and `write` answers that message. */
   const start = async (options: SetupOptions = {}, extra: Partial<SupportOptions> = {}) => {
     const { db, limit } = breakable(await connect());
@@ -74,6 +76,19 @@ describe.each(databases("support_inbox_test"))("an email from a person on %s", (
     // A test goes to someone of support, and its answer is not of the person.
     await sendTest(qb, id, message, { ...actor, to: "ana@shop.example" });
     expect(outbox.messages.at(-1)?.replyTo).toEqual([]);
+  });
+
+  it("arrives at the case of who answers a message to a group", async () => {
+    const { qb, shop, outbox, received } = await start();
+    shop.order("u2", "rejected");
+    await runSupport(qb);
+    const ids = (await incidentsIn(qb)).map(({ id }) => id);
+    await sendGroupReply(qb, ids, { ...message, batch: "b1", confirmedRecipients: 2 }, actor);
+    const to = (address: string) =>
+      outbox.messages.findLast((mail) => mail.to[0]?.address === address)?.replyTo[0]?.address;
+    expect(to("u1@example.com")).not.toBe(to("u2@example.com"));
+    await receiveEmail(qb, mailTo(to("u2@example.com") ?? "", { from: "u2@example.com" }));
+    expect((await received()).map(({ incident }) => incident)).toEqual([ids[1]]);
   });
 
   it("is saved without the earlier messages, and an answer is due from then", async () => {
@@ -118,6 +133,31 @@ describe.each(databases("support_inbox_test"))("an email from a person on %s", (
     expect((await onlyIncident(qb)).deadlines.response?.metAt).toBeUndefined();
     await setStatus(qb, id, "waiting", actor);
     expect((await onlyIncident(qb)).deadlines.response?.metAt).toBeTruthy();
+  });
+
+  it("still needs an answer when it arrives while another one leaves", async () => {
+    const other = memoryEmail({ from: "Acme <support@example.com>" });
+    let meanwhile: (() => Promise<void>) | null = null;
+    const email: EmailAdapter = {
+      name: "slow",
+      send: async (mail) => {
+        const result = await other.send(mail);
+        await meanwhile?.();
+        return result;
+      },
+    };
+    const { qb, id } = await start({ email });
+    const address = other.messages[0]?.replyTo[0]?.address ?? "";
+    meanwhile = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(await receiveEmail(qb, mailTo(address))).toBe("saved");
+    };
+    await sendReply(qb, id, message, "second", actor);
+    const { status, deadlines } = await onlyIncident(qb);
+    expect(status).toBe("in_progress");
+    expect(deadlines.response).toMatchObject({ startedAt: expect.any(String) as string });
+    expect(deadlines.response?.metAt).toBeUndefined();
+    expect((await readBoard(qb)).incidents[0]?.wroteAt).toBeTruthy();
   });
 
   it("records a late answer once, and a run does not close the case before it", async () => {
@@ -240,11 +280,29 @@ describe.each(databases("support_inbox_test"))("an email from a person on %s", (
   };
 
   it("arrives at the case that stayed when two were joined", async () => {
-    const { join, survivor, write, received } = await withAnother();
+    const { qb, join, survivor, write, received } = await withAnother();
     await join();
     expect(await write()).toBe("saved");
-    expect((await received()).map(({ incident }) => incident)).toEqual([await survivor()]);
+    const stayed = await survivor();
+    expect((await received()).map(({ incident }) => incident)).toEqual([stayed]);
+    // It opens again when it was resolved, and not the one that closed as a duplicate.
+    await closeIncident(qb, stayed ?? "", "Done", actor);
+    await write({ text: "It failed again" });
+    expect(await survivor()).toBe(stayed);
+    expect(await received()).toHaveLength(2);
   });
+
+  // The others have no locks: PGlite has one connection, and memory one copy for each transaction.
+  it.runIf(kind === "postgres").each(["joined", "erased"])(
+    "finds the case again when it is %s just before it is locked",
+    async (what) => {
+      const { qb, join, survivor, write, received, limit } = await withAnother();
+      limit.beforeWrite = what === "joined" ? join : () => eraseSubject(qb, "u1");
+      expect(await write()).toBe(what === "joined" ? "saved" : "forwarded");
+      const kept = what === "joined" ? [await survivor()] : [];
+      expect((await received()).map(({ incident }) => incident)).toEqual(kept);
+    },
+  );
 
   it("goes with its answer to the case that stays, whenever they are joined", async () => {
     const { qb, join, survivor, write, received } = await withAnother();
