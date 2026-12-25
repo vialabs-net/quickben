@@ -44,8 +44,8 @@ export interface FactDefinition {
   /** A filter of the board. */
   readonly filter?: boolean;
   /**
-   * It says nothing about who the person is, e.g. the app version. `eraseSubject` keeps it, and
-   * the catalog shows where most incidents of a cause come from.
+   * It says nothing about who the person is, e.g. the app version. `eraseSubject` keeps it. With
+   * `card` or `filter`, the catalog shows where the incidents of a cause come from.
    */
   readonly anonymous?: boolean;
 }
@@ -148,7 +148,7 @@ export interface SupportOptions {
   readonly actions?: Readonly<
     Record<string, { readonly label: LocalizedText; readonly personOnly?: boolean }>
   >;
-  /** Link to the record of an incident. */
+  /** Link to the record of an incident. `null` hides the record; without this, its id shows. */
   readonly relatedLink?: (
     related: Related,
     qb: Quickben,

@@ -86,6 +86,7 @@ describe("the page of a case", () => {
     expect(outbox.messages).toHaveLength(0);
     click("button", "Send email");
     await seen("Sent to Ada Lovelace");
+    expect(screen.queryByRole("tab", { name: "Preview" })).toBeNull();
     expect(outbox.messages).toHaveLength(1);
     expect(outbox.messages[0]).toMatchObject({ to: [{ address: "ada@example.com" }] });
     expect((await read()).status).toBe("waiting");
@@ -191,7 +192,9 @@ describe("the page of a case", () => {
       },
     });
     click("tab", "SMS");
-    const box = await screen.findByRole("textbox", { name: "SMS" });
+    const box = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "SMS" });
+    expect(box.value).toBe("Hi Ada,\n\nYour payment was rejected.");
+    expect(screen.getByRole("button", { name: "Send by SMS" })).toBeTruthy();
     fireEvent.change(box, { target: { value: "Your order is safe" } });
     fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     await seen("Sent to Ada Lovelace");

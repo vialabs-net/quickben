@@ -467,7 +467,7 @@ function Case({ incident }: Readonly<{ incident: IncidentDetail }>) {
   const { status, name, number } = incident;
   const isOpen = status !== "resolved";
   const channel = channels.find(({ id }) => id === message.written.channel);
-  const canWrite = isOpen && channel?.format === "email";
+  const canWrite = isOpen && channel?.format === "email" && message.sentTo === null;
   const isWide = wide === "wide" && canWrite;
   const closing = (small: boolean) => (
     <ActionButton

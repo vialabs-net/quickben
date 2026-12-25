@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 
-import { documentToText, isEmptyDocument, textToDocument } from "../message";
+import { documentToText, fillKnown, isEmptyDocument, textToDocument } from "../message";
 
 import { paths, useCauses } from "./api";
 import { useOptions, useSupport, useText } from "./context";
@@ -209,18 +209,21 @@ function SendKeys() {
 /** A box of plain text. It keeps what is typed: a message has no spaces at the end. */
 function PlainBox({
   initial,
+  values = {},
   label,
   placeholder,
   onChange,
   onSend,
 }: Readonly<{
   initial: MessageDocument;
+  /** Shown in place of the variables. */
+  values?: VariableValues;
   label: string;
   placeholder: string;
   onChange: (body: MessageDocument) => void;
   onSend: () => void;
 }>) {
-  const [text, setText] = useState(() => documentToText(initial));
+  const [text, setText] = useState(() => fillKnown(documentToText(initial), values));
   return (
     <textarea
       className="qbs-plain"
@@ -269,9 +272,8 @@ export function Composer({
   const { channels, user } = useOptions();
   const { notify } = useSupport();
   const { run, send, isBusy } = useCaseOperations();
-  const { written, version, isUnfinished, requests, saved } = message;
+  const { written, version, isUnfinished, requests, saved, sentTo } = message;
   const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
-  const [sentTo, setSentTo] = useState<string | null>(null);
   const [isRewriting, setRewriting] = useState(false);
   const path = paths.incident(incident.id);
   const isClosed = incident.status === "resolved";
@@ -310,10 +312,10 @@ export function Composer({
     );
     if (!result) return;
     setRequestKey(crypto.randomUUID());
-    if (result.state === "sent") setSentTo(state?.address ?? "");
-    else if (result.state !== "failed") notify({ text: t("notice.unknown"), tone: "bad" });
+    const isSent = result.state === "sent";
+    if (!isSent && result.state !== "failed") notify({ text: t("notice.unknown"), tone: "bad" });
     setRewriting(false);
-    message.finish();
+    message.finish(isSent ? (state?.address ?? "") : null);
   };
   const test = async () => {
     const result = await run(() =>
@@ -337,7 +339,6 @@ export function Composer({
     if (isDone) message.finish();
   };
   const elect = (id: string) => {
-    setSentTo(null);
     setRewriting(false);
     message.replace({ ...written, channel: id }, { keep: !isBlank(written) });
   };
@@ -470,13 +471,7 @@ export function Composer({
       )}
       {channel && !failed && sentTo !== null && (
         <Outcome title={t("composer.sent", { address: incident.name ?? sentTo })} text={sentText()}>
-          <ActionButton
-            onClick={() => {
-              setSentTo(null);
-            }}
-          >
-            {t("composer.another")}
-          </ActionButton>
+          <ActionButton onClick={message.writeAnother}>{t("composer.another")}</ActionButton>
           {onNext && (
             <ActionButton look="primary" icon={ArrowRight} onClick={onNext}>
               {t("case.next")}
@@ -524,6 +519,7 @@ export function Composer({
             <PlainBox
               key={version}
               initial={written.body}
+              values={incident.variables}
               label={i18n.text(channel.label)}
               placeholder={t("composer.messageHint", { person })}
               onChange={(body) => {
@@ -557,7 +553,11 @@ export function Composer({
                 title={problem ?? undefined}
                 onClick={() => void submit()}
               >
-                <span>{t("composer.send", { channel: i18n.lower(i18n.text(channel.label)) })}</span>
+                <span>
+                  {isEmail
+                    ? t("composer.sendEmail")
+                    : t("composer.send", { channel: i18n.text(channel.label) })}
+                </span>
                 <SendKeys />
               </button>
             </footer>

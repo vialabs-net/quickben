@@ -259,9 +259,12 @@ function tally(keys: readonly string[]): { key: string; count: number }[] {
     .toSorted((a, b) => b.count - a.count || a.key.localeCompare(b.key));
 }
 
-/** The anonymous facts of the incidents of the last 30 days, e.g. a platform and a version. */
+/** The anonymous facts of the board, over the last 30 days, e.g. a platform and a version. */
 function placesOf(state: SupportState, incidents: readonly IncidentRecord[], now: Date) {
-  const keys = Object.keys(state.facts).filter((key) => state.facts[key]?.anonymous);
+  const keys = Object.keys(state.facts).filter((key) => {
+    const { anonymous, card, filter } = state.facts[key] ?? {};
+    return anonymous && (card === true || filter === true);
+  });
   const month = iso(before(now, days(30)));
   const places = incidents
     .filter(({ openedAt }) => openedAt >= month)

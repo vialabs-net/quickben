@@ -24,7 +24,9 @@
   overflow: hidden;
   background: var(--_wash);
   color: var(--_ink);
-  font: 13px/1.45 var(--qb-font-sans);
+  font-family: var(--qb-font-sans);
+  font-size: 13px;
+  line-height: 1.45;
   letter-spacing: -0.01em;
   container: qbs / inline-size;
   -webkit-font-smoothing: antialiased;
@@ -404,6 +406,9 @@ main:has(> .qbs) {
 .qbs-from > span {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.qbs-from > span:not(:last-child) {
+  flex-shrink: 0;
 }
 
 /* Menus */

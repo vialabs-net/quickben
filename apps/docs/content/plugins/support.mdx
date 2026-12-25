@@ -174,7 +174,7 @@ For anything else, `detect` takes a function that returns observations, or a lis
 | `variables`     | `defaultVariables`    | `{{name}}`, `{{step}}`, `{{sender}}`, and yours.                                            |
 | `links`         | none                  | Addresses the editor offers for buttons.                                                    |
 | `workingHours`  | day and night         | `{ days, from, to, holidays }`. Deadlines count only these hours, in `admin.timeZone`.      |
-| `relatedLink`   | none                  | Link to the record of a case.                                                               |
+| `relatedLink`   | shows the id          | Link to the record of a case. `null` hides the record.                                      |
 | `canUse`        | role `platform-admin` | Who works in support.                                                                       |
 | `canManage`     | same as `canUse`      | Who changes the permissions of an automated agent.                                          |
 | `images`        | off                   | `{ publicUrl }`: upload images for the emails to the config `storage`.                      |
@@ -190,6 +190,8 @@ For anything else, `detect` takes a function that returns observations, or a lis
 | `filter`    | A filter of the board.                                                            |
 | `warn`      | `(value) => boolean`: highlights a value, such as an app version that is too old. |
 | `anonymous` | Says nothing about who the person is. Kept after `eraseSubject`.                  |
+
+The catalog shows where the cases of a cause come from with the facts that are `anonymous` and are on the cards or the filters.
 
 ## Channels
 

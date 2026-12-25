@@ -262,8 +262,10 @@ async function channelsOf(qb: Quickben, incident: IncidentRecord) {
 
 function relatedLinkOf(qb: Quickben, { related }: IncidentRecord): IncidentDetail["related"] {
   if (!related) return null;
-  const link = stateOf(qb).relatedLink?.(related, qb);
-  return { ...related, href: link?.href ?? null, label: link?.label ?? null };
+  const { relatedLink } = stateOf(qb);
+  if (!relatedLink) return { ...related, href: null, label: null };
+  const link = relatedLink(related, qb);
+  return link && { ...related, ...link };
 }
 
 async function personOf(qb: Quickben, incident: IncidentRecord): Promise<IncidentDetail["person"]> {

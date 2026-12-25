@@ -407,7 +407,7 @@ export const causeOutput = z.object({
   }),
   /** Cases of each of the last 30 days, today last. */
   days: z.array(z.object({ date: z.string(), count: z.number() })),
-  /** The anonymous facts of the last 30 days, most frequent first. */
+  /** The anonymous facts of the board over the last 30 days, most frequent first. */
   places: z.array(z.object({ facts, count: z.number() })),
 });
 export const causesOutput = z.object({ causes: z.array(causeOutput) });

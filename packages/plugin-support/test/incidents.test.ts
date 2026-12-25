@@ -243,4 +243,12 @@ describe("what the screens read", () => {
     expect(detail.events.map(({ type }) => type)).toEqual(["past", "opened"]);
     expect(detail.deadlines.map(({ kind }) => kind)).toEqual(["firstResponse", "solution"]);
   });
+
+  it("hides the record when the app has no page for it", async () => {
+    const { qb, shop } = await setup({ support: { relatedLink: () => null } });
+    shop.order("u1", "rejected");
+    await runSupport(qb);
+    const [card] = (await readBoard(qb)).incidents;
+    expect((await readIncident(qb, card!.id, actor)).related).toBeNull();
+  });
 });

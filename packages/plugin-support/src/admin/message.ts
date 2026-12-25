@@ -79,6 +79,8 @@ export function useMessage(incident: IncidentDetail) {
   const [version, setVersion] = useState(0);
   const [isUnfinished, setUnfinished] = useState(false);
   const [requests, setRequests] = useState<readonly string[]>([]);
+  /** The address the last message went to, until the person writes another one. */
+  const [sentTo, setSentTo] = useState<string | null>(null);
   const [saved, setSaved] = useState<Saved>(
     incident.draft ? new Date(incident.draft.savedAt) : "untouched",
   );
@@ -129,14 +131,19 @@ export function useMessage(incident: IncidentDetail) {
     setWritten(message);
     setUnfinished(false);
     setRequests([]);
+    setSentTo(null);
     setVersion(version + 1);
     if (keep) save(message);
   };
   /** The message left, or the person threw it away: nothing is left to save. */
-  const finish = () => {
+  const finish = (address: string | null = null) => {
     cancel();
     setSaved("untouched");
     replace(startFrom(written.channel));
+    setSentTo(address);
+  };
+  const writeAnother = () => {
+    setSentTo(null);
   };
   const ask = (datum: string, text: string) => {
     const { content } = written.body;
@@ -157,9 +164,11 @@ export function useMessage(incident: IncidentDetail) {
     isUnfinished,
     requests,
     saved,
+    sentTo,
     change,
     replace,
     finish,
+    writeAnother,
     ask,
     cancel,
   };
