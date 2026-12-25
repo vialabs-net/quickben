@@ -68,7 +68,7 @@ jobs:
           restore-keys: turbo-${{ runner.os }}-node${{ matrix.node }}-
 
       - run: pnpm install --frozen-lockfile
-      - run: pnpm test:coverage
+      - run: pnpm test:coverage --concurrency=3
       - run: pnpm build
 
       # The SonarCloud job reuses these reports instead of running the tests a third time.
