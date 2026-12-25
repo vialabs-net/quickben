@@ -301,18 +301,30 @@ export const inbox = {
 | To a case joined with another                          | It goes to the one that stayed.                                                                                          |
 | From another address, or not confirmed                 | Added, with a notice. The data of the person does not change.                                                            |
 | An automatic reply or a bounce                         | Added. The case does not change.                                                                                         |
-| With files                                             | Up to 20 images, HEIC too, and PDF files are kept, by their first bytes. The others are named.                           |
+| With files                                             | Up to 20 images, HEIC too, and PDF files are kept, by their first bytes. Up to 30 are named, and the others are counted. |
 | Very long, or with images inside its HTML              | Its beginning and its end are kept, with a notice.                                                                       |
 | Delivered twice                                        | Added once.                                                                                                              |
 | Without a case, or its person was erased               | Sent to `forwardTo`, with the person in `Reply-To`. Automatic replies are discarded, with a line in the log.             |
-| With more than 600,000 lines, or that nobody can read  | Its sender and its subject are sent to `forwardTo`.                                                                      |
+| That cannot be read: see its limits below              | Its sender and its subject are sent to `forwardTo`.                                                                      |
+| When 10 others are being read                          | The endpoint answers with `503`, so the provider delivers it later.                                                      |
 | Not saved, for any error, or without a valid signature | The endpoint answers with `503`, so the provider delivers it again. The log gets the name of the error, never the email. |
+
+Emails are read one at a time, in a thread of `node:worker_threads`, so a huge one does not stop the app:
+
+| Limit of an email | Value   |
+| ----------------- | ------- |
+| Lines             | 600,000 |
+| Parts             | 1000    |
+| Time              | 20 s    |
+| Memory            | 512 MB  |
+
+On a server without threads, or when a bundler leaves out `mail-thread.js`, the app itself reads them, without the limits of time and memory, and logs it. Turbopack includes the file, and webpack does not.
 
 The screens show the text of an email, never its HTML. The earlier messages are folded.
 
 A person who wrote and waits for an answer is left out of the messages for a group.
 
-`receiveEmail(qb, email)` does the same without the endpoint.
+`receiveEmail(qb, email)` does the same without the endpoint. The memory of `email.raw` moves to the thread: do not use it after the call.
 
 ## Screens
 

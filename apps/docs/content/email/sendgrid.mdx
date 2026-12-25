@@ -48,7 +48,7 @@ SendGrid answers `202` with an `X-Message-Id` header. That header is the result 
 
 ## Receive emails
 
-`sendgridInbound` reads the requests of SendGrid's Inbound Parse and checks their signature. It returns an `InboundEmail`: the raw message, the sender and recipients of the server, and the domains that SPF and DKIM confirm. A form with a repeated field confirms no domain.
+`sendgridInbound` reads the requests of SendGrid's Inbound Parse and checks their signature. It returns an `InboundEmail`: the raw message, the sender and recipients of the server, and the domains that SPF and DKIM confirm. A form that repeats one of these fields confirms no domain.
 
 ```ts
 import { sendgridInbound } from "@quickben/email-sendgrid";

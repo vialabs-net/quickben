@@ -4,7 +4,7 @@ import { ConfigError, ConflictError, localize, NotFoundError, sniffMime } from "
 import { cleanEmail } from "./channel";
 import { EVENTS, INCIDENTS } from "./collections";
 import { meetDeadlines, startResponse } from "./deadlines";
-import { readMail, splitReply } from "./mail";
+import { readInTurn } from "./mail-reader";
 import { clockOf, stateOf } from "./options";
 import {
   all,
@@ -117,7 +117,7 @@ async function takeUp(change: Change, now: Date): Promise<void> {
 /** Write the email in its incident. `null` when nobody has this code any more. */
 async function save(qb: Quickben, code: string, mail: Mail, files: ReceivedFile[]) {
   const source = `${code}:${mail.id}`;
-  const { body, quoted } = splitReply(mail.text, stateOf(qb).inbox?.domain ?? "");
+  const { body, quoted, moreFiles } = mail;
   return atomic<Received | null>(qb, async (tx) => {
     if (await first(tx, EVENTS, { source: { eq: source } })) return "repeated";
     const found = await incidentOf(tx, code);
@@ -133,6 +133,7 @@ async function save(qb: Quickben, code: string, mail: Mail, files: ReceivedFile[
       ...(mail.isConfirmed ? {} : { unconfirmed: true }),
       ...(mail.isAutomatic ? { automatic: true } : {}),
       files,
+      ...(moreFiles ? { moreFiles } : {}),
     };
     const now = new Date();
     change.log(CUSTOMER, "received", { source, body: body || null, data: { ...data }, at: now });
@@ -156,7 +157,7 @@ const texts = {
 
 /** Nobody sees this mail in support, so the team gets it, and answers the person from there. */
 async function forward(qb: Quickben, inbox: Inbox, mail: Mail): Promise<Received> {
-  const { from, isAutomatic, isConfirmed, isUnreadable, files, subject, text } = mail;
+  const { from, isAutomatic, isConfirmed, isUnreadable, files, moreFiles, subject, text } = mail;
   const isOwn =
     from !== null && (from === cleanEmail(inbox.forwardTo) || from.endsWith(`@${inbox.domain}`));
   if (isAutomatic || isOwn) {
@@ -167,7 +168,8 @@ async function forward(qb: Quickben, inbox: Inbox, mail: Mail): Promise<Received
   const adapter = inbox.email ?? qb.config.email;
   if (!adapter) throw new ConfigError("support: the inbox has no email adapter to forward with");
   const say = (key: keyof typeof texts) => localize(texts[key], stateOf(qb).brand.lang);
-  const names = files.map(({ name }) => name).join(", ");
+  const more = moreFiles ? [`+${String(moreFiles)}`] : [];
+  const names = [...files.map(({ name }) => name), ...more].join(", ");
   const sender = [from ?? say("unknown"), ...(isConfirmed ? [] : [say("unconfirmed")])].join(", ");
   const lines = [`${say("from")}: ${sender}`, ...(names ? [`${say("files")}: ${names}`] : [])];
   const result = await adapter.send({
@@ -189,7 +191,7 @@ async function forward(qb: Quickben, inbox: Inbox, mail: Mail): Promise<Received
 export async function receiveEmail(qb: Quickben, email: InboundEmail): Promise<Received> {
   const { inbox } = stateOf(qb);
   if (!inbox) throw new ConfigError("support: set the option `inbox` to receive emails");
-  const mail = await readMail(email);
+  const mail = await readInTurn(email, inbox.domain);
   for (const code of mail.isUnreadable ? [] : new Set(email.to.map(codeOf))) {
     if (!code || !(await incidentOf(qb, code))) continue;
     const files = await keepFiles(qb, mail.files);

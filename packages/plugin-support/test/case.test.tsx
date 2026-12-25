@@ -103,9 +103,14 @@ describe("the page of a case", () => {
         { text: "", from: "Bob <bob@example.org>" },
         { text: "I am on holiday", headers: ["Auto-Submitted: auto-replied"] },
         { text: `On Fri, Dec 25, 2026 Acme wrote:\n> Hi\n${"> an earlier line\n".repeat(5000)}` },
+        {
+          files: Array.from({ length: 17 }, () => files)
+            .flat()
+            .slice(0, 33),
+        },
       ),
     });
-    const [first, second, third, fourth] = within(history())
+    const [first, second, third, fourth, fifth] = within(history())
       .getAllByRole("listitem")
       .filter(({ dataset }) => dataset.from === "person");
     expect(first?.textContent).toContain("<b>It</b> fails");
@@ -125,6 +130,8 @@ describe("the page of a case", () => {
     expect(fourth?.querySelector("details")?.open).toBe(true);
     expect(fourth?.textContent).not.toContain("The email has no text");
     expect(fourth?.textContent).toContain("Part of the email is missing");
+    expect(first?.textContent).not.toContain("More files");
+    expect(fifth?.textContent).toContain("More files that were not kept: 3");
 
     const saved: string[] = [];
     const save = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (

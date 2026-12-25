@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { readMail, splitReply } from "../src/mail";
+import { readInTurn } from "../src/mail-reader";
 
 import { mailTo, rawMail } from "./mail";
 
@@ -101,7 +102,7 @@ describe("the text of an answer", () => {
 });
 
 const read = async (raw: Uint8Array, from = "camila@example.com") =>
-  readMail({ raw, from, to: [address], confirmedDomains: ["example.com"] });
+  readMail({ raw, from, to: [address], confirmedDomains: ["example.com"] }, domain);
 
 describe("an email", () => {
   it("is read in the character set it declares", async () => {
@@ -191,7 +192,9 @@ describe("an email", () => {
   it("with too many lines gives who sent it and its subject", async () => {
     const raw = rawMail({ to: address, subject: "Señal", text: "Hi" });
     const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const mail = await read(Buffer.concat([raw, Buffer.alloc(700_000, "\n")]));
+    const give = (bytes: Uint8Array) =>
+      readInTurn({ ...mailTo(address, { returnPath: "camila@example.com" }), raw: bytes }, domain);
+    const mail = await give(Buffer.concat([raw, Buffer.alloc(700_000, "\n")]));
     expect(mail).toMatchObject({
       from: "u1@example.com",
       subject: "Señal",
@@ -200,7 +203,7 @@ describe("an email", () => {
       isUnreadable: true,
       isAutomatic: false,
     });
-    const nameless = await read(Buffer.alloc(700_000, "\n"));
+    const nameless = await give(Buffer.alloc(700_000, "\n"));
     expect(nameless).toMatchObject({ from: "camila@example.com", isUnreadable: true });
     expect(spy).toHaveBeenCalledWith("[quickben] support: an email could not be read: RangeError");
     spy.mockRestore();
@@ -270,7 +273,7 @@ describe("an email", () => {
     ["another domain", "u1@example.com", ["example.org", "notexample.com"], false],
     ["nothing", "u1@example.com", [], false],
   ])("is confirmed by %s", async (_, from, confirmed, expected) => {
-    const mail = await readMail(mailTo(address, { from, confirmed }));
+    const mail = await readMail(mailTo(address, { from, confirmed }), domain);
     expect(mail.isConfirmed).toBe(expected);
   });
 });
