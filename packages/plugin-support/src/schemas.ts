@@ -257,12 +257,15 @@ export const newIncidentInput = z.object({
   note: text(5000).optional(),
 });
 export const assigneeInput = z.object({ assignee: id.nullable() });
-export const statusInput = z.object({ status: z.enum(["new", "in_progress", "waiting"]) });
+/** The last message of the person that who does it has seen. */
+const wroteAt = z.string().nullish();
+export const statusInput = z.object({ status: z.enum(["new", "in_progress", "waiting"]), wroteAt });
 export const reviewInput = z.object({ review: z.enum(reviews) });
 export const severityInput = z.object({ severity });
 export const confirmCauseInput = z.object({ cause: id });
 export const noteInput = z.object({ body: text(5000) });
 export const reasonInput = z.object({ reason: text(500) });
+export const resolveInput = reasonInput.extend({ wroteAt });
 export const datumInput = z.object({ value: text(500).nullable() });
 export const handOffInput = z.object({
   resolver,

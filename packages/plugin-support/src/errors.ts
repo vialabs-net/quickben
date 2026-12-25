@@ -11,6 +11,7 @@ export type RefusalReason =
   | "title_taken"
   | "incomplete"
   | "not_waiting"
+  | "wrote_again"
   | "no_recipient"
   | "empty_message"
   | "no_subject"
@@ -21,9 +22,16 @@ export type RefusalReason =
   | "request_changed"
   | "sending";
 
-/** Log a failure that must not reach the person: what they asked for is already done. */
+/** The names and codes of an error and its causes. */
+function kindOf(error: unknown): string {
+  const { name, code, cause } = Object(error) as Record<string, unknown>;
+  const kinds = [name, code, cause ? kindOf(cause) : null];
+  return kinds.filter((kind) => typeof kind === "string").join(" ");
+}
+
+/** Log a failure without its message: one of the database has what the person wrote. */
 export const report = (message: string, error: unknown): void => {
-  console.error(`[quickben] support: ${message}`, error);
+  console.error(`[quickben] support: ${message}: ${kindOf(error)}`);
 };
 
 /** The operation is valid but not in the current state. */

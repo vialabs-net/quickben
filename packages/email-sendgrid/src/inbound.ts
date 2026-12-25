@@ -27,33 +27,35 @@ function assertSigned(req: Request, body: Uint8Array, signature: string, publicK
   if (!isValid) throw new UnauthorizedError("The signature is not valid");
 }
 
+type Fields = [name: string, value: Buffer][];
+
 /** The fields of a form, as bytes: `formData` reads them as UTF-8, and an email can be another. */
-function formFields(body: Buffer, contentType: string): Map<string, Buffer> {
-  const fields = new Map<string, Buffer>();
+function formFields(body: Buffer, contentType: string): Fields {
+  const fields: Fields = [];
   const mark = `--${/boundary="?([^";]+)/i.exec(contentType)?.[1] ?? ""}`;
   let start = body.indexOf(mark);
   while (start >= 0) {
     const end = body.indexOf(`\r\n${mark}`, start);
-    const head = body.indexOf("\r\n\r\n", start);
-    const name = /name="([^"]+)"/.exec(body.toString("latin1", start, head))?.[1];
-    if (name && end >= 0) fields.set(name, body.subarray(head + 4, end));
+    const part = body.subarray(start, end);
+    // Not further: an email can have the mark in each line.
+    const head = part.subarray(0, 1000).indexOf("\r\n\r\n");
+    const name = /name="([^"]+)"/.exec(part.toString("latin1", 0, head))?.[1];
+    if (name && end >= 0) fields.push([name, part.subarray(head + 4)]);
     start = end < 0 ? end : end + 2;
   }
   return fields;
 }
 
 /** The guide of SendGrid says that raw messages come as a form, and its API reference as JSON. */
-function fieldsOf(req: Request, body: Uint8Array): Map<string, Buffer> {
+function fieldsOf(req: Request, body: Uint8Array): Fields {
   const type = req.headers.get("content-type") ?? "";
   const bytes = Buffer.from(body.buffer, body.byteOffset, body.byteLength);
   if (!type.startsWith("application/json")) return formFields(bytes, type);
   const fields = Object.entries(JSON.parse(String(bytes)) as Record<string, unknown>);
-  return new Map(
-    fields.map(([name, value]) => [
-      name,
-      Buffer.from(typeof value === "string" ? value : JSON.stringify(value)),
-    ]),
-  );
+  return fields.map(([name, value]) => [
+    name,
+    Buffer.from(typeof value === "string" ? value : JSON.stringify(value)),
+  ]);
 }
 
 /**
@@ -77,7 +79,8 @@ export function sendgridInbound({
     if (!signature) throw new UnauthorizedError("The request is not signed");
     const body = await readBytes(req, maxBytes);
     assertSigned(req, body, signature, publicKey);
-    const fields = fieldsOf(req, body);
+    const received = fieldsOf(req, body);
+    const fields = new Map(received);
     const text = (name: string) => String(fields.get(name) ?? "");
     const raw = fields.get("email");
     if (!raw) {
@@ -90,7 +93,9 @@ export function sendgridInbound({
     const signed = text("dkim").matchAll(/@([\w.-]+) ?: ?pass/gi);
     const domains = Array.from(signed, ([, domain = ""]) => domain);
     if (/^pass$/i.test(text("SPF"))) domains.push(from.split("@").at(-1) ?? "");
-    const confirmedDomains = domains.filter(Boolean).map((domain) => domain.toLowerCase());
-    return { raw, from, to, confirmedDomains };
+    // An email that has the mark of the form can add its own `dkim`: then a name is repeated.
+    const isForged = fields.size < received.length;
+    const confirmedDomains = isForged ? [] : domains.filter(Boolean);
+    return { raw, from, to, confirmedDomains: confirmedDomains.map((name) => name.toLowerCase()) };
   };
 }

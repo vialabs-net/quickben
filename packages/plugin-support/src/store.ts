@@ -18,7 +18,6 @@ import type { DetectedDatum, PastStep, Severity, Subject } from "./process";
 import type {
   Actor,
   CauseRecord,
-  Contact,
   DatumMap,
   EventRecord,
   EventType,
@@ -209,8 +208,12 @@ export async function causeOf(qb: Quickben, id: string): Promise<CauseRecord | n
   return null;
 }
 
-export const personFields = (subject: Subject, contact: Contact | null = null) => ({
-  person: subject.person ?? null,
+/** `person` is who the incident is of. It stays when the app does not know whose the subject is. */
+export const personFields = (
+  subject: Subject,
+  { contact, person }: Partial<Pick<IncidentRecord, "contact" | "person">> = {},
+) => ({
+  person: subject.person ?? person ?? null,
   name: subject.name ?? null,
   email: contact?.email ?? subject.email ?? null,
   phone: contact?.phone ?? subject.phone ?? null,
@@ -276,9 +279,24 @@ export function resolveIncident(change: Change, actor: Actor, resolution: Resolu
     .log(actor, "resolved", { data: { ...resolution }, at: now });
 }
 
-/** Close it because the person has `rival` open, which takes the emails that nobody answered. */
+/** Its subject, e.g. a phone, is now of another person: the incident stays with who had it. */
+export function detach(change: Change): Change {
+  const { process, cause, status } = change.incident;
+  const subject = `case:${crypto.randomUUID()}`;
+  const openKey = status === "resolved" ? null : openKeyOf(process, cause, subject);
+  return change.set({ subject, openKey, detectionKey: null });
+}
+
+/**
+ * Close it because the person has `rival` open, which takes the emails that nobody answered.
+ * It stays open when `rival` is of another person.
+ */
 export async function joinIncident(change: Change, rival: IncidentRecord, now: Date) {
   const { qb, incident } = change;
+  if (incident.person !== null && incident.person !== rival.person) {
+    detach(change);
+    return;
+  }
   const { response } = incident.deadlines;
   resolveIncident(change, SYSTEM, { type: "duplicate", number: rival.number }, now);
   if (!isPending(response)) return;

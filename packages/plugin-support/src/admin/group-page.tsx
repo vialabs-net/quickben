@@ -155,7 +155,7 @@ const canFix = (reason: Exclusion["reason"] | undefined): reason is keyof typeof
 
 /** They cannot be chosen. Someone with the address of another person can. */
 const isOut = (exclusion: Exclusion | undefined): boolean =>
-  exclusion?.reason === "resolved" || canFix(exclusion?.reason);
+  exclusion?.reason === "resolved" || exclusion?.reason === "wrote" || canFix(exclusion?.reason);
 
 function Person({
   card,

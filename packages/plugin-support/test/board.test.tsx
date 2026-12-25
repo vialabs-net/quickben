@@ -59,6 +59,10 @@ describe("the board", () => {
     expect(notice.closest("article")?.getAttribute("aria-label")).toContain("Ada Lovelace");
     expect(cards.getByText("Wrote just now")).toBeTruthy();
     expect(screen.queryByText(/^Wrote/, { selector: "[data-tone=bad]" })).toBeNull();
+    // Support has seen that message, so the case can wait.
+    await choose("Options of the case of Ada Lovelace", "Waiting for an answer");
+    await seen("Ada moved to Waiting for an answer");
+    expect(screen.queryByText("Wrote 24 min ago")).toBeNull();
   });
 
   it("speaks Spanish", async () => {

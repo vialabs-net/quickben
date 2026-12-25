@@ -11,7 +11,7 @@ import type { OpenStatus } from "../records";
 import type { Board, Card } from "../schemas";
 import type { OutgoingMessage } from "./outbox";
 
-export type CaseRef = Pick<Card, "id" | "name" | "status" | "assignee">;
+export type CaseRef = Pick<Card, "id" | "name" | "status" | "assignee" | "wroteAt">;
 
 const SENT = { batch: "", people: [] };
 
@@ -32,8 +32,8 @@ export function useCaseOperations() {
     })) === true;
 
   type Field = "status" | "assignee" | "cause" | "severity" | "review";
-  const put = (id: string, field: Field, value: string | null) =>
-    send("PUT", `${paths.incident(id)}/${field}`, { [field]: value });
+  const put = (id: string, field: Field, value: string | null, wroteAt?: string | null) =>
+    send("PUT", `${paths.incident(id)}/${field}`, { [field]: value, wroteAt });
   const set = (id: string, field: Field, value: string) => act(() => put(id, field, value));
 
   /** Draw the change now; the answer of the API corrects it. */
@@ -55,9 +55,9 @@ export function useCaseOperations() {
     user.level === "lead" || assignee === null || assignee.id === user.id;
 
   const personOf = ({ name }: CaseRef) => firstName(name) || t("case.anonymous");
-  const restore = ({ id, status, assignee }: CaseRef) =>
+  const restore = ({ id, status, assignee, wroteAt }: CaseRef) =>
     void act(async () => {
-      await put(id, "status", status);
+      await put(id, "status", status, wroteAt);
       if (status !== "new") await put(id, "assignee", assignee?.id ?? null);
     });
   const change = async (
@@ -68,7 +68,7 @@ export function useCaseOperations() {
   ) => {
     const isDone = await act(async () => {
       await draw(card.id, drawn);
-      await put(card.id, field, value);
+      await put(card.id, field, value, card.wroteAt);
     });
     if (!isDone) return;
     const undo = () => {

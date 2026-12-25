@@ -102,13 +102,18 @@ describe("the page of a case", () => {
         { text, files },
         { text: "", from: "Bob <bob@example.org>" },
         { text: "I am on holiday", headers: ["Auto-Submitted: auto-replied"] },
+        { text: `On Fri, Dec 25, 2026 Acme wrote:\n> Hi\n${"> an earlier line\n".repeat(5000)}` },
       ),
     });
-    const [first, second, third] = within(history())
+    const [first, second, third, fourth] = within(history())
       .getAllByRole("listitem")
       .filter(({ dataset }) => dataset.from === "person");
     expect(first?.textContent).toContain("<b>It</b> fails");
-    expect(first?.textContent).toContain("page.html was not kept: only images and PDF files are.");
+    expect(first?.textContent).toContain(
+      "page.html was not kept: only images and PDF files are, up to 20 for each email.",
+    );
+    expect(first?.textContent).toContain("It can include something the person wrote.");
+    expect(first?.textContent).not.toContain("Part of the email is missing");
     expect(first?.textContent).toMatch(/Email, \d/);
     expect(first?.textContent).not.toContain("another address");
     expect(first?.querySelector("details")?.open).toBe(false);
@@ -117,6 +122,9 @@ describe("the page of a case", () => {
     expect(second?.textContent).toContain("It came from another address: bob@example.org");
     expect(second?.textContent).toContain("It is not confirmed who sent it.");
     expect(third?.textContent).toContain("Automatic reply: the case did not change.");
+    expect(fourth?.querySelector("details")?.open).toBe(true);
+    expect(fourth?.textContent).not.toContain("The email has no text");
+    expect(fourth?.textContent).toContain("Part of the email is missing");
 
     const saved: string[] = [];
     const save = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
@@ -132,6 +140,27 @@ describe("the page of a case", () => {
     expect(await (keep.mock.calls[0]?.[0] as Blob).arrayBuffer()).toEqual(PNG.buffer);
     save.mockRestore();
     keep.mockRestore();
+  });
+
+  it("does not resolve a case with a message that is not on the screen", async () => {
+    const app = await openCase({ support: { inbox }, prepare: answered({}) });
+    const { qb, outbox, read, reload } = app;
+    const address = outbox.messages[0]?.replyTo[0]?.address ?? "";
+    await receiveEmail(qb, mailTo(address, { text: "Something else" }));
+    const resolve = async () => {
+      click("button", "Resolve");
+      const dialog = await screen.findByRole("dialog", { name: "Resolve the case" });
+      type("Tell it in one sentence", "It works");
+      click("button", "Resolve", dialog);
+    };
+    await resolve();
+    expect(await seen("The person wrote again. Read their message first.")).toBeTruthy();
+    expect((await read()).status).toBe("in_progress");
+    click("button", "Cancel");
+    await reload();
+    await seen("Something else");
+    await resolve();
+    expect(await seen("Ada: case resolved")).toBeTruthy();
   });
 
   it("says when a file does not arrive", async () => {

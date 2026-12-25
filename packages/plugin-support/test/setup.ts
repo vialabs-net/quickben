@@ -34,6 +34,8 @@ export interface Shopper {
   readonly phone: string | null;
   readonly platform?: string;
   readonly city?: string;
+  /** Who has this account now, when it is another person. */
+  readonly owner?: string;
 }
 
 /** The data of the app. Tests change it and run support again. */
@@ -68,8 +70,8 @@ export class Shop {
       ids.flatMap((id) => {
         const person = this.people.get(id);
         if (!person) return [];
-        const { name, email, phone, platform, city } = person;
-        const subject = { key: `user:${id}`, person: id, origin: "app", name, email, phone };
+        const { name, email, phone, platform, city, owner = id } = person;
+        const subject = { key: `user:${id}`, person: owner, origin: "app", name, email, phone };
         return [[id, { subject, facts: { platform, city } }] as const];
       }),
     );
