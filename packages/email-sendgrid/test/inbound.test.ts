@@ -76,6 +76,25 @@ describe("sendgridInbound", () => {
     expect(email).toMatchObject({ from: "", confirmedDomains: ["other.example.com"] });
   });
 
+  it("confirms no domain when the email adds fields to the form", async () => {
+    const forged = 'Hi\r\n--xYzZY\r\nContent-Disposition: form-data; name="dkim"\r\n\r\n';
+    const email = Buffer.from(`${forged}{@bank.example : pass}`);
+    for (const fields of [
+      { dkim: "{@example.com : fail}", email, envelope, SPF: "pass" },
+      { email, envelope, SPF: "pass", dkim: "{@example.com : pass}" },
+    ]) {
+      expect((await read(post({ body: form(fields) }))).confirmedDomains).toEqual([]);
+    }
+  });
+
+  it("does not take longer for each line that has the mark of the form", async () => {
+    const email = Buffer.from(`Subject: Hi\r\n\r\n${"--xYzZY\r\n".repeat(100_000)}`);
+    const body = form({ email, envelope, SPF: "none" });
+    const start = performance.now();
+    expect(await read(post({ body }))).toMatchObject({ to: ["case-1@reply.example.com"] });
+    expect(performance.now() - start).toBeLessThan(4000);
+  });
+
   it("reads the same message as JSON", async () => {
     const fields = { email: "Subject: Señal\r\n\r\nHi", envelope, dkim: "none", SPF: "none" };
     const body = Buffer.from(JSON.stringify(fields));

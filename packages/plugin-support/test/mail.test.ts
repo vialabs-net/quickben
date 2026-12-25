@@ -1,5 +1,5 @@
 /** What each mail app adds to an answer. The texts are as they write them in Spanish. */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { readMail, splitReply } from "../src/mail";
 
@@ -84,6 +84,15 @@ describe("the text of an answer", () => {
     });
   });
 
+  it("keeps each `$`, and does not grow with them", () => {
+    const text = "Pagué $1.000 y $2.000: $& $' $`";
+    expect(splitReply(text, domain)).toEqual({ body: text, quoted: "" });
+    const hostile = `On a ${"$'".repeat(2000)} wrote:\n${"Hi\n".repeat(500)}`;
+    const { body, quoted } = splitReply(hostile, domain);
+    expect(body.length + quoted.length).toBeLessThanOrEqual(hostile.length);
+    expect(quoted + body).toContain("$'$'");
+  });
+
   it("can be empty", () => {
     const { body, quoted } = splitReply(marked, domain);
     expect(body).toBe("");
@@ -124,10 +133,106 @@ describe("an email", () => {
     expect(clean).toBe("Uno dos\n\ttres 👩‍💻");
   });
 
-  it("is cut when it is huge", async () => {
-    const { text } = await read(rawMail({ to: address, text: "a".repeat(200_000) }));
-    expect(text).toHaveLength(50_000);
+  it("loses the middle when it is huge, not an answer below it", async () => {
+    const thread = "> an earlier line\n".repeat(5000);
+    const { text, isCut } = await read(rawMail({ to: address, text: `Hi\n${thread}Error 402` }));
+    expect(isCut).toBe(true);
+    expect(text.length).toBeLessThan(51_000);
+    const { body, quoted } = splitReply(text, domain);
+    expect(body).toBe("Hi\nError 402");
+    expect(quoted).toContain("> […]");
+    expect((await read(rawMail({ to: address }))).isCut).toBe(false);
   });
+
+  it("is never cut inside an emoji", async () => {
+    const emoji = "😀".repeat(50_000);
+    for (const start of ["", "a"]) {
+      const raw = rawMail({
+        to: address,
+        subject: start + emoji.slice(0, 400),
+        text: start + emoji,
+      });
+      const { subject, text } = await read(raw);
+      expect(subject + text).not.toMatch(/\p{Cs}/u);
+      expect(subject.length).toBeGreaterThan(198);
+    }
+  });
+
+  const withHtml = (html: string, plain = "\n \n") =>
+    Buffer.from(
+      [
+        "From: camila@example.com",
+        'Content-Type: multipart/alternative; boundary="x"',
+        "",
+        "--x\r\nContent-Type: text/plain\r\n",
+        plain,
+        "--x\r\nContent-Type: text/html\r\n",
+        html,
+        "--x--",
+      ].join("\r\n"),
+    );
+
+  it("is read from its HTML when the plain text is blank", async () => {
+    expect(await read(withHtml("<p>Error 402</p>"))).toMatchObject({
+      text: "Error 402",
+      isCut: false,
+    });
+    expect((await read(withHtml("<p>Other</p>", "Error 402"))).text).toBe("Error 402");
+  });
+
+  it("keeps the text after a long style or an image inside the HTML", async () => {
+    const style = `<style>${"p { color: red }\n".repeat(40_000)}</style>`;
+    expect(await read(withHtml(`${style}<p>Error 402</p>`))).toMatchObject({ text: "Error 402" });
+    const image = `<img src="data:image/png;base64,${"iVBORw0KGgo".repeat(60_000)}">`;
+    const { text, isCut } = await read(withHtml(`${image}<p>Error 402</p>`));
+    expect({ text, isCut }).toEqual({ text: "Error 402", isCut: true });
+  });
+
+  it("with too many lines gives who sent it and its subject", async () => {
+    const raw = rawMail({ to: address, subject: "Señal", text: "Hi" });
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const mail = await read(Buffer.concat([raw, Buffer.alloc(700_000, "\n")]));
+    expect(mail).toMatchObject({
+      from: "u1@example.com",
+      subject: "Señal",
+      text: "",
+      files: [],
+      isUnreadable: true,
+      isAutomatic: false,
+    });
+    const nameless = await read(Buffer.alloc(700_000, "\n"));
+    expect(nameless).toMatchObject({ from: "camila@example.com", isUnreadable: true });
+    expect(spy).toHaveBeenCalledWith("[quickben] support: an email could not be read: RangeError");
+    spy.mockRestore();
+  });
+
+  it.each([
+    ["hidden in base64", (size: number) => Buffer.alloc(size, " \n").toString("base64"), "base64"],
+    ["hidden in escapes", (size: number) => "=0A".repeat(size / 3), "quoted-printable"],
+    ["without lines", (size: number) => "&amp;".repeat(size / 5), "7bit"],
+  ])(
+    "with 20 MB of HTML %s is read as fast as one with a file",
+    async (_, body, encoding) => {
+      const time = async (type: string, content: string) => {
+        const part = (head: string, value: string) => `--x\r\n${head}\r\n\r\n${value}\r\n`;
+        const raw = Buffer.from(
+          `From: camila@example.com\r\nContent-Type: multipart/mixed; boundary="x"\r\n\r\n${part("Content-Type: text/plain", "Hi")}${part(type, content)}--x--`,
+        );
+        const start = performance.now();
+        expect((await read(raw)).text).toMatch(/^Hi/);
+        return performance.now() - start;
+      };
+      const lines = `${"A".repeat(76)}\r\n`.repeat(20_000_000 / 78);
+      const file = await time(
+        "Content-Type: application/pdf\r\nContent-Transfer-Encoding: base64",
+        lines,
+      );
+      const type = `Content-Type: text/html\r\nContent-Transfer-Encoding: ${encoding}`;
+      const html = await time(type, body(20_000_000));
+      expect(html).toBeLessThan(2.5 * file);
+    },
+    30_000,
+  );
 
   it("has the same id each time, with and without a Message-ID", async () => {
     for (const id of ["<one@example.com>", null]) {
@@ -135,8 +240,10 @@ describe("an email", () => {
       expect((await read(raw)).id).toBe((await read(Buffer.from(raw))).id);
       expect((await read(raw)).id).toMatch(/^[\da-f]{64}$/);
     }
-    const [one, two] = ["One", "Two"].map((text) => rawMail({ to: address, id: null, text }));
-    expect((await read(one ?? Buffer.of())).id).not.toBe((await read(two ?? Buffer.of())).id);
+    for (const id of ["<>", null]) {
+      const [one, two] = ["One", "Two"].map((text) => rawMail({ to: address, id, text }));
+      expect((await read(one ?? Buffer.of())).id).not.toBe((await read(two ?? Buffer.of())).id);
+    }
   });
 
   it.each([

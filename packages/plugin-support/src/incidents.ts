@@ -3,7 +3,7 @@ import { NotFoundError, ValidationError } from "@quickben/core";
 import { ensureCatalog } from "./catalog";
 import { cleanEmail } from "./channel";
 import { CAUSES, INCIDENTS } from "./collections";
-import { meetDeadlines, startReview } from "./deadlines";
+import { meetDeadlines, startReview, wroteAfter } from "./deadlines";
 import { SupportError } from "./errors";
 import { cleanFacts, clockOf, stateOf } from "./options";
 import { unclassifiedCode } from "./process";
@@ -41,6 +41,13 @@ export function processOf(qb: Quickben, id: string): SupportProcess {
 function assertOpen({ incident }: Change): void {
   if (incident.status === "resolved") {
     throw new SupportError("resolved", "The incident is closed. Reopen it first");
+  }
+}
+
+/** `wroteAt` is the last message that who does it has seen. */
+export function assertRead({ incident }: Change, wroteAt?: string | null): void {
+  if (wroteAfter(incident.deadlines, wroteAt)) {
+    throw new SupportError("wrote_again", "The person wrote, and waits for an answer");
   }
 }
 
@@ -166,17 +173,19 @@ export const takeIfFree = ({ incident }: Change, actor: StaffActor) =>
 
 /**
  * Move an open incident. A new one has nobody. Closing and reopening have their own functions:
- * they need a reason.
+ * they need a reason. Waiting for a person who wrote after `wroteAt` is refused.
  */
 export async function setStatus(
   qb: Quickben,
   id: string,
   status: OpenStatus,
   actor: StaffActor,
+  wroteAt?: string | null,
 ): Promise<void> {
   await changeIncident(qb, id, (change) => {
     assertOpen(change);
     if (change.incident.status === status) return;
+    if (status === "waiting") assertRead(change, wroteAt);
     const now = new Date();
     const deadlines = status === "new" ? change.incident.deadlines : takenDeadlines(change, now);
     change
@@ -262,14 +271,17 @@ export async function confirmCause(
   });
 }
 
+/** Close an incident. Refused when the person wrote after `wroteAt` and has no answer. */
 export async function closeIncident(
   qb: Quickben,
   id: string,
   reason: string,
   actor: StaffActor,
+  wroteAt?: string | null,
 ): Promise<void> {
   await changeIncident(qb, id, async (change) => {
     assertOpen(change);
+    assertRead(change, wroteAt);
     const now = new Date();
     if (await isLeaving(change.qb, id, now)) {
       throw new SupportError("sending", "A message of this incident is on its way out");

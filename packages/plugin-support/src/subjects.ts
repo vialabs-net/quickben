@@ -108,7 +108,10 @@ export async function eraseSubject(qb: Quickben, id: string): Promise<number> {
     sort: "number",
   });
   for (const { id: incident } of incidents) {
+    const own = { incident: { eq: incident } };
     await eraseImages(qb, incident);
+    // Before the case: if this stops, erasing them again still finds the files.
+    await deleteFiles(qb, filesOf(await all<EventRecord>(qb, EVENTS, { where: own })));
     const files = await atomic(qb, async (tx) => {
       const change = await loadChange(tx, incident);
       const { status, facts, openedFacts, resolution } = change.incident;
@@ -136,7 +139,6 @@ export async function eraseSubject(qb: Quickben, id: string): Promise<number> {
       });
       change.log(SYSTEM, "erased");
       await change.save();
-      const own = { incident: { eq: incident } };
       for (const action of await all<ActionRecord>(tx, ACTIONS, { where: own })) {
         await tx.delete(ACTIONS, action.id, system);
       }
@@ -146,6 +148,7 @@ export async function eraseSubject(qb: Quickben, id: string): Promise<number> {
       for (const event of past) await tx.delete(EVENTS, event.id, system);
       return filesOf(past);
     });
+    // The ones that arrived meanwhile.
     await deleteFiles(qb, files);
   }
   return incidents.length;

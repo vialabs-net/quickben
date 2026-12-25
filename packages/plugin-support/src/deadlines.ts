@@ -37,6 +37,10 @@ export const startResponse = (
 export const isPending = (deadline: Deadline | undefined): boolean =>
   deadline !== undefined && !deadline.metAt;
 
+/** Whether the person wrote after `at` and has no answer. */
+export const wroteAfter = ({ response }: Deadlines, at: string | null = null): boolean =>
+  isPending(response) && (response?.startedAt ?? "") > (at ?? "");
+
 /** The deadline of one that support reopens: a day of support. */
 export const reopenedDeadlines = (now: Date, clock: Clock): Deadlines => ({
   solution: { dueAt: iso(clock.after(now, clock.day)) },

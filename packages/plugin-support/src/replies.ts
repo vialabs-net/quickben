@@ -5,18 +5,18 @@
  */
 import { localize, NotFoundError, sha256Hex } from "@quickben/core";
 import {
-  renderEmail,
   documentToText,
   hasLooseVariable,
   isEmptyDocument,
+  renderEmail,
   variablesOf as namesIn,
 } from "@quickben/plugin-templates/email";
 
 import { ACTIONS, INCIDENTS } from "./collections";
-import { isPending, meetDeadlines, startReview } from "./deadlines";
+import { meetDeadlines, startReview, wroteAfter } from "./deadlines";
 import { report, SupportError } from "./errors";
 import { giveReplyCode, replyToOf } from "./inbox";
-import { assertKnown, assertReopens, invalid, takeIfFree } from "./incidents";
+import { assertKnown, assertRead, assertReopens, invalid, takeIfFree } from "./incidents";
 import { clockOf, firstName, stateOf } from "./options";
 import {
   all,
@@ -177,6 +177,7 @@ async function record(
       if (batch) throw new SupportError("resolved", "The incident is closed");
       await assertReopens(change);
     }
+    if (batch) assertRead(change);
     const missing = missingIn(qb, change.incident, reply);
     if (missing.length > 0) {
       throw new SupportError("incomplete", `No value for ${missing.join(", ")}`, { missing });
@@ -242,9 +243,8 @@ function waitForAnswer(
     key,
     { ...incident.data[key], requestedAt: iso(now) },
   ]);
-  const { response } = incident.deadlines;
   // They wrote again while this message was leaving.
-  const isBehind = isPending(response) && (response?.startedAt ?? "") > (startedAt ?? "");
+  const isBehind = wroteAfter(incident.deadlines, startedAt);
   const met = meetDeadlines(incident.deadlines, now, [
     "firstResponse",
     ...(isBehind ? [] : ["response" as const]),
@@ -391,7 +391,14 @@ export async function sendReply(
   return send(qb, id, reply, actor, { key: `${id}:${requestKey}`, hash });
 }
 
-export const exclusions = ["resolved", "unreachable", "bounced", "incomplete", "repeated"] as const;
+export const exclusions = [
+  "resolved",
+  "wrote",
+  "unreachable",
+  "bounced",
+  "incomplete",
+  "repeated",
+] as const;
 export type Exclusion = (typeof exclusions)[number];
 
 async function bouncedIn(qb: Quickben, addresses: readonly string[]): Promise<Set<string>> {
@@ -434,6 +441,7 @@ async function groupRecipients(
     const missing = missingIn(qb, row, reply);
     const reason = ((): Exclusion | null => {
       if (row.status === "resolved") return "resolved";
+      if (wroteAfter(row.deadlines)) return "wrote";
       if (address === null) return "unreachable";
       if (bounced.has(address)) return "bounced";
       if (missing.length > 0) return "incomplete";
