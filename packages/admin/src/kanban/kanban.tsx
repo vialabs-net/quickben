@@ -26,6 +26,8 @@ export interface KanbanDestination<Id extends string = string> {
 
 export interface KanbanColumn<Item, Id extends string = string> extends KanbanDestination<Id> {
   items: readonly Item[];
+  /** A line under the title, e.g. when a card gets here. */
+  description?: string;
   /** Total across all pages. Defaults to the length of items. */
   total?: number;
 }
@@ -43,6 +45,8 @@ export interface KanbanProps<Item, Id extends string = string> {
   getItemId: (item: Item) => string;
   getItemLabel: (item: Item) => string;
   renderCard?: (item: Item, column: KanbanColumn<Item, Id>) => ReactNode;
+  /** Controls in the corner of a card, instead of its move menu. */
+  renderCardAction?: (item: Item, column: KanbanColumn<Item, Id>) => ReactNode;
   renderColumnIcon?: (column: KanbanColumn<Item, Id>) => ReactNode;
   renderColumnAction?: (column: KanbanColumn<Item, Id>) => ReactNode;
   renderColumnFooter?: (column: KanbanColumn<Item, Id>) => ReactNode;
@@ -52,7 +56,7 @@ export interface KanbanProps<Item, Id extends string = string> {
   onMove?: (move: KanbanMove<Item, Id>) => void;
   onOpen?: (item: Item) => void;
   variant?: "cards" | "dividers";
-  empty?: ReactNode;
+  empty?: ReactNode | ((column: KanbanColumn<Item, Id>) => ReactNode);
   className?: string;
 }
 
@@ -76,6 +80,7 @@ function Tile<Id extends string>({
   choices,
   open,
   move,
+  action: ownAction,
   children,
 }: Readonly<{
   id: string;
@@ -83,6 +88,7 @@ function Tile<Id extends string>({
   choices: readonly KanbanDestination<Id>[];
   open?: () => void;
   move: (to: Id, control: HTMLSelectElement) => void;
+  action?: ReactNode;
   children: ReactNode;
 }>) {
   const { t } = useAdminI18n();
@@ -118,7 +124,8 @@ function Tile<Id extends string>({
           {children}
         </div>
       )}
-      {movable && (
+      {ownAction !== undefined && <div className="qb-kanban-action">{ownAction}</div>}
+      {movable && ownAction === undefined && (
         <label className="qb-kanban-move" title={action}>
           <span aria-hidden="true">•••</span>
           <select
@@ -150,6 +157,7 @@ export function Kanban<Item, Id extends string = string>({
   getItemId,
   getItemLabel,
   renderCard,
+  renderCardAction,
   renderColumnIcon,
   renderColumnAction,
   renderColumnFooter,
@@ -168,6 +176,7 @@ export function Kanban<Item, Id extends string = string>({
   const focusAfterMove = useRef<{ itemId: string; control: HTMLSelectElement } | null>(null);
   const [targets, setTargets] = useState<Set<Id> | null>(null);
   const [overflow, setOverflow] = useState(false);
+  const [shown, setShown] = useState(0);
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 6 } }),
@@ -183,6 +192,14 @@ export function Kanban<Item, Id extends string = string>({
       observer.disconnect();
     };
   }, [columns.length, variant]);
+
+  /** The column at the start of the board, or the last one when it cannot scroll further. */
+  function follow({ scrollLeft, scrollWidth, clientWidth, children }: HTMLElement) {
+    const left = Math.abs(scrollLeft);
+    const width = scrollWidth / Math.max(1, children.length);
+    const isEnd = left > 0 && left + clientWidth >= scrollWidth - 1;
+    setShown(isEnd ? children.length - 1 : Math.round(left / width));
+  }
 
   useLayoutEffect(() => {
     const pending = focusAfterMove.current;
@@ -258,6 +275,7 @@ export function Kanban<Item, Id extends string = string>({
             <button
               key={column.id}
               type="button"
+              aria-current={index === shown}
               onClick={() =>
                 viewport.current?.children[index]?.scrollIntoView({
                   block: "nearest",
@@ -266,6 +284,7 @@ export function Kanban<Item, Id extends string = string>({
               }
             >
               {column.title}
+              <span>{column.total ?? column.items.length}</span>
             </button>
           ))}
         </nav>
@@ -307,7 +326,13 @@ export function Kanban<Item, Id extends string = string>({
           if (card && target) move(card.item, card.from, target.id);
         }}
       >
-        <div className="qb-kanban-grid" ref={viewport}>
+        <div
+          className="qb-kanban-grid"
+          ref={viewport}
+          onScroll={(event) => {
+            follow(event.currentTarget);
+          }}
+        >
           {columns.map((column) => (
             <Lane
               key={column.id}
@@ -320,6 +345,7 @@ export function Kanban<Item, Id extends string = string>({
                 <h2>{column.title}</h2>
                 <span>{column.total ?? column.items.length}</span>
                 {renderColumnAction?.(column)}
+                {column.description && <p>{column.description}</p>}
               </header>
               {column.items.map((item) => {
                 const key = getItemId(item);
@@ -344,13 +370,16 @@ export function Kanban<Item, Id extends string = string>({
                     move={(to, control) => {
                       move(item, column.id, to, control);
                     }}
+                    action={renderCardAction?.(item, column)}
                   >
                     {renderCard ? renderCard(item, column) : name}
                   </Tile>
                 );
               })}
               {!column.items.length && (
-                <div className="qb-kanban-empty">{empty ?? t("kanban.empty")}</div>
+                <div className="qb-kanban-empty">
+                  {(typeof empty === "function" ? empty(column) : empty) ?? t("kanban.empty")}
+                </div>
               )}
               {renderColumnFooter?.(column)}
             </Lane>

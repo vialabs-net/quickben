@@ -40,6 +40,7 @@
     "@quickben/plugin-connections": "workspace:^",
     "@quickben/plugin-doc-reader": "workspace:^",
     "@quickben/plugin-files": "workspace:^",
+    "@quickben/plugin-support": "workspace:^",
     "@quickben/plugin-templates": "workspace:^",
     "@quickben/plugin-tenancy": "workspace:^",
     "@quickben/email-resend": "workspace:^",

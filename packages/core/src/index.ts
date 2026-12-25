@@ -110,7 +110,12 @@ export type {
   PrepareEmailDefaults,
   PreparedEmail,
 } from "./email";
-export type { ErrorCode, ForbiddenErrorOptions, ValidationIssue } from "./errors";
+export type {
+  ErrorCode,
+  ForbiddenErrorOptions,
+  QuickbenErrorOptions,
+  ValidationIssue,
+} from "./errors";
 export type { LocaleFromRequestOptions, LocalizedText } from "./localize";
 export type { JsonRowColumn } from "./rows";
 export type {

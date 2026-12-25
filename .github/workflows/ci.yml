@@ -135,7 +135,7 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
-      - run: pnpm turbo run test --filter=@quickben/db-drizzle --filter=@quickben/plugin-files
+      - run: pnpm turbo run test --filter=@quickben/db-drizzle --filter=@quickben/plugin-files --filter=@quickben/plugin-support
 
   # The playground commits its OpenAPI document. Fail when it is stale or breaks clients.
   openapi:
@@ -243,6 +243,12 @@ jobs:
         env:
           CI: "true"
           QUICKBEN_CONNECTIONS: "1"
+          QUICKBEN_DB: memory
+      - name: e2e with support (QUICKBEN_SUPPORT=1)
+        run: pnpm --filter @quickben/playground test:e2e e2e/support.spec.ts
+        env:
+          CI: "true"
+          QUICKBEN_SUPPORT: "1"
           QUICKBEN_DB: memory
       - name: e2e in Spanish (QUICKBEN_LOCALE=es)
         run: pnpm --filter @quickben/playground test:e2e e2e/i18n.spec.ts

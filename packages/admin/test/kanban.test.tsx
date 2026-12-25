@@ -157,4 +157,58 @@ describe("Kanban", () => {
     expect(screen.getByRole("button", { name: "Abrir Invoice" })).toBeDefined();
     expect(screen.getByRole("combobox", { name: "Mover Invoice a" })).toBeDefined();
   });
+
+  it("puts a control on each card, outside the button that opens it", () => {
+    const onOpen = vi.fn();
+    render(
+      <Kanban
+        {...props}
+        columns={[
+          ...props.columns,
+          { id: "done", title: "Done", description: "Closes on its own", items: [] },
+        ]}
+        onOpen={onOpen}
+        empty={({ title }) => `No cards in ${title}`}
+        renderCardAction={({ key }, column) => (
+          <button type="button">{`Options of ${key} in ${column.title}`}</button>
+        )}
+      />,
+    );
+    const [column] = props.columns;
+    const name = `Options of ${item.key} in ${column?.title ?? ""}`;
+    fireEvent.click(screen.getByRole("button", { name }));
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(screen.getByText("No cards in Done")).toBeDefined();
+    expect(screen.getByText("Closes on its own")).toBeDefined();
+  });
+
+  it("has a tab for each column when they do not fit, and marks the one in view", () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private readonly notify: () => void) {}
+        observe(grid: Element) {
+          Object.defineProperties(grid, {
+            scrollWidth: { value: 640 },
+            clientWidth: { value: 320 },
+          });
+          this.notify();
+        }
+        disconnect() {
+          // Nothing to stop.
+        }
+      },
+    );
+    render(<Kanban {...props} />);
+    const tabs = within(screen.getByRole("navigation")).getAllByRole("button");
+    const current = () => tabs.map((tab) => tab.getAttribute("aria-current"));
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Pending81", "Review0"]);
+    expect(current()).toEqual(["true", "false"]);
+    const grid = screen.getByRole("region", { name: "Review" }).parentElement;
+    if (!grid) throw new Error("No grid");
+    grid.scrollLeft = 320;
+    fireEvent.scroll(grid);
+    expect(current()).toEqual(["false", "true"]);
+    vi.unstubAllGlobals();
+  });
 });

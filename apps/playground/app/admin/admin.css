@@ -1,0 +1,4 @@
+/* The demo bar takes part of the window. */
+.qb-root {
+  --qbs-height: calc(100dvh - 2.5rem);
+}

@@ -1,0 +1,18 @@
+/*
+ * Styles of the support console. Import after the admin's:
+ *
+ *   import "@quickben/admin/styles.css";
+ *   import "@quickben/plugin-support/styles.css";
+ *
+ * Every class starts with `qbs-` and applies only inside `.qbs`, the root of the console.
+ * Colors, radius and fonts read the admin's public tokens (`--qb-surface`, `--qb-text`, …). Only
+ * the preview of an email is always light: it is how it arrives.
+ *
+ * The console fills `--qbs-height`, `100dvh` by default. In a layout with its own header, set
+ * the height that is left: `.my-page { --qbs-height: calc(100dvh - 4rem); }`.
+ */
+@import "./styles/base.css";
+@import "./styles/board.css";
+@import "./styles/case.css";
+@import "./styles/editor.css";
+@import "./styles/causes.css";

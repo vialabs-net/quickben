@@ -6,6 +6,7 @@ const meta: MetaRecord = {
   templates: "Document templates",
   "doc-reader": "Document reading",
   files: "File library",
+  support: "Support",
 };
 
 export default meta;

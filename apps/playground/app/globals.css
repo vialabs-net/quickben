@@ -1,4 +1,9 @@
 /* Styles of the public page and the demo bar. The admin brings its own styles. */
+:root {
+  /* The admin tokens use light-dark(), which Next.js lowers and follows color-scheme in CSS. */
+  color-scheme: light;
+}
+
 *,
 *::before,
 *::after {

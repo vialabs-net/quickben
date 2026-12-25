@@ -56,6 +56,7 @@ const page = await qb.find(
 | [`@quickben/openapi`](packages/openapi)               | OpenAPI 3.1 documents and a CLI that checks API contracts.                        |
 | [`@quickben/admin`](packages/admin)                   | Admin UI generated from collections.                                              |
 | [`@quickben/plugin-tenancy`](packages/plugin-tenancy) | Multi-tenancy: organizations, memberships, roles, scoped collections.             |
+| [`@quickben/plugin-support`](packages/plugin-support) | Support desk: cases, boards, catalog of causes, replies.                          |
 | [`create-quickben`](packages/create-quickben)         | CLI that creates a Next.js app with Quickben.                                     |
 | [`@quickben/adapter-tests`](packages/adapter-tests)   | Contract tests every database adapter must pass. Private.                         |
 

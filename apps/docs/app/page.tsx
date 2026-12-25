@@ -96,6 +96,7 @@ const packages: { name: string; status: Status }[] = [
   { name: "@quickben/next", status: "Available" },
   { name: "@quickben/admin", status: "Available" },
   { name: "@quickben/plugin-tenancy", status: "Available" },
+  { name: "@quickben/plugin-support", status: "Available" },
 ];
 
 const screens = [

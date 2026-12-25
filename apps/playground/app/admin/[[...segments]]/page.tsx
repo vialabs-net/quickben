@@ -1,12 +1,14 @@
 import { createAdminPage, handleAdminRequest } from "@quickben/admin";
 import { connectionsAdmin } from "@quickben/plugin-connections/admin";
 import { docReaderAdmin } from "@quickben/plugin-doc-reader/admin";
+import { supportAdmin } from "@quickben/plugin-support/admin";
 import { templatesAdmin } from "@quickben/plugin-templates/admin";
 import { tenancyAdmin } from "@quickben/plugin-tenancy/admin";
 
 import { betterAuthEnabled } from "@/lib/better-auth";
 import { connectionsEnabled } from "@/lib/connections";
 import { docReaderEnabled } from "@/lib/doc-reader";
+import { supportEnabled } from "@/lib/support";
 import { templatesEnabled } from "@/lib/templates";
 import { tenancyEnabled } from "@/lib/tenancy";
 import { organizationSections } from "@/lib/tenancy-sections";
@@ -28,6 +30,7 @@ export default createAdminPage(config, {
     ...(connectionsEnabled ? [connectionsAdmin(config)] : []),
     ...(templatesEnabled ? [templatesAdmin(config)] : []),
     ...(docReaderEnabled ? [docReaderAdmin(config)] : []),
+    ...(supportEnabled ? [supportAdmin()] : []),
   ],
   signInHref: betterAuthEnabled ? "/sign-in" : undefined,
 });
