@@ -1,18 +1,18 @@
 "use client";
 
-import { ChevronRight, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { isEmptyDocument } from "../message";
 
 import { paths, useBoard, useCause } from "./api";
-import { CauseCrumbs, CauseState } from "./cause-page";
+import { CauseState, useCausePath } from "./cause-page";
 import { Sheet } from "./composer";
 import { Go, useGo, useOptions, usePreference, useSupport, useText } from "./context";
 import { firstName } from "./format";
 import { startFrom } from "./message";
 import { useCaseOperations } from "./operations";
-import { ActionButton } from "./parts";
+import { ActionButton, Crumbs } from "./parts";
 import { DeviceSwitch, PreviewFrame, usePreview } from "./preview";
 
 import type { CauseDetail } from "../schemas";
@@ -30,7 +30,8 @@ function ReplyForm({ cause, id }: Readonly<{ cause: CauseDetail; id: string | nu
   const { channels } = useOptions();
   const { notify } = useSupport();
   const go = useGo();
-  const { send, run, isBusy } = useCaseOperations();
+  const path = useCausePath(cause);
+  const { send, act, isBusy } = useCaseOperations();
   const [device, setDevice] = usePreference<Device>("device", ["phone", "computer"]);
   const existing = cause.replies.find((reply) => reply.id === id);
   const channel = channels.find(({ format }) => format === "email")?.id ?? "";
@@ -51,11 +52,7 @@ function ReplyForm({ cause, id }: Readonly<{ cause: CauseDetail; id: string | nu
   const isReady =
     name.trim() !== "" && subject.trim() !== "" && !isEmptyDocument(body) && !isUnfinished;
   const save = async (replies: readonly object[], text: string) => {
-    const isDone = await run(async () => {
-      await send("PATCH", paths.cause(cause.id), { replies });
-      return true;
-    });
-    if (!isDone) return;
+    if (!(await act(() => send("PATCH", paths.cause(cause.id), { replies })))) return;
     notify({ text });
     go(back);
   };
@@ -75,12 +72,7 @@ function ReplyForm({ cause, id }: Readonly<{ cause: CauseDetail; id: string | nu
   return (
     <>
       <header className="qbs-page-head">
-        <CauseCrumbs>
-          <ChevronRight size={13} aria-hidden="true" />
-          <Go to={back} className="qbs-crumb-link qbs-cut">
-            {cause.title}
-          </Go>
-        </CauseCrumbs>
+        <Crumbs path={path} />
         <div className="qbs-title">
           <input
             className="qbs-name-input"

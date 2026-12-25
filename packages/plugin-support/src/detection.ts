@@ -192,9 +192,33 @@ async function keepOrChangeCause(target: Target, change: Change, cause: CauseRec
     return { causeKept: true };
   }
   if (!(await claim(change.qb, target, cause, change))) return { causeKept: false };
-  await applyCause(change, cause);
+  applyCause(change, cause);
   change.set({ detectedCause: cause.id });
   return { causeKept: true };
+}
+
+const opens = (decision: Decision) => decision === "create" || decision === "replace";
+
+/** Support moved it to another process: this detector only lets it go when the problem ends. */
+const isAway = (holder: IncidentRecord, { process }: Target) => holder.process !== process.id;
+
+async function letGo(
+  qb: Quickben,
+  holder: IncidentRecord,
+  { kind }: Signal,
+): Promise<Decision> {
+  if (kind === "done") {
+    await new Change(qb, holder).set({ detectionKey: null, signalKey: null }).save();
+  }
+  return "nothing";
+}
+
+async function causeFor(qb: Quickben, signal: Signal, id: string | null) {
+  const cause = id ? await causeOf(qb, id) : null;
+  if (signal.kind === "problem" && !cause) {
+    throw new Error(`The catalog has no cause "${signal.cause}"`);
+  }
+  return cause;
 }
 
 async function apply(qb: Quickben, target: Target, causeId: string | null): Promise<Decision> {
@@ -203,14 +227,12 @@ async function apply(qb: Quickben, target: Target, causeId: string | null): Prom
   const holder = await first<IncidentRecord>(qb, INCIDENTS, {
     detectionKey: { eq: detectionKeyOf(process.id, observation.track) },
   });
+  if (holder && isAway(holder, target)) return letGo(qb, holder, signal);
   const decision = decide(holder, signal, now);
-  const cause = causeId ? await causeOf(qb, causeId) : null;
-  if (signal.kind === "problem" && !cause) {
-    throw new Error(`The catalog has no cause "${signal.cause}"`);
-  }
+  const cause = await causeFor(qb, signal, causeId);
   const change = holder && new Change(qb, holder);
   if (decision === "replace") await change?.set({ detectionKey: null }).save();
-  if (signal.kind === "problem" && cause && (decision === "create" || decision === "replace")) {
+  if (signal.kind === "problem" && cause && opens(decision)) {
     await create(qb, target, signal, cause);
   }
   if (!change || decision === "replace") return decision;
@@ -232,6 +254,7 @@ const sameFacts = (a: Facts, b: Facts) =>
 /** Whether what the detector saw is worth a transaction. */
 function changes(holder: IncidentRecord | null, target: Target): boolean {
   const { signal, subject } = target.observation;
+  if (holder && isAway(holder, target)) return signal.kind === "done";
   const decision = decide(holder, signal, target.now);
   if (decision !== "refresh" || !holder) return decision !== "nothing";
   return (
@@ -245,7 +268,7 @@ function changes(holder: IncidentRecord | null, target: Target): boolean {
 }
 
 function count(result: DetectionResult, decision: Decision) {
-  if (decision === "create" || decision === "replace") result.opened += 1;
+  if (opens(decision)) result.opened += 1;
   if (decision === "reopen") result.reopened += 1;
   if (decision === "close") result.closed += 1;
 }
@@ -269,7 +292,7 @@ export async function detectProcess(
     failed: 0,
   };
   const followed = await all<IncidentRecord>(qb, INCIDENTS, {
-    where: { process: { eq: process.id }, detectionKey: { exists: true } },
+    where: { detectionKey: { startsWith: detectionKeyOf(process.id, "") } },
   });
   const holders = new Map(followed.map((incident) => [incident.detectionKey, incident]));
   const open = followed.flatMap(({ status, detectionKey }) =>

@@ -1,24 +1,15 @@
 import { defineCollection, fields as f } from "@quickben/core";
 import { z } from "zod";
 
-import {
-  actionStates,
-  actorKinds,
-  eventTypes,
-  permissionModes,
-  resolvers,
-  severities,
-  statuses,
-} from "./records";
+import { actionStates, actorKinds, eventTypes, resolvers, severities, statuses } from "./records";
 
 export const CAUSES = "support-causes";
 export const INCIDENTS = "support-incidents";
 export const EVENTS = "support-events";
 export const ACTIONS = "support-actions";
-export const PERMISSIONS = "support-permissions";
 
 /** Slugs of the collections the plugin adds. */
-export const SUPPORT_COLLECTIONS = [CAUSES, INCIDENTS, EVENTS, ACTIONS, PERMISSIONS] as const;
+export const SUPPORT_COLLECTIONS = [CAUSES, INCIDENTS, EVENTS, ACTIONS] as const;
 
 // The rules between incidents, events and actions are in the plugin's functions, so nothing
 // reads or writes these collections directly: only server code with `overrideAccess`.
@@ -84,7 +75,8 @@ export const incidents = defineCollection({
     data: f.json({ schema: object, required: true, default: {} }),
     deadlines: f.json({ schema: object, required: true, default: {} }),
     dueAt: f.datetime({ index: true }),
-    undelivered: f.boolean({ required: true, default: false }),
+    // The channel of the last message, when it did not arrive.
+    undelivered: f.text(),
     usedReplies: f.json({ schema: list, required: true, default: [] }),
     assignee: f.text({ index: true }),
     assigneeName: f.text(),
@@ -143,20 +135,6 @@ export const actions = defineCollection({
     expiresAt: f.datetime(),
     startedAt: f.datetime(),
     finishedAt: f.datetime(),
-  },
-  access: closed,
-  admin: hidden,
-});
-
-export const permissions = defineCollection({
-  slug: PERMISSIONS,
-  fields: {
-    // `<process>|<action>`
-    key: f.text({ required: true, unique: true }),
-    process: f.text({ required: true }),
-    action: f.text({ required: true }),
-    mode: f.select({ options: permissionModes, required: true }),
-    updatedBy: f.text(),
   },
   access: closed,
   admin: hidden,

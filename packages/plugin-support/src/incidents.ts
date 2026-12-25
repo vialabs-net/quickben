@@ -5,7 +5,7 @@ import { cleanEmail } from "./channel";
 import { CAUSES, INCIDENTS } from "./collections";
 import { meetDeadlines, startReview } from "./deadlines";
 import { SupportError } from "./errors";
-import { cleanFacts, stateOf } from "./options";
+import { cleanFacts, clockOf, stateOf } from "./options";
 import { unclassifiedCode } from "./process";
 import { isContact } from "./records";
 import {
@@ -20,9 +20,11 @@ import {
   openKeyOf,
   reopenIncident,
   resolveIncident,
+  severityFields,
 } from "./store";
 import { iso } from "./time";
 
+import type { Review } from "./deadlines";
 import type { Resolver, Severity, SubjectWithFacts, SupportProcess } from "./process";
 import type { CauseRecord, Datum, IncidentRecord, OpenStatus, StaffActor } from "./records";
 import type { Change } from "./store";
@@ -37,14 +39,14 @@ export function processOf(qb: Quickben, id: string): SupportProcess {
 }
 
 /** Refuses a closed incident: reopen it first. */
-export function assertOpen({ incident }: Change): void {
+function assertOpen({ incident }: Change): void {
   if (incident.status === "resolved") {
     throw new SupportError("resolved", "The incident is closed. Reopen it first");
   }
 }
 
 /** One open incident for each subject, process and cause. */
-async function refuseSecond(
+export async function refuseSecond(
   qb: Quickben,
   incident: Pick<IncidentRecord, "process" | "subject"> & { readonly id?: string },
   cause: string,
@@ -122,7 +124,13 @@ export async function createIncident(
   });
 }
 
-/** Assign an incident, or leave it without anyone with `null`. */
+/** Nobody waits for an answer in a case about the app: its first deadline is to take it. */
+const takenDeadlines = ({ qb, incident }: Change, now: Date) =>
+  stateOf(qb).processes.get(incident.process)?.system
+    ? meetDeadlines(incident.deadlines, now, ["firstResponse"])
+    : incident.deadlines;
+
+/** Assign an incident, or leave it without anyone with `null`. A new one is then in progress. */
 export async function assignIncident(
   qb: Quickben,
   id: string,
@@ -136,6 +144,13 @@ export async function assignIncident(
     assertOpen(change);
     if (change.incident.assignee === assignee) return;
     const name = member?.name ?? null;
+    if (member) {
+      const { status } = change.incident;
+      change.set({
+        status: status === "new" ? "in_progress" : status,
+        deadlines: takenDeadlines(change, new Date()),
+      });
+    }
     change
       .set({ assignee, assigneeName: name })
       .log(actor, "assigned", { data: { id: assignee, name } });
@@ -146,29 +161,47 @@ export async function assignIncident(
 export const takeIfFree = ({ incident }: Change, actor: StaffActor) =>
   incident.assignee === null ? { assignee: actor.id, assigneeName: actor.name } : {};
 
-/** Move an open incident. Closing and reopening have their own functions: they need a reason. */
+/**
+ * Move an open incident. A new one has nobody. Closing and reopening have their own functions:
+ * they need a reason.
+ */
 export async function setStatus(
   qb: Quickben,
   id: string,
   status: OpenStatus,
   actor: StaffActor,
 ): Promise<void> {
-  const { reviewMs } = stateOf(qb);
   await changeIncident(qb, id, (change) => {
     assertOpen(change);
     if (change.incident.status === status) return;
     const now = new Date();
-    const { deadlines } = change.incident;
+    const deadlines = status === "new" ? change.incident.deadlines : takenDeadlines(change, now);
     change
       .set({
         status,
         deadlines:
           status === "waiting"
-            ? startReview(deadlines, reviewMs, now)
+            ? startReview(deadlines, now, clockOf(qb))
             : meetDeadlines(deadlines, now, ["review"]),
-        ...(status === "new" ? {} : takeIfFree(change, actor)),
+        ...(status === "new" ? { assignee: null, assigneeName: null } : takeIfFree(change, actor)),
       })
       .log(actor, "status", { data: { status } });
+  });
+}
+
+/** Choose when to look again at an incident that waits for the person. */
+export async function setReview(
+  qb: Quickben,
+  id: string,
+  review: Review,
+  actor: StaffActor,
+): Promise<void> {
+  await changeIncident(qb, id, (change) => {
+    const { status, deadlines } = change.incident;
+    if (status !== "waiting") throw new SupportError("not_waiting", "It waits for nobody");
+    change
+      .set({ deadlines: startReview(deadlines, new Date(), clockOf(qb), review) })
+      .log(actor, "review", { data: { review } });
   });
 }
 
@@ -178,10 +211,13 @@ export async function setSeverity(
   severity: Severity,
   actor: StaffActor,
 ): Promise<void> {
-  await changeIncident(qb, id, (change) => {
+  await changeIncident(qb, id, async (change) => {
     assertOpen(change);
     if (change.incident.severity === severity) return;
-    change.set({ severity }).log(actor, "severity", { data: { severity } });
+    const cause = await causeOf(change.qb, change.incident.cause);
+    change
+      .set(severityFields(change, severity, cause))
+      .log(actor, "severity", { data: { severity } });
   });
 }
 
@@ -196,7 +232,7 @@ export async function addNote(
   });
 }
 
-/** Confirm the detected cause, or change it for another of the same process. */
+/** Confirm the detected cause, or change it. A cause of another process moves the incident there. */
 export async function confirmCause(
   qb: Quickben,
   id: string,
@@ -207,16 +243,15 @@ export async function confirmCause(
     assertOpen(change);
     const { incident } = change;
     const cause = await causeOf(change.qb, causeId);
-    if (cause?.process !== incident.process) {
-      throw invalid("cause", "No such cause in this process");
-    }
+    if (!cause || !stateOf(qb).processes.has(cause.process))
+      throw invalid("cause", "No such cause");
     if (cause.unclassified) {
       throw new SupportError("unclassified", "Choose a cause of the catalog, or create one");
     }
     if (incident.confirmedCause === cause.id) return;
-    await refuseSecond(change.qb, incident, cause.id);
+    await refuseSecond(change.qb, { ...incident, process: cause.process }, cause.id);
     const changed = incident.cause !== cause.id;
-    if (changed) await applyCause(change, cause);
+    if (changed) applyCause(change, cause);
     change
       .set({ confirmedCause: cause.id })
       .log(actor, "cause", { data: { cause: cause.title, changed } });
@@ -242,17 +277,22 @@ export async function openAgain(
   actor: StaffActor,
 ): Promise<void> {
   await changeIncident(qb, id, async (change) => {
-    const { incident } = change;
-    if (incident.status !== "resolved") return;
-    if (isErased(incident)) {
-      throw new SupportError("erased", "The person of this incident was erased");
-    }
-    const cause = await causeOf(change.qb, incident.cause);
-    if (!cause) throw new NotFoundError("The cause of the incident does not exist");
-    await refuseSecond(change.qb, incident, cause.id);
+    if (change.incident.status !== "resolved") return;
+    const cause = await assertReopens(change);
     reopenIncident(change, { cause, actor, reason, now: new Date() });
     change.set(takeIfFree(change, actor));
   });
+}
+
+/** Refuses a closed incident that cannot open again. Returns its cause. */
+export async function assertReopens({ qb, incident }: Change): Promise<CauseRecord> {
+  if (isErased(incident)) {
+    throw new SupportError("erased", "The person of this incident was erased");
+  }
+  const cause = await causeOf(qb, incident.cause);
+  if (!cause) throw new NotFoundError("The cause of the incident does not exist");
+  await refuseSecond(qb, incident, cause.id);
+  return cause;
 }
 
 export interface HandOff {
@@ -279,7 +319,7 @@ export async function handOff(
   });
 }
 
-/** Write down a datum, or clear it with `null`. */
+/** Write down a datum, or a variable of the messages, or clear it with `null`. */
 export async function saveDatum(
   qb: Quickben,
   id: string,
@@ -287,7 +327,10 @@ export async function saveDatum(
   value: string | null,
   actor: StaffActor,
 ): Promise<void> {
-  if (!Object.hasOwn(stateOf(qb).data, key)) throw invalid("key", `No datum "${key}"`);
+  const { data, variables } = stateOf(qb);
+  if (![data, variables].some((known) => Object.hasOwn(known, key))) {
+    throw invalid("key", `No datum "${key}"`);
+  }
   if (value && isContact(key)) {
     await setContact(qb, id, { [key]: value }, actor);
     return;

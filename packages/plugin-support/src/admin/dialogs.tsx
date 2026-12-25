@@ -1,16 +1,20 @@
 "use client";
 
-import { Check, CircleAlert, Copy, Info } from "lucide-react";
+import { Check, Copy, Info } from "lucide-react";
 import { useId, useState } from "react";
 import useSWR from "swr";
 
-import { paths, useCause, useCauses } from "./api";
+import { documentToText, fillKnown } from "../message";
+import { resolvers, severities } from "../records";
+
+import { paths, useCause, useCauses, useIncident } from "./api";
 import { CauseInput } from "./cause-picker";
 import { useGo, useOptions, useSupport, useText } from "./context";
 import { firstName, term } from "./format";
 import { line } from "./icons";
+import { isAnswered } from "./message";
 import { useCaseOperations } from "./operations";
-import { Avatar, Choices, Dialog, Field } from "./parts";
+import { Avatar, Checkbox, Choices, Dialog, Field, TextInput } from "./parts";
 import { similarTo } from "./search";
 
 import type { Resolver, Severity } from "../process";
@@ -21,45 +25,82 @@ type Closes = Readonly<{ onClose: () => void }>;
 const OTHER = "";
 const MAX_SOLUTIONS = 5;
 
-/** Close a case and learn from it: its cause and what solved it. */
+/** Close a case and learn from it: its cause, what solved it, and tell the person. */
 export function ResolveDialog({
   card,
   onClose,
-}: Closes & Readonly<{ card: Pick<Card, "id" | "name" | "process" | "step" | "cause"> }>) {
+}: Closes & Readonly<{ card: Card | IncidentDetail }>) {
   const { t } = useText();
-  const { notify } = useSupport();
-  const { send, run, isBusy } = useCaseOperations();
+  const { notify, outbox } = useSupport();
+  const { closing, channels, processes } = useOptions();
+  const { send, act, deliver, isBusy } = useCaseOperations();
   const name = useId();
   const [cause, setCause] = useState(card.cause.unclassified ? null : card.cause.id);
   const [choice, setChoice] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [isLearning, setLearning] = useState(true);
+  const [isTelling, setTelling] = useState<boolean | null>(null);
   const { data: detail } = useCause(cause);
+  const { data: incident } = useIncident(card.id);
   const solutions = (detail?.solutions ?? []).slice(0, MAX_SOLUTIONS);
   const isOther = choice === OTHER || solutions.length === 0;
   const reason = isOther ? text.trim() : (choice ?? "");
+  const isSystem = processes.some(({ id, system }) => id === card.process && system);
+  const email = channels.find(({ format }) => format === "email");
+  const hasAddress = incident?.channels.some(({ id, address }) => id === email?.id && address);
+  const goodbye = !isSystem && email && hasAddress ? closing : null;
+  // By default, only to who wrote or already got a message.
+  const tells =
+    goodbye !== null &&
+    (isTelling ?? (card.summary !== null || (incident !== undefined && isAnswered(incident))));
+  const path = paths.incident(card.id);
+  const person = firstName(card.name) || t("case.anonymous");
+  const resolve = async () => {
+    await send("POST", `${path}/resolve`, { reason });
+    notify({ text: t("notice.resolved", { person }) });
+  };
   const submit = async () => {
-    const isDone = await run(async () => {
-      const path = paths.incident(card.id);
+    const isDone = await act(async () => {
       if (cause !== null && (cause !== card.cause.id || !card.cause.confirmed)) {
         await send("PUT", `${path}/cause`, { cause });
       }
-      await send("POST", `${path}/resolve`, { reason });
       if (isOther && isLearning && detail) {
         const knownSolution = [detail.knownSolution, reason].filter(Boolean).join("\n");
         await send("PATCH", paths.cause(detail.id), { knownSolution });
       }
-      return true;
+      if (!tells) await resolve();
     });
     if (!isDone) return;
-    notify({ text: t("notice.resolved", { person: card.name ?? t("case.anonymous") }) });
+    if (tells && email) {
+      deliver(card.id, { channel: email.id, ...goodbye }, resolve);
+      notify({
+        text: t("notice.leaving", { person }),
+        undo: () => {
+          outbox.undo(card.id);
+        },
+      });
+    }
     onClose();
   };
+  const option = (value: string, label: string, note?: string) => (
+    <label key={value} className="qbs-radio">
+      <input
+        type="radio"
+        name={name}
+        checked={choice === value}
+        onChange={() => {
+          setChoice(value);
+        }}
+      />
+      <span>{label}</span>
+      {note && <span className="qbs-end qbs-num">{note}</span>}
+    </label>
+  );
   return (
     <Dialog
       title={t("resolve.title")}
       sub={card.name}
-      action={t("action.resolve")}
+      action={t(tells ? "resolve.andTell" : "action.resolve")}
       disabled={isBusy || cause === null || reason === ""}
       onSubmit={() => void submit()}
       onClose={onClose}
@@ -78,59 +119,38 @@ export function ResolveDialog({
         />
       </Field>
       <fieldset className="qbs-field">
-        <legend>{t("resolve.what")}</legend>
-        {solutions.map(({ text: solution, count }) => (
-          <label key={solution} className="qbs-radio">
-            <input
-              type="radio"
-              name={name}
-              checked={choice === solution}
-              onChange={() => {
-                setChoice(solution);
-              }}
-            />
-            <span>{solution}</span>
-            <span className="qbs-end qbs-num">{t("count.times", { count })}</span>
-          </label>
-        ))}
-        {solutions.length > 0 && (
-          <label className="qbs-radio">
-            <input
-              type="radio"
-              name={name}
-              checked={choice === OTHER}
-              onChange={() => {
-                setChoice(OTHER);
-              }}
-            />
-            <span>{t("resolve.other")}</span>
-          </label>
+        <legend>{t("cause.solvedBy")}</legend>
+        {solutions.map((solution) =>
+          option(solution.text, solution.text, t("count.times", { count: solution.count })),
         )}
+        {solutions.length > 0 && option(OTHER, t("resolve.other"))}
         {isOther && (
           <>
-            <input
-              className="qbs-input"
+            <TextInput
               value={text}
-              maxLength={500}
-              placeholder={t("resolve.example")}
-              aria-label={t("resolve.sentence")}
-              onChange={(event) => {
-                setText(event.currentTarget.value);
-              }}
+              label={t("resolve.sentence")}
+              placeholder={t("resolve.sentence")}
+              onChange={setText}
             />
-            <label className="qbs-check">
-              <input
-                type="checkbox"
-                checked={isLearning}
-                onChange={(event) => {
-                  setLearning(event.currentTarget.checked);
-                }}
-              />
-              <span>{t("resolve.learn")}</span>
-            </label>
+            <Checkbox checked={isLearning} onChange={setLearning}>
+              {t("resolve.learn")}
+            </Checkbox>
           </>
         )}
       </fieldset>
+      {goodbye && (
+        <div className="qbs-field qbs-goodbye">
+          <Checkbox checked={tells} onChange={setTelling}>
+            {t("resolve.tell")}
+          </Checkbox>
+          {tells && (
+            <p>
+              <b>{goodbye.subject}</b>
+              {fillKnown(documentToText(goodbye.body), incident?.variables ?? {})}
+            </p>
+          )}
+        </div>
+      )}
     </Dialog>
   );
 }
@@ -141,15 +161,11 @@ export function ReopenDialog({
 }: Closes & Readonly<{ card: Pick<Card, "id" | "name"> }>) {
   const { t } = useText();
   const { notify } = useSupport();
-  const { send, run, isBusy } = useCaseOperations();
+  const { send, act, isBusy } = useCaseOperations();
   const [reason, setReason] = useState("");
   const submit = async () => {
     const path = `${paths.incident(card.id)}/reopen`;
-    const isDone = await run(async () => {
-      await send("POST", path, { reason: reason.trim() });
-      return true;
-    });
-    if (!isDone) return;
+    if (!(await act(() => send("POST", path, { reason: reason.trim() })))) return;
     notify({ text: t("notice.reopened", { person: firstName(card.name) || t("case.anonymous") }) });
     onClose();
   };
@@ -163,15 +179,7 @@ export function ReopenDialog({
       onClose={onClose}
     >
       <Field label={t("reopen.reason")}>
-        <input
-          className="qbs-input"
-          value={reason}
-          maxLength={500}
-          placeholder={t("reopen.example")}
-          onChange={(event) => {
-            setReason(event.currentTarget.value);
-          }}
-        />
+        <TextInput value={reason} placeholder={t("reopen.example")} onChange={setReason} />
       </Field>
     </Dialog>
   );
@@ -228,15 +236,13 @@ export function NewIncidentDialog({
       onClose={onClose}
     >
       {people && (
-        <Field label={t("new.person")} hint={t("new.personHint")}>
-          <input
-            className="qbs-input"
+        <Field label={t("new.person")} hint={t("optional")}>
+          <TextInput
             value={person ? (person.name ?? person.detail ?? "") : search}
             placeholder={t("new.personExample")}
-            autoComplete="off"
-            onChange={(event) => {
+            onChange={(value) => {
               setPerson(null);
-              setSearch(event.currentTarget.value);
+              setSearch(value);
             }}
           />
         </Field>
@@ -265,15 +271,11 @@ export function NewIncidentDialog({
         <p className="qbs-hint">{t("new.nobody", { search: term_ })}</p>
       )}
       <Field label={t("new.story")}>
-        <textarea
-          className="qbs-input"
+        <TextInput
           rows={3}
-          maxLength={5000}
           value={summary}
           placeholder={t("new.storyExample")}
-          onChange={(event) => {
-            setSummary(event.currentTarget.value);
-          }}
+          onChange={setSummary}
         />
       </Field>
       {initial === null && processes.length > 1 && (
@@ -292,6 +294,7 @@ export function NewIncidentDialog({
       <Field label={t("case.cause")} hint={t("new.causeHint")} group>
         <CauseInput
           process={process}
+          only
           value={cause?.id ?? null}
           label={t("cause.choose")}
           text={cause?.title ?? t("cause.unclassified")}
@@ -310,54 +313,48 @@ function looksLikeEmail(value: string): boolean {
 
 /** Correct the address of a person, and send again what did not arrive. */
 export function ContactDialog({
-  incident,
+  incident: { id, email: current, failed = null },
   onClose,
-}: Closes & Readonly<{ incident: IncidentDetail }>) {
+}: Closes &
+  Readonly<{ incident: Pick<Card, "id" | "email"> & Partial<Pick<IncidentDetail, "failed">> }>) {
   const { t } = useText();
   const { notify } = useSupport();
-  const { send, run, isBusy } = useCaseOperations();
-  const { failed, id } = incident;
-  const wrong = failed?.recipient ?? null;
-  const [email, setEmail] = useState(incident.email ?? "");
-  const [requestKey] = useState(() => crypto.randomUUID());
+  const { channels } = useOptions();
+  const { send, act, deliver, isBusy } = useCaseOperations();
+  const [email, setEmail] = useState(current ?? "");
   const value = email.trim();
-  const isAgain = failed !== null && failed.channel === "email";
+  const isAgain = channels.some(
+    ({ id: channel, format }) => channel === failed?.channel && format === "email",
+  );
   const submit = async () => {
-    const path = paths.incident(id);
-    const isDone = await run(async () => {
-      await send("PUT", `${path}/contact`, { email: value });
-      if (!isAgain) return true;
-      const { channel, subject, body, reply, requests } = failed;
-      const again = { channel, subject, body, requests, requestKey };
-      const { error } = await send<{ error: string | null }>("POST", `${path}/replies`, {
-        ...again,
-        ...(reply ? { reply } : {}),
-      });
-      return error === null;
-    });
-    if (isDone === undefined) return;
-    if (!isDone) notify({ text: t("notice.failedAgain"), tone: "bad" });
-    else notify({ text: t(isAgain ? "notice.sentAgain" : "notice.contactSaved") });
+    if (!(await act(() => send("PUT", `${paths.incident(id)}/contact`, { email: value })))) return;
     onClose();
+    if (!failed || !isAgain) {
+      notify({ text: t("notice.contactSaved") });
+      return;
+    }
+    const { channel, subject, body, reply, requests } = failed;
+    deliver(id, { channel, subject, body, requests, ...(reply ? { reply } : {}) });
   };
   return (
     <Dialog
-      title={t(incident.email ? "contact.correct" : "contact.add")}
-      sub={isAgain && wrong ? t("contact.wrong", { email: wrong }) : t("contact.where")}
+      title={t(current ? "contact.correct" : "contact.add")}
+      sub={
+        isAgain && failed?.recipient
+          ? t("contact.wrong", { email: failed.recipient })
+          : t("contact.where")
+      }
       action={t(isAgain ? "contact.saveAndSend" : "action.save")}
-      disabled={isBusy || !looksLikeEmail(value) || value === incident.email}
+      disabled={isBusy || !looksLikeEmail(value) || value === current}
       onSubmit={() => void submit()}
       onClose={onClose}
     >
       <Field label={t("contact.email")}>
-        <input
-          className="qbs-input"
+        <TextInput
           type="email"
           value={email}
           placeholder={t("contact.example")}
-          onChange={(event) => {
-            setEmail(event.currentTarget.value);
-          }}
+          onChange={setEmail}
         />
       </Field>
     </Dialog>
@@ -371,21 +368,21 @@ export function HandOffDialog({
 }: Closes & Readonly<{ incident: IncidentDetail }>) {
   const { t } = useText();
   const { notify } = useSupport();
-  const { send, run, isBusy } = useCaseOperations();
+  const { send, act, isBusy } = useCaseOperations();
   const [resolver, setResolver] = useState<Resolver>(
     incident.resolver === "support" ? "development" : "support",
   );
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
+  const isProvider = resolver === "provider";
   const submit = async () => {
-    const isDone = await run(async () => {
-      await send("POST", `${paths.incident(incident.id)}/handoff`, {
+    const isDone = await act(() =>
+      send("POST", `${paths.incident(incident.id)}/handoff`, {
         resolver,
         note: note.trim(),
-        ...(name.trim() && resolver !== "support" ? { name: name.trim() } : {}),
-      });
-      return true;
-    });
+        ...(name.trim() && isProvider ? { name: name.trim() } : {}),
+      }),
+    );
     if (!isDone) return;
     notify({ text: t("notice.handedOff", { resolver: t(`resolver.${resolver}`) }) });
     onClose();
@@ -399,91 +396,90 @@ export function HandOffDialog({
       onSubmit={() => void submit()}
       onClose={onClose}
     >
-      <Field label={t("handoff.who")} group>
-        <Choices
-          label={t("handoff.who")}
-          options={(["support", "development", "provider"] as const).map((id) => ({
-            id,
-            label: t(`resolver.${id}`),
-          }))}
-          value={resolver}
-          onChange={setResolver}
-        />
-      </Field>
-      {resolver !== "support" && (
+      <ResolverField label={t("handoff.who")} value={resolver} onChange={setResolver} />
+      {isProvider && (
         <Field label={t("handoff.name")} hint={t("optional")}>
-          <input
-            className="qbs-input"
-            value={name}
-            maxLength={120}
-            onChange={(event) => {
-              setName(event.currentTarget.value);
-            }}
-          />
+          <TextInput value={name} maxLength={120} onChange={setName} />
         </Field>
       )}
       <Field label={t("handoff.note")}>
-        <textarea
-          className="qbs-input"
+        <TextInput
           rows={3}
-          maxLength={5000}
           value={note}
           placeholder={t("handoff.noteExample")}
-          onChange={(event) => {
-            setNote(event.currentTarget.value);
-          }}
+          onChange={setNote}
         />
       </Field>
     </Dialog>
   );
 }
 
-/** Write down a datum of the case. */
+function ResolverField({
+  label,
+  value,
+  onChange,
+}: Readonly<{ label: string; value: Resolver; onChange: (value: Resolver) => void }>) {
+  const { t } = useText();
+  return (
+    <Field label={label} group>
+      <Choices
+        label={label}
+        options={resolvers.map((id) => ({ id, label: t(`resolver.${id}`) }))}
+        value={value}
+        onChange={onChange}
+      />
+    </Field>
+  );
+}
+
+/** Write down data of the case. */
 export function DatumDialog({
   incident,
-  datum,
+  title,
+  fields,
   onClose,
-}: Closes & Readonly<{ incident: IncidentDetail; datum: IncidentDetail["data"][number] }>) {
-  const { i18n, t } = useText();
-  const { data } = useOptions();
-  const { send, run, isBusy } = useCaseOperations();
-  const [value, setValue] = useState(datum.value ?? "");
-  const label = i18n.text(data.find(({ key }) => key === datum.key)?.label) || datum.key;
+}: Closes &
+  Readonly<{
+    incident: Pick<Card, "id">;
+    title: string;
+    fields: readonly { readonly key: string; label: string; value: string | null }[];
+  }>) {
+  const { t } = useText();
+  const { send, act, isBusy } = useCaseOperations();
+  const [values, setValues] = useState<Readonly<Record<string, string>>>(() =>
+    Object.fromEntries(fields.map(({ key, value }) => [key, value ?? ""])),
+  );
+  const changed = fields.filter(({ key, value }) => values[key]?.trim() !== (value ?? ""));
   const submit = async () => {
-    const path = `${paths.incident(incident.id)}/data/${encodeURIComponent(datum.key)}`;
-    const isDone = await run(async () => {
-      await send("PUT", path, { value: value.trim() || null });
-      return true;
+    const isDone = await act(async () => {
+      for (const { key } of changed) {
+        const path = `${paths.incident(incident.id)}/data/${encodeURIComponent(key)}`;
+        await send("PUT", path, { value: (values[key] ?? "").trim() || null });
+      }
     });
     if (isDone) onClose();
   };
   return (
     <Dialog
-      title={label}
+      title={title}
       action={t("action.save")}
-      disabled={isBusy || value.trim() === (datum.value ?? "")}
+      disabled={isBusy || changed.length === 0}
       onSubmit={() => void submit()}
       onClose={onClose}
     >
-      <Field label={t("datum.value")}>
-        <input
-          className="qbs-input"
-          value={value}
-          maxLength={500}
-          onChange={(event) => {
-            setValue(event.currentTarget.value);
-          }}
-        />
-      </Field>
+      {fields.map(({ key, label }) => (
+        <Field key={key} label={label}>
+          <TextInput
+            value={values[key] ?? ""}
+            onChange={(value) => {
+              setValues({ ...values, [key]: value });
+            }}
+          />
+        </Field>
+      ))}
     </Dialog>
   );
 }
-
-const DEFAULTS = {
-  low: { firstResponseMinutes: 8 * 60, solutionMinutes: 48 * 60 },
-  normal: { firstResponseMinutes: 4 * 60, solutionMinutes: 24 * 60 },
-  high: { firstResponseMinutes: 60, solutionMinutes: 8 * 60 },
-} as const satisfies Record<Severity, unknown>;
 
 /** Create a cause of the catalog, or edit one. */
 export function CauseDialog({
@@ -507,7 +503,7 @@ export function CauseDialog({
     onUse?: (id: string) => void;
   }>) {
   const { i18n, t } = useText();
-  const { processes, workday } = useOptions();
+  const { processes, workday, terms: defaults } = useOptions();
   const { send, run, isBusy } = useCaseOperations();
   const { data } = useCauses();
   const [process, setProcess] = useState(
@@ -523,7 +519,7 @@ export function CauseDialog({
     ({ id, process: own, unclassified }) => id !== cause?.id && own === process && !unclassified,
   );
   const similar = cause ? undefined : similarTo(name, others);
-  const terms = severity === cause?.severity ? cause : DEFAULTS[severity];
+  const terms = severity === cause?.severity ? cause : defaults[severity];
   const submit = async () => {
     const fields = {
       title: name,
@@ -555,14 +551,11 @@ export function CauseDialog({
       onClose={onClose}
     >
       <Field label={t("cause.name")}>
-        <input
-          className="qbs-input"
+        <TextInput
           value={title}
           maxLength={120}
           placeholder={t("cause.nameExample")}
-          onChange={(event) => {
-            setTitle(event.currentTarget.value);
-          }}
+          onChange={setTitle}
         />
       </Field>
       {similar && (
@@ -596,28 +589,17 @@ export function CauseDialog({
         </Field>
       )}
       <Field label={t("cause.when")}>
-        <textarea
-          className="qbs-input"
+        <TextInput
           rows={2}
           maxLength={2000}
           value={explanation}
           placeholder={t("cause.whenExample")}
-          onChange={(event) => {
-            setExplanation(event.currentTarget.value);
-          }}
+          onChange={setExplanation}
         />
       </Field>
       {cause && (
         <Field label={t("cause.solution")} hint={t("cause.solutionHint")}>
-          <textarea
-            className="qbs-input"
-            rows={4}
-            maxLength={5000}
-            value={solution}
-            onChange={(event) => {
-              setSolution(event.currentTarget.value);
-            }}
-          />
+          <TextInput rows={4} value={solution} onChange={setSolution} />
         </Field>
       )}
       <Field
@@ -627,25 +609,12 @@ export function CauseDialog({
       >
         <Choices
           label={t("cause.severity")}
-          options={(["low", "normal", "high"] as const).map((id) => ({
-            id,
-            label: t(`severity.${id}`),
-          }))}
+          options={severities.map((id) => ({ id, label: t(`severity.${id}`) }))}
           value={severity}
           onChange={setSeverity}
         />
       </Field>
-      <Field label={t("cause.resolver")} group>
-        <Choices
-          label={t("cause.resolver")}
-          options={(["support", "development", "provider"] as const).map((id) => ({
-            id,
-            label: t(`resolver.${id}`),
-          }))}
-          value={resolver}
-          onChange={setResolver}
-        />
-      </Field>
+      <ResolverField label={t("cause.resolver")} value={resolver} onChange={setResolver} />
     </Dialog>
   );
 }
@@ -657,7 +626,7 @@ export function MergeDialog({
   onClose,
 }: Closes & Readonly<{ cause: CauseInfo; onMerged: (id: string) => void }>) {
   const { t } = useText();
-  const { send, run, isBusy } = useCaseOperations();
+  const { send, act, isBusy } = useCaseOperations();
   const [other, setOther] = useState<CauseInfo | null>(null);
   const [kept, setKept] = useState<string | null>(null);
   const name = useId();
@@ -665,11 +634,8 @@ export function MergeDialog({
   const goes = other && (stays === cause ? other : cause);
   const submit = async () => {
     if (!stays || !goes) return;
-    const isDone = await run(async () => {
-      await send("POST", `${paths.cause(goes.id)}/merge`, { into: stays.id });
-      return true;
-    });
-    if (!isDone) return;
+    const path = `${paths.cause(goes.id)}/merge`;
+    if (!(await act(() => send("POST", path, { into: stays.id })))) return;
     onClose();
     onMerged(stays.id);
   };
@@ -685,6 +651,7 @@ export function MergeDialog({
       <Field label={t("merge.with", { title: cause.title })} group>
         <CauseInput
           process={cause.process}
+          only
           except={cause.id}
           value={other?.id ?? null}
           label={t("cause.choose")}
@@ -712,18 +679,18 @@ export function MergeDialog({
                 <b>{title}</b>
                 <span className="qbs-code">{code}</span>
                 <dl>
-                  <div>
-                    <dt>{t("causes.open")}</dt>
-                    <dd>{counts.open}</dd>
-                  </div>
-                  <div>
-                    <dt>{t("causes.recent")}</dt>
-                    <dd>{counts.recent}</dd>
-                  </div>
-                  <div>
-                    <dt>{t("causes.replies")}</dt>
-                    <dd>{replies.length}</dd>
-                  </div>
+                  {(
+                    [
+                      ["causes.by.open", counts.open],
+                      ["causes.by.recent", counts.recent],
+                      ["cause.replies", replies.length],
+                    ] as const
+                  ).map(([label, count]) => (
+                    <div key={label}>
+                      <dt>{t(label)}</dt>
+                      <dd>{count}</dd>
+                    </div>
+                  ))}
                 </dl>
               </label>
             ))}
@@ -748,31 +715,29 @@ export function MergeDialog({
 
 /** The last look before writing to several people. */
 export function GroupDialog({
-  preview,
-  subject,
-  isBusy,
+  preview: { recipients, excluded, sample },
   onSubmit,
   onClose,
-}: Closes &
-  Readonly<{
-    preview: Pick<ReplyPreview, "recipients" | "excluded">;
-    subject: string;
-    isBusy: boolean;
-    onSubmit: () => void;
-  }>) {
+}: Closes & Readonly<{ preview: ReplyPreview; onSubmit: () => void }>) {
   const { i18n, t } = useText();
-  const { recipients, excluded } = preview;
+  const reasonOf = useExclusionText();
   const count = recipients.length;
-  const left = excluded.map(({ name, number, reason }) =>
-    t("group.leftOne", { name: name ?? `#${String(number)}`, reason: t(`excluded.${reason}`) }),
+  const left = excluded.map((person) =>
+    t("group.leftOne", {
+      name: person.name ?? `#${String(person.number)}`,
+      reason: i18n.lower(reasonOf(person)),
+    }),
   );
   return (
     <Dialog
       title={t("group.confirm", { count })}
-      sub={t("group.confirmSub", { subject })}
+      sub={sample?.subject}
       action={t("group.send", { count })}
-      disabled={isBusy || count === 0}
-      onSubmit={onSubmit}
+      disabled={count === 0}
+      onSubmit={() => {
+        onSubmit();
+        onClose();
+      }}
       onClose={onClose}
     >
       <ul className="qbs-recipients">
@@ -789,12 +754,18 @@ export function GroupDialog({
           {t("group.leftOut", { count: left.length, names: i18n.list(left) })}
         </p>
       )}
-      {count === 0 && (
-        <p className="qbs-left-out" data-tone="bad">
-          <CircleAlert {...line(15)} />
-          {t("group.nobody")}
-        </p>
-      )}
     </Dialog>
   );
+}
+
+/** Why a person would not get the message of a group. */
+export function useExclusionText() {
+  const { i18n, t } = useText();
+  const { variables } = useOptions();
+  return ({ reason, missing }: Pick<ReplyPreview["excluded"][number], "reason" | "missing">) =>
+    t(`excluded.${reason}`, {
+      names: i18n.list(
+        missing.map((name) => i18n.text(variables.find(({ key }) => key === name)?.label) || name),
+      ),
+    });
 }

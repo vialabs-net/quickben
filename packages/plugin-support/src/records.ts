@@ -45,11 +45,11 @@ export interface Deadline {
 }
 export type Deadlines = Readonly<Partial<Record<DeadlineKind, Deadline>>>;
 
-/** A datum of an incident. Without `value`, it was asked for and has not arrived. */
 /** Data that the contact of the person already answers. */
 export const isContact = (key: string): key is "email" | "phone" =>
   key === "email" || key === "phone";
 
+/** A datum of an incident. Without `value`, it was asked for and has not arrived. */
 export interface Datum {
   readonly value?: string;
   readonly source?: "staff" | "system";
@@ -114,7 +114,7 @@ export interface IncidentRecord extends System {
   /** The next deadline that has not passed. */
   readonly dueAt: string | null;
   /** The last message did not arrive. */
-  readonly undelivered: boolean;
+  readonly undelivered: string | null;
   /** Ids of the saved replies sent to the person. */
   readonly usedReplies: readonly string[];
   readonly assignee: string | null;
@@ -162,6 +162,7 @@ export const eventTypes = [
   "note",
   "datum",
   "contact",
+  "review",
   "handoff",
   "sending",
   "sent",
@@ -207,6 +208,8 @@ export interface ActionContent {
   readonly reply?: string;
   readonly requests?: readonly string[];
   readonly redirectedTo?: string;
+  /** The provider refused the address. */
+  readonly bounced?: boolean;
 }
 
 export interface ActionRecord extends System {
@@ -226,15 +229,4 @@ export interface ActionRecord extends System {
   readonly expiresAt: string | null;
   readonly startedAt: string | null;
   readonly finishedAt: string | null;
-}
-
-export const permissionModes = ["automatic", "approval", "person"] as const;
-export type PermissionMode = (typeof permissionModes)[number];
-
-export interface PermissionRecord extends System {
-  readonly key: string;
-  readonly process: string;
-  readonly action: string;
-  readonly mode: PermissionMode;
-  readonly updatedBy: string | null;
 }

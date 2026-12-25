@@ -197,6 +197,8 @@ export interface CauseCounts {
   readonly previous: number;
   /** Median from opening to closing, in minutes, of the ones closed in the last 90 days. */
   readonly medianMinutes: number | null;
+  /** How many the median counts. */
+  readonly resolved: number;
   /** Incidents with a detected cause that support confirmed or changed, and how many matched. */
   readonly reviewed: number;
   readonly matched: number;
@@ -217,6 +219,9 @@ function countsOf(incidents: readonly IncidentRecord[], now: Date): CauseCounts 
   const month = iso(before(now, days(30)));
   const twoMonths = iso(before(now, days(60)));
   const open = incidents.filter(({ status }) => status !== "resolved");
+  const times = incidents.flatMap(({ openedAt, resolvedAt, resolution }) =>
+    resolvedAt && resolution?.type !== "erased" ? [minutesBetween(openedAt, resolvedAt)] : [],
+  );
   const reviewed = incidents.filter(
     ({ detectedCause, confirmedCause }) => detectedCause !== null && confirmedCause !== null,
   );
@@ -225,11 +230,8 @@ function countsOf(incidents: readonly IncidentRecord[], now: Date): CauseCounts 
     unanswered: open.filter(({ deadlines }) => !deadlines.firstResponse?.metAt).length,
     recent: incidents.filter(({ openedAt }) => openedAt >= month).length,
     previous: incidents.filter(({ openedAt }) => openedAt >= twoMonths && openedAt < month).length,
-    medianMinutes: median(
-      incidents.flatMap(({ openedAt, resolvedAt, resolution }) =>
-        resolvedAt && resolution?.type !== "erased" ? [minutesBetween(openedAt, resolvedAt)] : [],
-      ),
-    ),
+    medianMinutes: median(times),
+    resolved: times.length,
     reviewed: reviewed.length,
     matched: reviewed.filter(
       ({ detectedCause, confirmedCause }) => detectedCause === confirmedCause,

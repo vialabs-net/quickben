@@ -1,7 +1,7 @@
 /** What the board shows for a query, without anything of the browser. */
 import { plainText } from "./search";
 
-import type { Card, SupportOptionsData } from "../schemas";
+import type { Card, CauseInfo, SupportOptionsData } from "../schemas";
 
 export const scopes = ["open", "mine", "free", "overdue", "resolved"] as const;
 export type Scope = (typeof scopes)[number];
@@ -54,7 +54,7 @@ export function formatQuery({ process, scope, view, search, filters }: BoardQuer
   return text && `?${text}`;
 }
 
-const isOpen = ({ status }: Card) => status !== "resolved";
+export const isOpen = ({ status }: Pick<Card, "status">): boolean => status !== "resolved";
 
 const inScope: Readonly<Record<Scope, (card: Card, user: string) => boolean>> = {
   open: () => true,
@@ -151,12 +151,16 @@ const GROUP_FROM = 3;
  */
 export function tilesOf(
   cards: readonly Card[],
-  { group, apart }: { readonly group: boolean; readonly apart: ReadonlySet<string> },
+  {
+    group,
+    apart,
+  }: { readonly group: (card: Card) => boolean; readonly apart: ReadonlySet<string> },
 ): Tile[] {
   const seen = new Set<string>();
   return cards.flatMap((card): Tile[] => {
     if (seen.has(card.id)) return [];
-    const canGroup = group && isOpen(card) && !card.cause.unclassified && !apart.has(card.cause.id);
+    const canGroup =
+      group(card) && isOpen(card) && !card.cause.unclassified && !apart.has(card.cause.id);
     const same = canGroup
       ? cards.filter(({ cause, status }) => cause.id === card.cause.id && status === card.status)
       : [];
@@ -169,26 +173,12 @@ export function tilesOf(
   });
 }
 
-/** Cases of a cause opened in the last hours, when they are more than what is usual in a day. */
-export function risingCount(cards: readonly Card[], usualPerDay: number, now: Date): number {
-  const from = new Date(now.getTime() - RISING_HOURS * 3_600_000).toISOString();
-  const recent = cards.filter(({ openedAt }) => openedAt >= from).length;
-  return recent >= GROUP_FROM && recent > usualPerDay ? recent : 0;
-}
-export const RISING_HOURS = 3;
-
-export type Flag =
-  | { readonly kind: "undelivered" | "severity" | "unclassified" | "alone" }
-  | { readonly kind: "fact"; readonly key: string };
-
-/** What changes the priority of a case. At most two. */
-export function flagsOf(card: Card): Flag[] {
-  const flags: Flag[] = [];
-  if (isOpen(card)) {
-    if (card.undelivered) flags.push({ kind: "undelivered" });
-    if (card.severity === "high") flags.push({ kind: "severity" });
-    if (card.cause.unclassified) flags.push({ kind: "unclassified" });
-    for (const key of card.warnings) flags.push({ kind: "fact", key });
-  } else if (card.closedAlone) flags.push({ kind: "alone" });
-  return flags.slice(0, 2);
+/** Cases of a cause today and in a usual day, when today has three or more and twice the usual. */
+export function risingOf({
+  days,
+  counts,
+}: Pick<CauseInfo, "days" | "counts">): { today: number; usual: number } | null {
+  const today = days.at(-1)?.count ?? 0;
+  const usual = Math.max(1, Math.round(counts.previous / 30));
+  return today >= GROUP_FROM && today > usual * 2 ? { today, usual } : null;
 }

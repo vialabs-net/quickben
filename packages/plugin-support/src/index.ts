@@ -16,13 +16,13 @@ export {
   openAgain,
   saveDatum,
   setContact,
+  setReview,
   setSeverity,
   setStatus,
 } from "./incidents";
 export { createCause, listCauses, mergeCauses, readCause, updateCause } from "./causes";
-export { groupRecipients, previewReply, sendGroupReply, sendReply, sendTest } from "./replies";
+export { previewReply, sendGroupReply, sendReply, sendTest } from "./replies";
 export { readBoard, readIncident } from "./board";
-export { listPermissions, permissionMode, setPermission } from "./permissions";
 export { SupportError } from "./errors";
 export { messageDocument } from "./document";
 export { documentToText, textToDocument } from "./message";
@@ -31,6 +31,7 @@ export { SUPPORT_COLLECTIONS } from "./collections";
 
 export type { SupportPlugin } from "./plugin";
 export type {
+  DatumDefinition,
   FactDefinition,
   LinkDefinition,
   Named,
@@ -43,6 +44,7 @@ export type {
   SupportOptions,
   VariableContext,
   VariableDefinition,
+  Warning,
 } from "./options";
 export type {
   CauseSeed,
@@ -90,7 +92,6 @@ export type {
   EventRecord,
   EventType,
   IncidentRecord,
-  PermissionMode,
   SavedReply,
   StaffActor,
   Status,

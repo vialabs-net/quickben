@@ -5,6 +5,7 @@ import {
   assignIncident,
   closeIncident,
   confirmCause,
+  createCause,
   createIncident,
   handOff,
   openAgain,
@@ -12,6 +13,7 @@ import {
   readIncident,
   runSupport,
   saveDatum,
+  setReview,
   setSeverity,
   setStatus,
 } from "../src";
@@ -19,8 +21,11 @@ import {
 import { causeByCode, eventsIn, incidentsIn, onlyIncident, typesIn } from "./read";
 import { actor, ago, second, setup } from "./setup";
 
-async function withIncident() {
-  const app = await setup();
+import type { SupportOptions } from "../src";
+import type { Quickben } from "@quickben/core";
+
+async function withIncident(support: Partial<SupportOptions> = {}) {
+  const app = await setup({ support });
   app.shop.order("u1", "rejected");
   await runSupport(app.qb);
   const { id } = await onlyIncident(app.qb);
@@ -88,7 +93,7 @@ describe("the work on an incident", () => {
     const { qb, id } = await withIncident();
     await assignIncident(qb, id, "leo", actor);
     await setSeverity(qb, id, "low", actor);
-    await setStatus(qb, id, "in_progress", second);
+    await setStatus(qb, id, "waiting", second);
     await handOff(qb, id, { resolver: "provider", name: " The bank ", note: "Ask them" }, actor);
     await saveDatum(qb, id, "receipt", "R-1", actor);
     await addNote(qb, id, "Looks fine", second);
@@ -100,7 +105,7 @@ describe("the work on an incident", () => {
       assignee: "leo",
       assigneeName: "Leo",
       severity: "low",
-      status: "in_progress",
+      status: "waiting",
       level: 2,
       resolver: "provider",
       resolverName: "The bank",
@@ -109,7 +114,7 @@ describe("the work on an incident", () => {
     expect((await eventsIn(qb)).slice(2)).toMatchObject([
       { type: "assigned", actorName: "Ana", data: { name: "Leo" } },
       { type: "severity", data: { severity: "low" } },
-      { type: "status", actorName: "Leo", data: { status: "in_progress" } },
+      { type: "status", actorName: "Leo", data: { status: "waiting" } },
       { type: "handoff", body: "Ask them" },
       { type: "datum", data: { key: "receipt", cleared: false } },
       { type: "note", body: "Looks fine" },
@@ -144,7 +149,7 @@ describe("the work on an incident", () => {
     await saveDatum(qb, id, "phone", "555-0123", actor);
     expect((await readIncident(qb, id, actor)).data).toEqual([]);
     expect(await onlyIncident(qb)).toMatchObject({
-      status: "new",
+      status: "in_progress",
       reopened: 1,
       assignee: "leo",
       resolvedAt: null,
@@ -153,6 +158,77 @@ describe("the work on an incident", () => {
     });
     await openAgain(qb, id, "Twice", second);
     expect((await onlyIncident(qb)).reopened).toBe(1);
+  });
+
+  it("has nobody when it goes back to new, and starts when someone gets it", async () => {
+    const { qb, id } = await withIncident();
+    await assignIncident(qb, id, "leo", actor);
+    expect(await onlyIncident(qb)).toMatchObject({ status: "in_progress", assignee: "leo" });
+    await setStatus(qb, id, "new", actor);
+    expect(await onlyIncident(qb)).toMatchObject({ status: "new", assignee: null });
+  });
+
+  const sinceOpened = async (qb: Quickben, kind: "firstResponse" | "solution" | "review") => {
+    const { deadlines, openedAt } = await onlyIncident(qb);
+    return Math.round((+new Date(deadlines[kind]?.dueAt ?? 0) - +new Date(openedAt)) / 60_000);
+  };
+
+  it("is due sooner when it is more urgent, and as at the opening when it is less", async () => {
+    const { qb, id } = await withIncident();
+    const due = async () => [
+      await sinceOpened(qb, "firstResponse"),
+      await sinceOpened(qb, "solution"),
+    ];
+    expect(await due()).toEqual([60, 24 * 60]);
+    await setSeverity(qb, id, "low", actor);
+    expect(await due()).toEqual([8 * 60, 48 * 60]);
+    await setSeverity(qb, id, "high", actor);
+    expect(await due()).toEqual([60, 24 * 60]);
+    await confirmCause(qb, id, (await causeByCode(qb, "ORD-UNFINISHED")).id, actor);
+    expect(await due()).toEqual([120, 48 * 60]);
+  });
+
+  it("comes back tomorrow or when someone chooses, and in a day when it reopens", async () => {
+    const { qb, id } = await withIncident();
+    await expect(setReview(qb, id, "week", actor)).rejects.toMatchObject({ reason: "not_waiting" });
+    await setSeverity(qb, id, "low", actor);
+    await setStatus(qb, id, "waiting", actor);
+    expect(await sinceOpened(qb, "review")).toBe(24 * 60);
+    await setReview(qb, id, "week", actor);
+    expect(await sinceOpened(qb, "review")).toBe(7 * 24 * 60);
+    await closeIncident(qb, id, "Done", actor);
+    await openAgain(qb, id, "Not yet", actor);
+    expect(Object.keys((await onlyIncident(qb)).deadlines)).toEqual(["solution"]);
+    expect(await sinceOpened(qb, "solution")).toBe(24 * 60);
+  });
+
+  it("only has to be taken when it is about the app", async () => {
+    const { qb } = await setup({
+      support: { processes: [{ id: "jobs", label: "Jobs", steps: [], system: true }] },
+    });
+    await createIncident(qb, { process: "jobs", summary: "The job failed" }, actor);
+    const { id } = await onlyIncident(qb);
+    await setStatus(qb, id, "new", actor);
+    expect((await onlyIncident(qb)).deadlines.firstResponse?.metAt).toBeUndefined();
+    await assignIncident(qb, id, "leo", actor);
+    expect((await onlyIncident(qb)).deadlines.firstResponse?.metAt).toBeDefined();
+  });
+
+  it("goes to the process of its cause, and its detector lets it be", async () => {
+    const { qb, id, shop } = await withIncident();
+    const cause = await createCause(qb, {
+      process: "returns",
+      title: "Wants the money back",
+      firstResponseMinutes: 60,
+      solutionMinutes: 600,
+    });
+    await confirmCause(qb, id, cause.id, actor);
+    const moved = { process: "returns", step: null, cause: cause.id, status: "new" };
+    await runSupport(qb);
+    expect(await onlyIncident(qb)).toMatchObject(moved);
+    shop.orders[0]!.status = "shipped";
+    await runSupport(qb);
+    expect(await onlyIncident(qb)).toMatchObject({ ...moved, detectionKey: null });
   });
 
   it("confirms the cause or changes it, and counts both", async () => {

@@ -331,7 +331,7 @@ export function Tasks() {
 
 Each item needs a stable ID unique across the board. The application updates the columns after `onMove`. Omit `onMove` for read-only boards. Use `canMove` to restrict both drag and menu destinations. Set `destinations` to include columns outside the current view in the menu.
 
-Cards are the default. Use `variant="dividers"` for compact rows. Pass `renderCard` for custom content and `onOpen` to open a card. With `onOpen`, the content goes inside a button. Keep links and other controls outside that button. Set a column's `total` and use `renderColumnFooter` for pagination.
+Cards are the default. Use `variant="dividers"` for compact rows. Pass `renderCard` for custom content and `onOpen` to open a card. With `onOpen`, the content goes inside a button. Keep links and other controls outside that button. Set a column's `total` and use `renderColumnFooter` for pagination. A column's `description` is a line under its title.
 
 ## Viewer
 

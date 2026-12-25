@@ -1,11 +1,18 @@
 import { ConflictError } from "@quickben/core";
 
 import { CAUSES, EVENTS, INCIDENTS } from "./collections";
-import { meetDeadlines, nextDueAt, startDeadlines } from "./deadlines";
-import { clockOf } from "./options";
+import {
+  isMoreUrgent,
+  meetDeadlines,
+  nextDueAt,
+  reopenedDeadlines,
+  retime,
+  startDeadlines,
+} from "./deadlines";
+import { clockOf, stateOf } from "./options";
 import { iso } from "./time";
 
-import type { DetectedDatum, PastStep, Subject } from "./process";
+import type { DetectedDatum, PastStep, Severity, Subject } from "./process";
 import type {
   Actor,
   CauseRecord,
@@ -254,15 +261,18 @@ export function resolveIncident(change: Change, actor: Actor, resolution: Resolu
     .log(actor, "resolved", { data: { ...resolution }, at: now });
 }
 
+/** Open it again. A detector starts it over; support has it in hand and a day to solve it. */
 export function reopenIncident(
   change: Change,
-  { cause, actor, reason, now }: { cause: CauseRecord; actor: Actor; reason: string; now: Date },
+  { cause, actor, reason, now }: { cause: CauseRecord; actor: Actor; reason?: string; now: Date },
 ) {
   const { process, subject, reopened } = change.incident;
+  const clock = clockOf(change.qb);
+  const isNew = actor.kind === "system";
   change
     .set({
       ...causeFields(cause),
-      status: "new",
+      status: isNew ? "new" : "in_progress",
       level: 1,
       openKey: openKeyOf(process, cause.id, subject),
       openedAt: iso(now),
@@ -270,28 +280,38 @@ export function reopenIncident(
       resolvedBy: null,
       resolution: null,
       reopened: reopened + 1,
-      undelivered: false,
-      deadlines: startDeadlines(cause, now, clockOf(change.qb)),
+      undelivered: null,
+      deadlines: isNew ? startDeadlines(cause, now, clock) : reopenedDeadlines(now, clock),
     })
-    .log(actor, "reopened", { data: { reason }, at: now });
+    .log(actor, "reopened", { data: reason ? { reason } : {}, at: now });
 }
 
-/**
- * Change the cause in force. Severity and who solves it came from the previous one: they follow
- * unless support changed them.
- */
-export async function applyCause(change: Change, cause: CauseRecord) {
-  const { incident } = change;
-  const previous = await first<CauseRecord>(change.qb, CAUSES, { id: { eq: incident.cause } });
-  const { severity, resolver, resolverName } = causeFields(cause);
+/** The severity of an incident with the deadlines of its cause or, when it has another one, its own. */
+export function severityFields(
+  { qb, incident }: Change,
+  severity: Severity,
+  cause: CauseRecord | null,
+) {
+  const terms = cause?.severity === severity ? cause : stateOf(qb).terms[severity];
+  const nearest = isMoreUrgent(severity, incident.severity);
+  const from = nearest ? new Date() : new Date(incident.openedAt);
+  return {
+    severity,
+    deadlines: retime(incident.deadlines, terms, { from, clock: clockOf(qb), nearest }),
+  };
+}
+
+/** Change the cause in force, with its process, its severity, its deadlines and who solves it. */
+export function applyCause(change: Change, cause: CauseRecord) {
+  const { process, status, subject, level, step } = change.incident;
+  const { resolver, resolverName, severity } = causeFields(cause);
   change.set({
+    ...severityFields(change, severity, cause),
     cause: cause.id,
-    openKey:
-      incident.status === "resolved"
-        ? null
-        : openKeyOf(incident.process, cause.id, incident.subject),
-    ...(previous?.severity === incident.severity ? { severity } : {}),
-    ...(incident.level === 1 ? { resolver, resolverName } : {}),
+    process: cause.process,
+    step: process === cause.process ? step : cause.step,
+    openKey: status === "resolved" ? null : openKeyOf(cause.process, cause.id, subject),
+    ...(level === 1 ? { resolver, resolverName } : {}),
   });
 }
 

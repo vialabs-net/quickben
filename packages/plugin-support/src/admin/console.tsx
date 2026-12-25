@@ -1,9 +1,11 @@
 "use client";
 
+import { Toast } from "@quickben/admin/ui";
 import { CloudOff } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { SWRConfig } from "swr";
 
+import { useErrorText } from "./action";
 import { useOptionsData } from "./api";
 import { BoardPage } from "./board-page";
 import { CausePage } from "./cause-page";
@@ -11,7 +13,8 @@ import { CausesPage } from "./causes-page";
 import { OptionsContext, SupportContext, useRoute, useText } from "./context";
 import { GroupPage } from "./group-page";
 import { IncidentPage } from "./incident-page";
-import { ActionButton, Empty } from "./parts";
+import { GRACE, useOutboxState } from "./outbox";
+import { ActionButton, Empty, Loading } from "./parts";
 import { ReplyPage } from "./reply-page";
 import { UnclassifiedPage } from "./unclassified-page";
 
@@ -32,35 +35,6 @@ export interface SupportConsoleProps {
 }
 
 const sendWithFetch: Send = (url, init) => fetch(url, init);
-
-const SHOWN = 6000;
-
-function NoticeBar({ notice, onClose }: Readonly<{ notice: Notice; onClose: () => void }>) {
-  const { t } = useText();
-  useEffect(() => {
-    const timer = setTimeout(onClose, SHOWN);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [notice, onClose]);
-  const { text, tone, undo } = notice;
-  return (
-    <div className="qbs-notice" role={tone === "bad" ? "alert" : "status"} data-tone={tone}>
-      <span>{text}</span>
-      {undo && (
-        <button
-          type="button"
-          onClick={() => {
-            onClose();
-            undo();
-          }}
-        >
-          {t("action.undo")}
-        </button>
-      )}
-    </div>
-  );
-}
 
 function Page() {
   const [section, id, part, reply] = useRoute().segments;
@@ -85,8 +59,7 @@ function Content() {
       </OptionsContext>
     );
   }
-  if (!error)
-    return <div className="qbs-loading" aria-busy="true" aria-label={t("board.loading")} />;
+  if (!error) return <Loading label={t("board.loading")} />;
   const isForbidden = error.status === 401 || error.status === 403;
   return (
     <Empty
@@ -106,28 +79,35 @@ function Content() {
  * everything under it, inside `AdminI18nProvider` and an element with the `qb-root` class.
  */
 export function SupportConsole({ apiUrl, basePath, send = sendWithFetch }: SupportConsoleProps) {
-  const [notice, setNotice] = useState<Notice | null>(null);
+  const { t } = useText();
+  const errorText = useErrorText();
+  const [notice, setNotice] = useState<(Notice & { readonly id: string }) | null>(null);
+  const notify = (next: Notice) => {
+    setNotice({ ...next, id: crypto.randomUUID() });
+  };
   const [cache] = useState(() => new Map());
-  const value = useMemo(
-    () => ({
-      api: { url: apiUrl.replace(/\/$/, ""), send },
-      basePath: basePath.replace(/\/$/, ""),
-      notify: setNotice,
-    }),
-    [apiUrl, basePath, send],
-  );
-  const close = useMemo(
-    () => () => {
-      setNotice(null);
-    },
-    [],
-  );
+  const outbox = useOutboxState((error) => {
+    notify({ text: errorText(error), tone: "bad" });
+  });
+  const api = useMemo(() => ({ url: apiUrl.replace(/\/$/, ""), send }), [apiUrl, send]);
+  const value = { api, basePath: basePath.replace(/\/$/, ""), notify, outbox };
   return (
     <SWRConfig value={{ provider: () => cache }}>
       <SupportContext value={value}>
         <div className="qbs">
           <Content />
-          {notice && <NoticeBar notice={notice} onClose={close} />}
+          {notice && (
+            <Toast
+              key={notice.id}
+              className="qbs-notice"
+              message={notice.text}
+              tone={notice.tone === "bad" ? "error" : "success"}
+              duration={GRACE}
+              {...(notice.undo
+                ? { action: { label: t("action.undo"), onClick: notice.undo } }
+                : {})}
+            />
+          )}
         </div>
       </SupportContext>
     </SWRConfig>

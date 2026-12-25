@@ -31,13 +31,12 @@ import {
   ALL,
   filterNames,
   filterValue,
-  flagsOf,
   formatQuery,
   hasFilters,
+  isOpen,
   NONE,
   parseQuery,
-  RISING_HOURS,
-  risingCount,
+  risingOf,
   scopes,
   sortCards,
   sorts,
@@ -45,50 +44,78 @@ import {
   toggleFilter,
   visibleCards,
 } from "./board";
+import { AssigneeItems, StatusItems } from "./case-menus";
 import { Go, useGo, useNow, useOptions, usePreference, useRoute, useText } from "./context";
 import { NewIncidentDialog, ReopenDialog, ResolveDialog } from "./dialogs";
-import { factValues, firstName, placeOf } from "./format";
+import { channelName, firstName, personName, tallyOf } from "./format";
 import { line, PlaceIcon, StatusIcon } from "./icons";
-import { Menu, MenuItem, MenuSwitch } from "./menu";
+import { Menu, MenuItem, MenuOptions, MenuSwitch } from "./menu";
 import { useCaseOperations } from "./operations";
-import { ActionButton, Avatar, buttonLook, CardPlace, classes, DueText, Empty } from "./parts";
+import {
+  ActionButton,
+  Avatar,
+  buttonLook,
+  CardPlace,
+  classes,
+  DueText,
+  Empty,
+  Pair,
+  ProcessTabs,
+  SearchBox,
+} from "./parts";
 
 import type { Status } from "../records";
-import type { Card, ProcessInfo } from "../schemas";
-import type { BoardQuery, Flag, Tile } from "./board";
+import type { Card, CauseInfo, ProcessInfo } from "../schemas";
+import type { BoardQuery, Tile } from "./board";
 import type { SupportText } from "./context";
+import type { KanbanColumn } from "@quickben/admin/kanban";
 
 /** Most tiles of a column. The rest are in the list. */
 const PER_COLUMN = 20;
 
-interface Column {
-  readonly id: string;
-  readonly title: string;
-  readonly status: Status;
-  readonly rule: string | null;
-  readonly items: readonly Tile[];
-  readonly total: number;
-  readonly hasMore: boolean;
+interface Column extends KanbanColumn<Tile> {
+  hasMore: boolean;
 }
 
-export function FlagChip({ flag, card }: Readonly<{ flag: Flag; card: Card }>) {
+interface Flag {
+  readonly text: string;
+  readonly tone?: string;
+  readonly hint?: string;
+}
+
+/** What changes the priority of a case. At most two. */
+export function Flags({ card }: Readonly<{ card: Card }>) {
   const { i18n, t } = useText();
-  const options = useOptions();
-  if (flag.kind === "fact") {
-    const fact = factValues(i18n, options, card.facts).find(({ key }) => key === flag.key);
-    return fact ? (
-      <span className="qbs-chip">
-        {fact.label} {fact.value}
+  const { channels } = useOptions();
+  const undelivered = channels.find(({ id }) => id === card.undelivered);
+  const isHandedOff = card.level > 1 && card.resolver !== "support";
+  const name = card.resolverName ?? t(`resolver.${card.resolver}`);
+  const open: (Flag | false | undefined)[] = [
+    undelivered && {
+      text: t("flag.undelivered", { channel: channelName(i18n, undelivered) }),
+      tone: "bad",
+    },
+    isHandedOff && {
+      text: t("flag.handedOff", { name }),
+      hint: t("flag.handedOffHint", { name }),
+    },
+    card.cause.unclassified && {
+      text: t("cause.unclassified"),
+      tone: "hollow",
+      hint: t("flag.unclassifiedHint"),
+    },
+    ...card.warnings.map(({ label, hint }) => ({ text: i18n.text(label), hint: i18n.text(hint) })),
+  ];
+  const flags = isOpen(card) ? open : [card.closedAlone && { text: t("flag.alone") }];
+  return flags
+    .filter((flag) => !!flag)
+    .slice(0, 2)
+    .map(({ text, tone, hint }) => (
+      <span key={text} className="qbs-chip" data-tone={tone} title={hint}>
+        {tone === "bad" && <MailX {...line(13)} />}
+        {text}
       </span>
-    ) : null;
-  }
-  const tones = { undelivered: "bad", severity: "now", unclassified: "hollow", alone: "" };
-  return (
-    <span className="qbs-chip" data-tone={tones[flag.kind]}>
-      {flag.kind === "undelivered" && <MailX {...line(13)} />}
-      {t(`flag.${flag.kind}`)}
-    </span>
-  );
+    ));
 }
 
 /** What the person said, until someone knows the cause. */
@@ -97,8 +124,10 @@ export const causeText = (
   { cause, summary }: Pick<Card, "cause" | "summary">,
 ): string => (cause.unclassified && summary ? t("text.quote", { text: summary }) : cause.title);
 
-const personText = ({ name, email, number }: Pick<Card, "name" | "email" | "number">): string =>
-  name ?? email ?? `#${String(number)}`;
+const Assignee = ({ card }: Readonly<{ card: Card }>) =>
+  (isOpen(card) || card.assignee) && (
+    <Avatar name={card.assignee ? (card.assignee.name ?? "") : null} />
+  );
 
 function SingleTile({
   card,
@@ -106,55 +135,54 @@ function SingleTile({
   showStatus,
 }: Readonly<{ card: Card; now: Date; showStatus: boolean }>) {
   const { t } = useText();
-  const flags = flagsOf(card);
   return (
     <>
       <span className="qbs-tile-top">
-        <strong>{personText(card)}</strong>
+        <strong>{personName(card)}</strong>
         <DueText card={card} now={now} />
       </span>
       <span className="qbs-tile-cause">{causeText(t, card)}</span>
-      {flags.length > 0 && (
-        <span className="qbs-tile-flags">
-          {flags.map((flag) => (
-            <FlagChip key={flag.kind === "fact" ? flag.key : flag.kind} flag={flag} card={card} />
-          ))}
-        </span>
-      )}
+      <span className="qbs-tile-flags">
+        <Flags card={card} />
+      </span>
       <span className="qbs-tile-foot">
         <CardPlace card={card} />
         <span className="qbs-tile-people">
-          {showStatus && card.status !== "resolved" && (
+          {showStatus && isOpen(card) && (
             <span role="img" aria-label={t(`status.${card.status}`)}>
               <StatusIcon status={card.status} size={15} />
             </span>
           )}
-          {(card.status !== "resolved" || card.assignee) && (
-            <Avatar name={card.assignee ? (card.assignee.name ?? "") : null} />
-          )}
+          <Assignee card={card} />
         </span>
       </span>
     </>
   );
 }
 
+export function RisingChip({ cause }: Readonly<{ cause: CauseInfo }>) {
+  const { t } = useText();
+  const rising = risingOf(cause);
+  return (
+    rising && (
+      <span className="qbs-chip" data-tone="now" title={t("flag.risingHint", rising)}>
+        <TrendingUp {...line(13)} />
+        {t("flag.rising")}
+      </span>
+    )
+  );
+}
+
 const NAMES = 3;
 
-function GroupTile({ tile, now, usual }: Readonly<{ tile: Tile; now: Date; usual: number }>) {
+function GroupTile({
+  cards,
+  now,
+  cause,
+}: Readonly<{ cards: Tile["cards"]; now: Date; cause: CauseInfo | undefined }>) {
   const { i18n, t } = useText();
-  const options = useOptions();
-  const { cards } = tile;
-  const names = cards.slice(0, NAMES).map((card) => firstName(card.name) || personText(card));
+  const names = cards.slice(0, NAMES).map((card) => firstName(card.name) || personName(card));
   const more = cards.length - names.length;
-  const rising = risingCount(cards, usual, now);
-  const counts = new Map<string, { count: number; card: Card }>();
-  for (const card of cards) {
-    const { icons, title } = placeOf(i18n, { ...options, facts: options.facts.slice(0, 1) }, card);
-    const key = icons.at(-1) ?? title;
-    const known = counts.get(key);
-    counts.set(key, { card, count: (known?.count ?? 0) + 1 });
-  }
-  const places = [...counts.values()].toSorted((a, b) => b.count - a.count).slice(0, 2);
   return (
     <>
       <span className="qbs-tile-top qbs-stack">
@@ -162,91 +190,50 @@ function GroupTile({ tile, now, usual }: Readonly<{ tile: Tile; now: Date; usual
         <DueText card={cards[0]} now={now} />
       </span>
       <span className="qbs-tile-cause">
+        <b>{t("group.people", { count: cards.length })}:</b>{" "}
         {i18n.list([...names, ...(more > 0 ? [t("group.more", { count: more })] : [])])}
       </span>
-      {rising > 0 && (
-        <span className="qbs-tile-flags">
-          <span
-            className="qbs-chip"
-            data-tone="now"
-            title={t("flag.risingTitle", { count: rising, hours: RISING_HOURS })}
-          >
-            <TrendingUp {...line(13)} />
-            {t("flag.rising")}
-          </span>
-        </span>
-      )}
+      <span className="qbs-tile-flags">{cause && <RisingChip cause={cause} />}</span>
       <span className="qbs-tile-foot">
         <span className="qbs-from">
-          {places.map(({ card, count }) => {
-            const facts = factValues(i18n, options, card.facts);
-            const fact = facts.find(({ icon }) => icon !== null) ?? facts[0];
-            return (
-              fact && (
-                <span key={fact.value} className="qbs-tally">
-                  {fact.icon && <PlaceIcon name={fact.icon} />}
-                  {fact.value} <b>{count}</b>
-                </span>
-              )
-            );
-          })}
+          {tallyOf(i18n, useOptions(), cards)
+            .slice(0, 2)
+            .map(({ value, icon, count }) => (
+              <span key={value} className="qbs-tally">
+                {icon && <PlaceIcon name={icon} />}
+                {value} <b>{count}</b>
+              </span>
+            ))}
         </span>
-        <span className="qbs-count">{cards.length}</span>
       </span>
     </>
   );
 }
+
+const optionsButton = { className: "qbs-icon-btn", button: <Ellipsis {...line(17)} /> } as const;
 
 function CaseMenu({
   card,
   onMove,
 }: Readonly<{ card: Card; onMove: (card: Card, status: Status) => void }>) {
   const { t } = useText();
-  const { staff, user } = useOptions();
-  const { assign } = useCaseOperations();
-  const others = staff.toSorted((a, b) => Number(b.id === user.id) - Number(a.id === user.id));
   return (
-    <Menu
-      label={t("case.options", { person: personText(card) })}
-      className="qbs-icon-btn"
-      align="end"
-      button={<Ellipsis {...line(17)} />}
-    >
+    <Menu {...optionsButton} label={t("case.options", { person: personName(card) })} align="end">
       {(close) => (
         <>
           <h3>{t("case.moveTo")}</h3>
-          {statuses
-            .filter((status) => status !== card.status)
-            .map((status) => (
-              <MenuItem
-                key={status}
-                icon={<StatusIcon status={status} size={15} />}
-                onSelect={() => {
-                  close();
-                  onMove(card, status);
-                }}
-              >
-                {status === "resolved" ? t("action.resolveMore") : t(`status.${status}`)}
-              </MenuItem>
-            ))}
-          {card.status !== "resolved" && (
+          <StatusItems
+            card={card}
+            close={close}
+            onMove={(status) => {
+              onMove(card, status);
+            }}
+          />
+          {isOpen(card) && (
             <>
               <hr />
               <h3>{t("case.assignee")}</h3>
-              {others
-                .filter(({ id }) => id !== card.assignee?.id)
-                .map(({ id, name }) => (
-                  <MenuItem
-                    key={id}
-                    icon={<Avatar name={name} small />}
-                    onSelect={() => {
-                      close();
-                      void assign(card, id);
-                    }}
-                  >
-                    {id === user.id ? t("action.take") : name}
-                  </MenuItem>
-                ))}
+              <AssigneeItems card={card} close={close} />
             </>
           )}
         </>
@@ -255,46 +242,47 @@ function CaseMenu({
   );
 }
 
-function GroupMenu({ tile, onSplit }: Readonly<{ tile: Tile; onSplit: () => void }>) {
+function GroupMenu({
+  tile,
+  to,
+  onSplit,
+}: Readonly<{ tile: Tile; to: string; onSplit: () => void }>) {
   const { t } = useText();
   const go = useGo();
   const { cause } = tile.cards[0];
+  const options = [
+    {
+      icon: Mail,
+      text: t("group.reply"),
+      select: () => {
+        go(to);
+      },
+    },
+    {
+      icon: Tags,
+      text: t("group.cause"),
+      select: () => {
+        go(`/causes/${cause.id}`);
+      },
+    },
+    { icon: Ungroup, text: t("group.split"), select: onSplit },
+  ];
   return (
-    <Menu
-      label={t("group.options", { cause: cause.title })}
-      className="qbs-icon-btn"
-      align="end"
-      button={<Ellipsis {...line(17)} />}
-    >
-      {(close) => (
-        <>
+    <Menu {...optionsButton} label={t("group.options", { cause: cause.title })} align="end">
+      {(close) =>
+        options.map(({ icon: Icon, text, select }) => (
           <MenuItem
-            icon={<Mail {...line(15)} />}
-            onSelect={() => {
-              go(`/group?cause=${cause.id}`);
-            }}
-          >
-            {t("group.reply")}
-          </MenuItem>
-          <MenuItem
-            icon={<Tags {...line(15)} />}
-            onSelect={() => {
-              go(`/causes/${cause.id}`);
-            }}
-          >
-            {t("group.cause")}
-          </MenuItem>
-          <MenuItem
-            icon={<Ungroup {...line(15)} />}
+            key={text}
+            icon={<Icon {...line(15)} />}
             onSelect={() => {
               close();
-              onSplit();
+              select();
             }}
           >
-            {t("group.split")}
+            {text}
           </MenuItem>
-        </>
-      )}
+        ))
+      }
     </Menu>
   );
 }
@@ -446,39 +434,31 @@ function CaseList({
     <div className="qbs-list">
       {statuses.map((status) => {
         const own = cards.filter((card) => card.status === status);
+        if (own.length === 0) return null;
+        const name = t(status === "resolved" ? "status.resolvedToday" : `status.${status}`);
         return (
-          own.length > 0 && (
-            <section key={status} aria-label={t(`status.${status}`)}>
-              <header>
-                <StatusIcon status={status} />
-                <h2>{t(status === "resolved" ? "status.resolvedToday" : `status.${status}`)}</h2>
-                <span className="qbs-num">{own.length}</span>
-              </header>
-              {own.map((card) => (
-                <Go key={card.id} to={linkTo(card)} className="qbs-row">
-                  <span className="qbs-row-number qbs-num">{card.number}</span>
-                  <strong className="qbs-cut">{personText(card)}</strong>
-                  <span className="qbs-row-cause">
-                    <span className="qbs-cut">{causeText(t, card)}</span>
-                    {flagsOf(card).map((flag) => (
-                      <FlagChip
-                        key={flag.kind === "fact" ? flag.key : flag.kind}
-                        flag={flag}
-                        card={card}
-                      />
-                    ))}
-                  </span>
-                  <CardPlace card={card} />
-                  <DueText card={card} now={now} />
-                  <span className="qbs-row-person">
-                    {(card.status !== "resolved" || card.assignee) && (
-                      <Avatar name={card.assignee ? (card.assignee.name ?? "") : null} />
-                    )}
-                  </span>
-                </Go>
-              ))}
-            </section>
-          )
+          <section key={status} aria-label={name}>
+            <header>
+              <StatusIcon status={status} />
+              <h2>{name}</h2>
+              <span className="qbs-num">{own.length}</span>
+            </header>
+            {own.map((card) => (
+              <Go key={card.id} to={linkTo(card)} className="qbs-row">
+                <span className="qbs-row-number qbs-num">{card.number}</span>
+                <strong className="qbs-cut">{personName(card)}</strong>
+                <span className="qbs-row-cause">
+                  <span className="qbs-cut">{causeText(t, card)}</span>
+                  <Flags card={card} />
+                </span>
+                <CardPlace card={card} />
+                <DueText card={card} now={now} />
+                <span className="qbs-row-person">
+                  <Assignee card={card} />
+                </span>
+              </Go>
+            ))}
+          </section>
         );
       })}
     </div>
@@ -492,7 +472,7 @@ const BONES = [
   [50, 57],
 ];
 
-function Loading() {
+function LoadingBoard() {
   const { t } = useText();
   return (
     <div className="qbs-lanes" aria-busy="true" aria-label={t("board.loading")}>
@@ -512,12 +492,11 @@ function Loading() {
   );
 }
 
-type Opened =
-  { readonly kind: "new" } | { readonly kind: "resolve" | "reopen"; readonly card: Card };
+type Opened = "new" | { readonly card: Card; readonly to: "resolve" | "reopen" };
 
 export function BoardPage() {
   const { i18n, t } = useText();
-  const { user, processes } = useOptions();
+  const { user, processes, detector } = useOptions();
   const go = useGo();
   const now = useNow();
   const query = parseQuery(useRoute().params);
@@ -531,95 +510,104 @@ export function BoardPage() {
   const causes = useCauses().data?.causes ?? [];
   const { move } = useCaseOperations();
 
+  const typed = { ...query, search };
   const change = (next: Partial<BoardQuery>) => {
     if (next.search !== undefined) setSearch(next.search);
-    go(formatQuery({ ...query, search, ...next }), { replace: true });
+    go(formatQuery({ ...typed, ...next }), { replace: true });
+  };
+  const close = () => {
+    setOpened(null);
   };
   const all = data?.incidents ?? [];
-  const isOpen = (card: Card) => card.status !== "resolved";
-  const inProcess = (id: string) => all.filter((card) => id === ALL || card.process === id);
-  const unfiltered = visibleCards(all, { ...query, search: "", filters: {} }, user.id);
-  const cards = sortCards(visibleCards(all, { ...query, search }, user.id), sort);
+  const cards = sortCards(visibleCards(all, typed, user.id), sort);
   // The case keeps the filters: it goes to the next one and back to the same board.
-  const linkTo = ({ id }: Card) => `/incidents/${id}${formatQuery({ ...query, search })}`;
-  const overdue = inProcess(query.process).filter((card) => card.deadline?.overdue).length;
-  const isNarrow = hasFilters(query) || search.trim() !== "";
+  const linkTo = ({ id }: Card) => `/incidents/${id}${formatQuery(typed)}`;
+  const groupLink = ([{ cause, status }]: Tile["cards"]) =>
+    `/group?cause=${cause.id}&status=${status}`;
+  const inProcess = (process: string) =>
+    visibleCards(all, { ...typed, process }, user.id).filter(
+      (card) => isOpen(card) || query.scope === "resolved",
+    ).length;
+  const overdue = visibleCards(
+    all,
+    { ...query, search: "", filters: {}, scope: "overdue" },
+    user.id,
+  ).length;
   const process = processes.find(({ id }) => id === query.process);
   const byStep = process?.board === "steps" && columnsBy === "step";
+  const isSystem = (card: Card) =>
+    processes.some(({ id, system }) => id === card.process && system);
   const { filterName, valueName } = useFilterNames(all);
 
-  const tiles = (
-    id: string,
-    own: readonly Card[],
-    rest: Omit<Column, "id" | "items" | "total" | "hasMore">,
-  ): Column => {
-    const found = tilesOf(own, { group: grouping === "on", apart });
+  const column = (id: string, title: string, own: readonly Card[], description = ""): Column => {
+    const tiles = tilesOf(own, {
+      group: (card) => grouping === "on" && !isSystem(card),
+      apart,
+    });
     return {
-      ...rest,
       id,
-      items: found.slice(0, PER_COLUMN),
+      title,
+      description,
+      items: tiles.slice(0, PER_COLUMN),
       total: own.length,
-      hasMore: found.length > PER_COLUMN,
+      hasMore: tiles.length > PER_COLUMN,
     };
   };
-  const closed = tiles(
-    "resolved",
-    cards.filter((card) => !isOpen(card)),
-    {
-      title: t("status.resolvedToday"),
-      status: "resolved",
-      rule: null,
-    },
-  );
-  const stepColumns = ({ steps }: ProcessInfo) =>
-    steps
-      .filter(({ hidden }) => !hidden)
-      .map(({ id, label, rule }) =>
-        tiles(
-          `step:${id}`,
-          cards.filter((card) => isOpen(card) && card.step === id),
-          { title: i18n.text(label), status: "new", rule: rule === null ? "" : i18n.text(rule) },
-        ),
-      );
-  const statusColumns = statuses
-    .filter((status) => status !== "resolved")
-    .map((status) =>
-      tiles(
-        status,
-        cards.filter((card) => card.status === status),
-        {
-          title: t(`status.${status}`),
-          status,
-          rule: null,
-        },
-      ),
+  const statusColumn = (status: Status) =>
+    column(
+      status,
+      t(status === "resolved" ? "status.resolvedToday" : `status.${status}`),
+      cards.filter((card) => card.status === status),
     );
-  /** Open cases that are in no column, e.g. the ones opened by hand without a step. */
-  const outside = ({ steps }: ProcessInfo) => {
-    const shown = new Set(steps.filter(({ hidden }) => !hidden).map(({ id }) => id));
-    const own = cards.filter((card) => isOpen(card) && !shown.has(card.step ?? ""));
-    const rest = { title: t("column.noStep"), status: "new", rule: "" } as const;
-    return own.length > 0 ? [tiles("step:", own, rest)] : [];
+  const stepColumns = ({ steps }: ProcessInfo) => {
+    const shown = steps.filter(({ hidden }) => !hidden);
+    const inStep = (step: string | null) =>
+      cards.filter((card) => isOpen(card) && card.step === step);
+    // Open cases in no column, e.g. the ones opened by hand without a step.
+    const outside = cards.filter(
+      (card) => isOpen(card) && !shown.some(({ id }) => id === card.step),
+    );
+    return [
+      ...(outside.length > 0 ? [column("step:", t("column.noStep"), outside)] : []),
+      ...shown.map(({ id, label, rule }) =>
+        column(`step:${id}`, i18n.text(label), inStep(id), i18n.text(rule)),
+      ),
+    ];
   };
-  const openColumns = byStep ? [...outside(process), ...stepColumns(process)] : statusColumns;
-  const columns =
-    query.scope === "resolved"
-      ? [closed]
-      : [...openColumns, ...(query.scope === "open" ? [closed] : [])];
+  const openColumns = byStep
+    ? stepColumns(process)
+    : (["new", "in_progress", "waiting"] as const).map(statusColumn);
+  const columns = [
+    ...(query.scope === "resolved" ? [] : openColumns),
+    ...(query.scope === "open" || query.scope === "resolved" ? [statusColumn("resolved")] : []),
+  ];
 
   const moveTo = (card: Card, status: Status) => {
-    if (status === "resolved") setOpened({ kind: "resolve", card });
-    else if (card.status === "resolved") setOpened({ kind: "reopen", card });
-    else void move(card, status);
+    if (status === "resolved") setOpened({ card, to: "resolve" });
+    else if (isOpen(card)) void move(card, status);
+    else setOpened({ card, to: "reopen" });
   };
-  const usualPerDay = (cause: string) => {
-    const found = causes.find(({ id }) => id === cause);
-    return Math.max(1, Math.round((found?.counts.previous ?? 0) / 30));
+  const nothing = () => {
+    if (search.trim() !== "" || hasFilters(query)) {
+      return {
+        icon: Search,
+        title: t("board.noResults"),
+        text: search.trim()
+          ? t("board.noMatch", { search: search.trim() })
+          : t("board.noMatchFilters"),
+        action: t("board.clearAll"),
+        next: { filters: {}, search: "" },
+      };
+    }
+    return {
+      icon: query.scope === "open" ? CircleCheck : Search,
+      title: t(`scope.none.${query.scope}`),
+      text: t(`scope.empty.${query.scope}`, { detector: i18n.text(detector) }),
+      action: t("board.seeOpen"),
+      next: { scope: "open" as const },
+    };
   };
-  const tileName = ({ cards: [card, ...others], isGroup }: Tile) =>
-    isGroup
-      ? t("group.name", { cause: card.cause.title, count: others.length + 1 })
-      : `${personText(card)}. ${causeText(t, card)}`;
+  const none = nothing();
 
   return (
     <>
@@ -636,13 +624,13 @@ export function BoardPage() {
               </>
             }
           >
-            {(close) =>
+            {(hide) =>
               scopes.map((scope) => (
                 <MenuItem
                   key={scope}
                   checked={scope === query.scope}
                   onSelect={() => {
-                    close();
+                    hide();
                     change({ scope });
                   }}
                 >
@@ -656,7 +644,7 @@ export function BoardPage() {
               type="button"
               className="qbs-overdue"
               onClick={() => {
-                change({ scope: "overdue" });
+                change({ scope: "overdue", search: "", filters: {} });
               }}
             >
               <ClockAlert {...line(15)} />
@@ -671,44 +659,33 @@ export function BoardPage() {
             look="primary"
             icon={Plus}
             onClick={() => {
-              setOpened({ kind: "new" });
+              setOpened("new");
             }}
           >
-            {t("board.new")}
+            {t("new.title")}
           </ActionButton>
         </div>
         <div className="qbs-tab-row">
-          <div className="qbs-tabs" role="group" aria-label={t("board.process")}>
-            {[{ id: ALL, label: t("board.all") }, ...processes].map(({ id, label }) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={id === query.process}
-                onClick={() => {
-                  change({ process: id });
-                }}
-              >
-                {i18n.text(label)}
-                {data && <span className="qbs-num">{inProcess(id).filter(isOpen).length}</span>}
-              </button>
-            ))}
-          </div>
+          <ProcessTabs
+            all={t("board.all")}
+            value={query.process}
+            count={data ? inProcess : null}
+            onChange={(id) => {
+              change({ process: id });
+            }}
+          />
           <div className="qbs-tools">
-            <label className="qbs-search">
-              <Search {...line(15)} />
-              <input
-                type="search"
-                value={search}
-                placeholder={t("action.search")}
-                aria-label={t("board.searchHint")}
-                onChange={(event) => {
-                  change({ search: event.currentTarget.value });
-                }}
-              />
-            </label>
+            <SearchBox
+              value={search}
+              label={t("board.searchHint")}
+              placeholder={t("action.search")}
+              onChange={(value) => {
+                change({ search: value });
+              }}
+            />
             <FilterMenu
               query={query}
-              cards={unfiltered}
+              cards={visibleCards(all, { ...query, search: "", filters: {} }, user.id)}
               onChange={(filters) => {
                 change({ filters });
               }}
@@ -729,33 +706,23 @@ export function BoardPage() {
                 <>
                   {process?.board === "steps" && query.view === "board" && (
                     <>
-                      <h3>{t("board.columns")}</h3>
-                      {(["step", "status"] as const).map((kind) => (
-                        <MenuItem
-                          key={kind}
-                          checked={kind === columnsBy}
-                          onSelect={() => {
-                            setColumnsBy(kind);
-                          }}
-                        >
-                          {t(`board.by.${kind}`)}
-                        </MenuItem>
-                      ))}
+                      <MenuOptions
+                        title={t("board.columns")}
+                        options={["step", "status"]}
+                        value={columnsBy}
+                        nameOf={(kind) => t(`board.by.${kind}`)}
+                        onChange={setColumnsBy}
+                      />
                       <hr />
                     </>
                   )}
-                  <h3>{t("board.sort")}</h3>
-                  {sorts.map((kind) => (
-                    <MenuItem
-                      key={kind}
-                      checked={kind === sort}
-                      onSelect={() => {
-                        setSort(kind);
-                      }}
-                    >
-                      {t(`sort.${kind}`)}
-                    </MenuItem>
-                  ))}
+                  <MenuOptions
+                    title={t("board.sort")}
+                    options={sorts}
+                    value={sort}
+                    nameOf={(kind) => t(`sort.${kind}`)}
+                    onChange={setSort}
+                  />
                   {query.view === "board" && (
                     <>
                       <hr />
@@ -773,22 +740,17 @@ export function BoardPage() {
                 </>
               )}
             </Menu>
-            <div className="qbs-pair" role="group" aria-label={t("board.shape")}>
-              {(["board", "list"] as const).map((view) => (
-                <button
-                  key={view}
-                  type="button"
-                  aria-pressed={view === query.view}
-                  aria-label={t(`board.as.${view}`)}
-                  title={t(`board.as.${view}`)}
-                  onClick={() => {
-                    change({ view });
-                  }}
-                >
-                  {view === "board" ? <Columns3 {...line(15)} /> : <List {...line(16)} />}
-                </button>
-              ))}
-            </div>
+            <Pair
+              label={t("board.shape")}
+              options={[
+                { id: "board", name: t("board.as.board"), icon: Columns3 },
+                { id: "list", name: t("board.as.list"), icon: List },
+              ]}
+              value={query.view}
+              onChange={(view) => {
+                change({ view });
+              }}
+            />
           </div>
         </div>
       </header>
@@ -817,38 +779,31 @@ export function BoardPage() {
               change({ filters: {} });
             }}
           >
-            {t("action.clear")}
+            {t("board.clearFilters")}
           </button>
         </div>
       )}
-      {isLoading && <Loading />}
+      {isLoading && <LoadingBoard />}
       {error && !data && (
         <Empty icon={CloudOff} title={t("board.failed")} text={t("board.failedHint")}>
           <ActionButton onClick={() => void mutate()}>{t("action.retry")}</ActionButton>
         </Empty>
       )}
-      {data && cards.length === 0 && (isNarrow || query.scope !== "open") && (
-        <Empty
-          icon={Search}
-          title={t(
-            !isNarrow && query.scope === "overdue" ? "board.noneOverdue" : "board.noResults",
+      {data && cards.length === 0 && (
+        <Empty icon={none.icon} title={none.title} text={none.text}>
+          {none.icon === CircleCheck ? (
+            <Go to="/causes" className={buttonLook("secondary")}>
+              {t("board.watched")}
+            </Go>
+          ) : (
+            <ActionButton
+              onClick={() => {
+                change(none.next);
+              }}
+            >
+              {none.action}
+            </ActionButton>
           )}
-          text={t(isNarrow ? "board.noResultsHint" : `scope.empty.${query.scope}`)}
-        >
-          <ActionButton
-            onClick={() => {
-              change({ filters: {}, search: "", scope: isNarrow ? query.scope : "open" });
-            }}
-          >
-            {t(isNarrow ? "board.clearAll" : "board.seeOpen")}
-          </ActionButton>
-        </Empty>
-      )}
-      {data && cards.length === 0 && !isNarrow && query.scope === "open" && (
-        <Empty icon={CircleCheck} title={t("board.empty")} text={t("board.emptyHint")}>
-          <Go to="/causes" className={buttonLook("secondary")}>
-            {t("board.watched")}
-          </Go>
         </Empty>
       )}
       {cards.length > 0 && query.view === "list" && (
@@ -857,32 +812,27 @@ export function BoardPage() {
       {cards.length > 0 && query.view === "board" && (
         <Kanban<Tile>
           label={t("board.title")}
-          columns={columns.map(({ id, title, items, total: count }) => ({
-            id,
-            title,
-            items: [...items],
-            total: count,
-          }))}
+          columns={columns}
           getItemId={({ id }) => id}
-          getItemLabel={tileName}
+          getItemLabel={({ cards: [card, ...others], isGroup }) =>
+            isGroup
+              ? t("group.name", { cause: card.cause.title, count: others.length + 1 })
+              : `${personName(card)}. ${causeText(t, card)}`
+          }
           canMove={({ item }) => !item.isGroup && !byStep}
           onMove={({ item, to }) => {
             const status = statuses.find((candidate) => candidate === to);
             if (status) moveTo(item.cards[0], status);
           }}
-          onOpen={({ cards: [card], isGroup }) => {
-            go(isGroup ? `/group?cause=${card.cause.id}` : linkTo(card));
+          onOpen={({ cards: tile, isGroup }) => {
+            go(isGroup ? groupLink(tile) : linkTo(tile[0]));
           }}
           renderColumnIcon={({ id }) => {
-            const column = columns.find((candidate) => candidate.id === id);
-            return column?.rule === null ? <StatusIcon status={column.status} size={17} /> : null;
-          }}
-          renderColumnAction={({ id }) => {
-            const rule = columns.find((candidate) => candidate.id === id)?.rule;
-            return rule ? <p>{rule}</p> : null;
+            const status = statuses.find((candidate) => candidate === id);
+            return status && <StatusIcon status={status} size={17} />;
           }}
           renderColumnFooter={({ id, total: count = 0 }) =>
-            columns.find((candidate) => candidate.id === id)?.hasMore && (
+            columns.some((candidate) => candidate.id === id && candidate.hasMore) && (
               <button
                 type="button"
                 className="qbs-see-more"
@@ -898,17 +848,22 @@ export function BoardPage() {
             if (id === "resolved") return t("column.noneResolved");
             return t(byStep ? "column.noneStep" : "column.none");
           }}
-          renderCard={(tile) =>
-            tile.isGroup ? (
-              <GroupTile tile={tile} now={now} usual={usualPerDay(tile.cards[0].cause.id)} />
+          renderCard={({ cards: tile, isGroup }) =>
+            isGroup ? (
+              <GroupTile
+                cards={tile}
+                now={now}
+                cause={causes.find(({ id }) => id === tile[0].cause.id)}
+              />
             ) : (
-              <SingleTile card={tile.cards[0]} now={now} showStatus={byStep} />
+              <SingleTile card={tile[0]} now={now} showStatus={byStep} />
             )
           }
           renderCardAction={(tile) =>
             tile.isGroup ? (
               <GroupMenu
                 tile={tile}
+                to={groupLink(tile.cards)}
                 onSplit={() => {
                   setApart(new Set([...apart, tile.cards[0].cause.id]));
                 }}
@@ -919,29 +874,14 @@ export function BoardPage() {
           }
         />
       )}
-      {opened?.kind === "new" && (
-        <NewIncidentDialog
-          process={query.process === ALL ? null : query.process}
-          onClose={() => {
-            setOpened(null);
-          }}
-        />
+      {opened === "new" && (
+        <NewIncidentDialog process={query.process === ALL ? null : query.process} onClose={close} />
       )}
-      {opened?.kind === "resolve" && (
-        <ResolveDialog
-          card={opened.card}
-          onClose={() => {
-            setOpened(null);
-          }}
-        />
+      {typeof opened === "object" && opened?.to === "resolve" && (
+        <ResolveDialog card={opened.card} onClose={close} />
       )}
-      {opened?.kind === "reopen" && (
-        <ReopenDialog
-          card={opened.card}
-          onClose={() => {
-            setOpened(null);
-          }}
-        />
+      {typeof opened === "object" && opened?.to === "reopen" && (
+        <ReopenDialog card={opened.card} onClose={close} />
       )}
     </>
   );

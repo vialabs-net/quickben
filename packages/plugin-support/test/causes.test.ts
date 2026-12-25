@@ -7,17 +7,14 @@ import {
   createIncident,
   eraseSubject,
   listCauses,
-  listPermissions,
   mergeCauses,
   moveSubject,
   openAgain,
-  permissionMode,
   readCause,
   readIncident,
   runSupport,
   saveDatum,
   sendReply,
-  setPermission,
   textToDocument,
   updateCause,
   addNote,
@@ -25,7 +22,7 @@ import {
 import { saveDraft } from "../src/replies";
 
 import { actionsIn, causeByCode, eventsIn, incidentsIn, onlyIncident } from "./read";
-import { actor, ana, hour, setup } from "./setup";
+import { actor, hour, setup } from "./setup";
 
 import type { Quickben } from "@quickben/core";
 
@@ -300,29 +297,5 @@ describe("what solved the cases", () => {
     expect(await readCause(qb, into.id)).toMatchObject(expected);
     expect(await readCause(qb, from.id)).toMatchObject(expected);
     await expect(readCause(qb, "nope")).rejects.toMatchObject({ code: "NOT_FOUND" });
-  });
-});
-
-describe("what an agent may do", () => {
-  it("needs approval until someone changes it, and some things are for people", async () => {
-    const { qb } = await setup();
-    expect(await permissionMode(qb, "orders", "resend")).toBe("approval");
-    expect(await permissionMode(qb, "orders", "refund")).toBe("person");
-    expect(await permissionMode(qb, "orders", "unknown")).toBe("person");
-    await setPermission(qb, "orders", "resend", "automatic", ana);
-    await setPermission(qb, "orders", "resend", "automatic", ana);
-    expect(await permissionMode(qb, "orders", "resend")).toBe("automatic");
-    expect(await permissionMode(qb, "returns", "resend")).toBe("approval");
-    await expect(setPermission(qb, "orders", "refund", "automatic", ana)).rejects.toMatchObject({
-      reason: "person_only",
-    });
-    await expect(setPermission(qb, "orders", "nope", "automatic", ana)).rejects.toThrow();
-    const [orders] = await listPermissions(qb);
-    expect(orders?.actions).toContainEqual({
-      action: "resend",
-      label: "Send the order again",
-      personOnly: false,
-      mode: "automatic",
-    });
   });
 });

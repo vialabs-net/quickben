@@ -1,6 +1,6 @@
 import { definePlugin } from "@quickben/core";
 
-import { actions, causes, events, incidents, permissions } from "./collections";
+import { actions, causes, events, incidents } from "./collections";
 import { supportEndpoints } from "./endpoints";
 import { registerState, resolveOptions } from "./options";
 
@@ -9,7 +9,7 @@ import type { Plugin } from "@quickben/core";
 
 /** The plugin returned by {@link support}. */
 export type SupportPlugin = Plugin<
-  typeof causes | typeof incidents | typeof events | typeof actions | typeof permissions
+  typeof causes | typeof incidents | typeof events | typeof actions
 >;
 
 /**
@@ -30,7 +30,7 @@ export function support(options: SupportOptions): SupportPlugin {
   const state = resolveOptions(options);
   return definePlugin({
     name: "support",
-    collections: [causes, incidents, events, actions, permissions],
+    collections: [causes, incidents, events, actions],
     endpoints: supportEndpoints(state),
     onInit: (qb) => {
       registerState(qb.config, state);

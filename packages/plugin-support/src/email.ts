@@ -90,7 +90,7 @@ function listHtml({ type, content }: List, writer: Writer, nested: boolean): str
 
 function buttonHtml(label: string, href: string, color: string): string {
   // A table cell with bgcolor is the one button Outlook draws with its color and padding.
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px"><tr><td bgcolor="${color}" style="border-radius:6px"><a href="${escapeHtml(href)}" style="display:inline-block;padding:12px 20px;font-size:15px;line-height:20px;font-weight:600;color:#ffffff;text-decoration:none">${escapeHtml(label)}</a></td></tr></table>`;
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px"><tr><td bgcolor="${color}" style="border-radius:8px"><a href="${escapeHtml(href)}" style="display:inline-block;padding:12px 20px;font-size:15px;line-height:20px;font-weight:600;color:#ffffff;text-decoration:none">${escapeHtml(label)}</a></td></tr></table>`;
 }
 
 function blockHtml(node: Block, writer: Writer): string {

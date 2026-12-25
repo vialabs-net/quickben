@@ -27,7 +27,7 @@ function VariableView({ node, selected }: Readonly<ReactNodeViewProps>) {
   const name = textOf(node.attrs.name);
   const label = i18n.text(variables.find(({ key }) => key === name)?.label) || name;
   const value = values?.[name];
-  const isMissing = values !== null && !value;
+  const isMissing = values !== null && value === undefined;
   return (
     <NodeViewWrapper
       as="span"
@@ -35,7 +35,7 @@ function VariableView({ node, selected }: Readonly<ReactNodeViewProps>) {
       data-missing={isMissing || undefined}
       title={isMissing ? t("editor.missing", { name: label }) : label}
     >
-      {value ?? label}
+      {(value ?? "") || label}
     </NodeViewWrapper>
   );
 }

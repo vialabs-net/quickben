@@ -1,24 +1,87 @@
-import { after, iso, minutes } from "./time";
+import { after, days, iso, minutes } from "./time";
 
-import type { CauseRecord, Deadline, DeadlineKind, Deadlines, Status } from "./records";
+import type { Severity } from "./process";
+import type { Deadline, DeadlineKind, Deadlines, Status } from "./records";
 
-/** The moment `ms` of support time after `now`. */
-export type Clock = (now: Date, ms: number) => Date;
+/** Counts support time. */
+export interface Clock {
+  /** Milliseconds of a day of support. */
+  readonly day: number;
+  /** The moment `ms` of support time after `now`. */
+  readonly after: (now: Date, ms: number) => Date;
+}
 
-/** The deadlines of an incident that opens or reopens. */
-export const startDeadlines = (
-  cause: Pick<CauseRecord, "firstResponseMinutes" | "solutionMinutes">,
+/** Minutes of support time to answer and to solve. */
+export interface Terms {
+  readonly firstResponseMinutes: number;
+  readonly solutionMinutes: number;
+}
+
+/** The deadlines of an incident that opens. */
+export const startDeadlines = (terms: Terms, now: Date, clock: Clock): Deadlines => ({
+  firstResponse: { dueAt: iso(clock.after(now, minutes(terms.firstResponseMinutes))) },
+  solution: { dueAt: iso(clock.after(now, minutes(terms.solutionMinutes))) },
+});
+
+/** The deadline of one that support reopens: a day of support. */
+export const reopenedDeadlines = (now: Date, clock: Clock): Deadlines => ({
+  solution: { dueAt: iso(clock.after(now, clock.day)) },
+});
+
+const URGENCY: readonly Severity[] = ["low", "normal", "high"];
+export const isMoreUrgent = (next: Severity, current: Severity): boolean =>
+  URGENCY.indexOf(next) > URGENCY.indexOf(current);
+
+/**
+ * The deadlines with other terms, counted from `from`. With `nearest`, one that was due sooner
+ * stays.
+ */
+export function retime(
+  deadlines: Deadlines,
+  terms: Terms,
+  {
+    from,
+    clock,
+    nearest,
+  }: { readonly from: Date; readonly clock: Clock; readonly nearest: boolean },
+): Deadlines {
+  const fresh = Object.entries(startDeadlines(terms, from, clock)) as [DeadlineKind, Deadline][];
+  return {
+    ...deadlines,
+    ...Object.fromEntries(
+      fresh.filter(([kind, { dueAt }]) => {
+        const current = deadlines[kind];
+        return current && !current.metAt && !(nearest && current.dueAt <= dueAt);
+      }),
+    ),
+  };
+}
+
+/** When to look again at a case that waits for the person. */
+export const reviews = ["today", "tomorrow", "two_days", "week"] as const;
+export type Review = (typeof reviews)[number];
+
+export const reviewAt = (review: Review, now: Date, clock: Clock): Date =>
+  ({
+    today: () => clock.after(now, minutes(4 * 60)),
+    tomorrow: () => clock.after(now, clock.day),
+    two_days: () => clock.after(now, 2 * clock.day),
+    week: () => after(now, days(7)),
+  })[review]();
+
+/** Wait for the person. Without `review`, until tomorrow, or later today when the case is due before. */
+export function startReview(
+  deadlines: Deadlines,
   now: Date,
   clock: Clock,
-): Deadlines => ({
-  firstResponse: { dueAt: iso(clock(now, minutes(cause.firstResponseMinutes))) },
-  solution: { dueAt: iso(clock(now, minutes(cause.solutionMinutes))) },
-});
-
-export const startReview = (deadlines: Deadlines, reviewMs: number, now: Date): Deadlines => ({
-  ...deadlines,
-  review: { dueAt: iso(after(now, reviewMs)) },
-});
+  review?: Review,
+): Deadlines {
+  const { solution } = deadlines;
+  const tomorrow = iso(reviewAt("tomorrow", now, clock));
+  const isLate = solution && !solution.metAt && solution.dueAt < tomorrow;
+  const at = reviewAt(review ?? (isLate ? "today" : "tomorrow"), now, clock);
+  return { ...deadlines, review: { dueAt: iso(at) } };
+}
 
 const entriesOf = (deadlines: Deadlines) => Object.entries(deadlines) as [DeadlineKind, Deadline][];
 

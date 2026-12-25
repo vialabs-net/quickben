@@ -2,7 +2,7 @@
 import { TextSelection } from "@tiptap/pm/state";
 import {
   Bookmark,
-  CornerDownLeft,
+  FileText,
   Heading2,
   Heading3,
   ImagePlus,
@@ -18,6 +18,7 @@ import {
 
 import { plainText } from "./search";
 
+import type { SavedReplyInfo } from "../schemas";
 import type { SupportMessageKey } from "./messages";
 import type { ChainedCommands, Editor, JSONContent, Range } from "@tiptap/core";
 
@@ -53,7 +54,7 @@ export const textBlocks: readonly BlockKind[] = [
     id: "heading",
     label: "block.heading",
     icon: Heading2,
-    shortcut: "##",
+    shortcut: "#",
     words: "block.heading.words",
     isActive: (editor) => editor.isActive("heading", { level: 2 }),
     apply: (chain) => plain(chain).setHeading({ level: 2 }),
@@ -62,7 +63,7 @@ export const textBlocks: readonly BlockKind[] = [
     id: "subheading",
     label: "block.subheading",
     icon: Heading3,
-    shortcut: "###",
+    shortcut: "##",
     words: "block.subheading.words",
     isActive: (editor) => editor.isActive("heading", { level: 3 }),
     apply: (chain) => plain(chain).setHeading({ level: 3 }),
@@ -104,9 +105,12 @@ export const textBlocks: readonly BlockKind[] = [
   },
 ];
 
+/** The parts of the menu, in order. */
+export const insertionGroups = ["insert", "data", "text", "replies"] as const;
+
 export interface Insertion {
   readonly id: string;
-  readonly group: "text" | "insert" | "data";
+  readonly group: (typeof insertionGroups)[number];
   readonly label: string;
   readonly icon: LucideIcon;
   readonly shortcut?: string;
@@ -122,6 +126,8 @@ export interface InsertionOptions {
   readonly images: boolean;
   /** Where a new button leads. */
   readonly href: string;
+  readonly replies: readonly SavedReplyInfo[];
+  readonly onReply: (reply: SavedReplyInfo) => void;
 }
 
 const at = (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range);
@@ -142,19 +148,26 @@ function insertBlock(editor: Editor, range: Range, content: JSONContent) {
     .run();
 }
 
-export function insertionsOf({ t, variables, images, href }: InsertionOptions): Insertion[] {
+export function insertionsOf({
+  t,
+  variables,
+  images,
+  href,
+  replies,
+  onReply,
+}: InsertionOptions): Insertion[] {
+  const blocks = textBlocks.map(({ id, label, icon, shortcut, words, apply }): Insertion => ({
+    id,
+    group: id === "callout" ? "insert" : "text",
+    label: t(label),
+    icon,
+    ...(shortcut === undefined ? {} : { shortcut }),
+    words: t(words),
+    insert: (editor, range) => {
+      apply(at(editor, range)).run();
+    },
+  }));
   return [
-    ...textBlocks.map(({ id, label, icon, shortcut, words, apply }): Insertion => ({
-      id,
-      group: "text",
-      label: t(label),
-      icon,
-      ...(shortcut === undefined ? {} : { shortcut }),
-      words: t(words),
-      insert: (editor, range) => {
-        apply(at(editor, range)).run();
-      },
-    })),
     {
       id: "button",
       group: "insert",
@@ -184,6 +197,7 @@ export function insertionsOf({ t, variables, images, href }: InsertionOptions): 
           } satisfies Insertion,
         ]
       : []),
+    ...blocks.filter(({ group }) => group === "insert"),
     {
       id: "divider",
       group: "insert",
@@ -193,17 +207,6 @@ export function insertionsOf({ t, variables, images, href }: InsertionOptions): 
       words: t("block.divider.words"),
       insert: (editor, range) => {
         at(editor, range).setHorizontalRule().run();
-      },
-    },
-    {
-      id: "break",
-      group: "insert",
-      label: t("block.break"),
-      icon: CornerDownLeft,
-      shortcut: "⇧↵",
-      words: t("block.break.words"),
-      insert: (editor, range) => {
-        at(editor, range).setHardBreak().run();
       },
     },
     ...variables.map(({ name, label, value }): Insertion => ({
@@ -217,12 +220,26 @@ export function insertionsOf({ t, variables, images, href }: InsertionOptions): 
         at(editor, range).insertContent({ type: "variable", attrs: { name } }).run();
       },
     })),
+    ...blocks.filter(({ group }) => group === "text"),
+    ...replies.map((reply): Insertion => ({
+      id: `reply:${reply.id}`,
+      group: "replies",
+      label: reply.name,
+      icon: FileText,
+      words: reply.subject,
+      insert: () => {
+        onReply(reply);
+      },
+    })),
   ];
 }
 
+/** By the start of any word. The ones that match by name go first. */
 export function searchInsertions(insertions: readonly Insertion[], query: string): Insertion[] {
   const search = plainText(query);
-  return insertions.filter(({ label, words }) => plainText(`${label} ${words}`).includes(search));
+  const matches = (text: string) => ` ${plainText(text)}`.includes(` ${search}`);
+  const found = insertions.filter(({ label, words }) => matches(`${label} ${words}`));
+  return found.toSorted((a, b) => Number(matches(b.label)) - Number(matches(a.label)));
 }
 
 /** A block at the first level of the message, by its position. */

@@ -343,6 +343,24 @@ describe("Toast and kit", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("offers an action and waits for whoever is about to use it", () => {
+    vi.useFakeTimers();
+    const [onClick, onClose] = [vi.fn(), vi.fn()];
+    const action = { label: "Undo", onClick };
+    render(<Toast message="Moved" duration={1000} action={action} onClose={onClose} />);
+    const pass = () => {
+      act(() => {
+        vi.advanceTimersByTime(1500);
+      });
+    };
+    fireEvent.pointerEnter(screen.getByRole("status"));
+    pass();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect([onClick, onClose].map(({ mock }) => mock.calls.length)).toEqual([1, 1]);
+    expect(screen.queryByRole("status")).toBeNull();
+    vi.useRealTimers();
+  });
+
   it("renders the component kit", () => {
     render(
       <Card>

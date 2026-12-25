@@ -76,63 +76,63 @@ export interface Due {
   readonly tone: "" | "now" | "bad";
   /** The whole sentence. */
   readonly title: string;
-  readonly done: boolean;
 }
 
 /** The moment that counts for a case: when it is due, when to look at it, when it closed. */
 export function dueOf(
   i18n: AdminI18n,
-  { status, resolvedAt, deadline }: Pick<Card, "status" | "resolvedAt" | "deadline">,
+  { processes }: Pick<SupportOptionsData, "processes">,
+  card: Pick<Card, "process" | "severity" | "status" | "resolvedAt" | "deadline">,
   now: Date,
 ): Due {
   const { t } = i18n.scope(supportMessages);
-  if (status === "resolved") {
-    const at = resolvedAt ?? now.toISOString();
+  const { deadline } = card;
+  if (card.status === "resolved") {
+    const at = card.resolvedAt ?? now.toISOString();
     const text = dayOffset(i18n, at, now) === 0 ? clock(i18n, at) : shortDay(i18n, at);
-    return {
-      text,
-      tone: "",
-      title: t("due.closed", { moment: moment(i18n, at, now) }),
-      done: true,
-    };
+    return { text, tone: "", title: t("due.closed", { moment: moment(i18n, at, now) }) };
   }
-  if (!deadline) return { text: "", tone: "", title: "", done: false };
+  if (!deadline) return { text: "", tone: "", title: "" };
   const { kind, dueAt } = deadline;
   const left = minutesBetween(now, new Date(dueAt));
-  const offset = dayOffset(i18n, dueAt, now);
   const when = moment(i18n, dueAt, now);
-  const name = t(`deadline.${kind}`);
-  const day = offset === 1 ? t("time.tomorrow") : dayName(i18n, dueAt, now);
-  const at = offset === 0 ? clock(i18n, dueAt) : i18n.lower(day);
-  if (kind === "review" && left > 0) {
+  const isSystem = processes.some(({ id, system }) => id === card.process && system);
+  const name = t(kind === "firstResponse" && isSystem ? "deadline.take" : `deadline.${kind}`);
+  const at =
+    dayOffset(i18n, dueAt, now) === 0 ? clock(i18n, dueAt) : i18n.lower(dayName(i18n, dueAt, now));
+  const titled = (title: string) =>
+    card.severity === "high" ? `${t("flag.severity")}. ${title}` : title;
+  if (left <= 0) {
+    const text = t("due.late", { duration: duration(i18n, -left) });
+    return { text, tone: "bad", title: titled(t("due.lateTitle", { name, when })) };
+  }
+  if (kind === "review") {
     return {
       text: t("due.review", { at }),
       tone: "",
-      title: t("due.reviewTitle", { when }),
-      done: false,
+      title: titled(t("due.reviewTitle", { when })),
     };
-  }
-  if (left <= 0) {
-    const text = t("due.late", { duration: duration(i18n, -left) });
-    return { text, tone: "bad", title: t("due.lateTitle", { name, when }), done: false };
   }
   return {
     text: left <= HOUR ? t("due.soon", { duration: duration(i18n, left) }) : t("due.at", { at }),
     tone: left <= HOUR ? "now" : "",
-    title: t("due.title", { name, when }),
-    done: false,
+    title: titled(t("due.title", { name, when })),
   };
 }
 
-/** "3 h ago", "in 3 h": next to a deadline of the case. */
+/** "in 3 h", "it was 3 h ago": under the date of a deadline. */
 export function distance(i18n: AdminI18n, at: string, now: Date): { text: string; late: boolean } {
   const { t } = i18n.scope(supportMessages);
   const left = minutesBetween(now, new Date(at));
   const text = duration(i18n, Math.abs(left));
-  return left <= 0
-    ? { text: t("time.late", { duration: text }), late: true }
-    : { text: t("time.in", { duration: text }), late: false };
+  return { text: t(left <= 0 ? "time.past" : "time.in", { duration: text }), late: left <= 0 };
 }
+
+/** The name of the person, or what there is. */
+export const personName = ({ name, email, number }: Pick<Card, "name" | "email" | "number">) =>
+  name ?? email ?? `#${String(number)}`;
+
+export const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 export const firstName = (name: string | null): string => name?.trim().split(/\s+/)[0] ?? "";
 
@@ -183,8 +183,8 @@ export interface Place {
 /** Where a case comes from: the icons of the origin and its facts, and the texts of the rest. */
 export function placeOf(
   i18n: AdminI18n,
-  options: Pick<SupportOptionsData, "facts" | "origins">,
-  card: Pick<Card, "origin" | "facts">,
+  options: Pick<SupportOptionsData, "facts" | "origins" | "processes">,
+  card: Pick<Card, "origin" | "facts" | "process">,
 ): Place {
   const origin = card.origin === null ? undefined : options.origins[card.origin];
   const facts = factValues(i18n, options, card.facts);
@@ -194,7 +194,14 @@ export function placeOf(
     (icon) => icon !== null && icon !== undefined,
   );
   const shown = facts.filter(({ key, icon }) => isShown.has(key) && icon === null);
-  const texts = shown.map(({ value }) => value);
+  const isSystem = options.processes.some(({ id, system }) => id === card.process && system);
+  const unknown = options.facts.filter(({ key, card: isCard }) => isCard && !card.facts[key]);
+  const texts = [
+    ...shown.map(({ value }) => value),
+    ...(isSystem ? [] : unknown).map(({ label }) =>
+      i18n.scope(supportMessages).t("fact.unknownOne", { name: i18n.text(label) }),
+    ),
+  ];
   return {
     icons: [...new Set(icons)].slice(0, 2),
     texts: icons.length === 0 && texts.length === 0 && name ? [name] : texts,
@@ -220,4 +227,30 @@ export function placesOf(
       detail: rest.map(({ value }) => value).join(", "),
     };
   });
+}
+
+/** How many cases have each value of the first fact, the most common first. */
+export function tallyOf(
+  i18n: AdminI18n,
+  { facts: [definition] }: Pick<SupportOptionsData, "facts">,
+  cards: readonly Pick<Card, "facts">[],
+): (FactValue & { count: number })[] {
+  if (!definition) return [];
+  const values = cards.flatMap(({ facts }) => factValues(i18n, { facts: [definition] }, facts));
+  const unique = [...new Map(values.map((fact) => [fact.value, fact])).values()];
+  return unique
+    .map((fact) => ({ ...fact, count: values.filter(({ value }) => value === fact.value).length }))
+    .toSorted((a, b) => b.count - a.count);
+}
+
+/** A channel inside a sentence: "the email", "the WhatsApp". */
+export const channelName = (
+  i18n: AdminI18n,
+  { label, format }: SupportOptionsData["channels"][number],
+): string => (format === "email" ? i18n.lower(i18n.text(label)) : i18n.text(label));
+
+/** The first sentence of a message, without the greeting. */
+export function excerptOf(body: string): string {
+  const [first = "", second] = body.split(/\n+/).filter(Boolean);
+  return first.length < 30 && second !== undefined ? second : first;
 }

@@ -3,13 +3,15 @@
 import { ArrowUpRight, Check, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 
-import { useOptions, useText } from "./context";
+import { ReviewMenu } from "./case-menus";
+import { Go, useOptions, useText } from "./context";
 import { DatumDialog } from "./dialogs";
-import { distance, factValues, moment } from "./format";
+import { capital, distance, factValues, moment } from "./format";
 import { line, PlaceIcon, StatusIcon } from "./icons";
 import { IconButton } from "./parts";
 
-import type { IncidentDetail, RelatedIncident } from "../schemas";
+import type { IncidentDetail } from "../schemas";
+import type { LocalizedText } from "@quickben/core";
 import type { ReactNode } from "react";
 
 function Section({ title, children }: Readonly<{ title: string; children: ReactNode }>) {
@@ -37,108 +39,232 @@ function AppLink({ href, children }: Readonly<{ href: string; children: ReactNod
   );
 }
 
+const Unknown = () => <span className="qbs-soft">{useText().t("fact.unknown")}</span>;
+
+type Row = Readonly<{
+  label: string;
+  value: ReactNode;
+  note?: string | null;
+  tone?: "bad" | "now" | null;
+}>;
+
+function Rows({ rows }: Readonly<{ rows: readonly Row[] }>) {
+  return (
+    <dl>
+      {rows.map(({ label, value, note, tone }) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd data-tone={tone ?? undefined}>
+            {value}
+            {note && <i>{note}</i>}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export interface SidePanelProps {
   readonly incident: IncidentDetail;
   readonly now: Date;
-  /** Add a request for a datum to the message. */
-  readonly onAsk: ((key: string, label: string) => void) | null;
-  /** Put a variable in the message. */
-  readonly onInsert: ((name: string) => void) | null;
+  /** What the message already asks for. */
+  readonly asked: readonly string[];
+  /** Add a question to the message. */
+  readonly onAsk: ((key: string, question: string) => void) | null;
   readonly onContact: () => void;
-  readonly onOpen: (incident: RelatedIncident) => void;
   /** Shown first on a phone: the state and who has the case. */
   readonly children: ReactNode;
 }
 
 /** What support has to know about the case and the person. */
-export function SidePanel({
-  incident,
-  now,
-  onAsk,
-  onInsert,
-  onContact,
-  onOpen,
-  children,
-}: SidePanelProps) {
+export function SidePanel({ incident, now, asked, onAsk, onContact, children }: SidePanelProps) {
   const { i18n, t } = useText();
   const options = useOptions();
-  const [datum, setDatum] = useState<IncidentDetail["data"][number] | null>(null);
-  const isOpen = incident.status !== "resolved";
+  const [datum, setDatum] = useState<{ key: string; value: string | null } | null>(null);
+  const { person, related, origin, deadlines } = incident;
+  const isSystem = options.processes.some(({ id, system }) => id === incident.process && system);
   const labelOf = (key: string) =>
-    i18n.text(options.data.find((entry) => entry.key === key)?.label) || key;
+    i18n.text([...options.data, ...options.variables].find((entry) => entry.key === key)?.label) ||
+    key;
   const missing = incident.data.filter(({ value, required }) => required && value === null);
   const known = incident.data.filter(({ value }) => value !== null);
-  const facts = factValues(i18n, options, incident.facts);
   const before = factValues(i18n, options, incident.openedFacts);
-  const origin = incident.origin === null ? undefined : options.origins[incident.origin];
-  const variables = options.variables.filter(({ key }) => incident.variables[key]);
-  const { person, related } = incident;
+
+  const deadlineRow = ({ kind, dueAt, metAt }: IncidentDetail["deadlines"][number]): Row => {
+    const isTaken = kind === "firstResponse" && isSystem;
+    const label = t(isTaken ? "deadline.take" : `deadline.${kind}`);
+    if (metAt) return { label, value: t("panel.met"), note: capital(moment(i18n, metAt, now)) };
+    const { text, late } = distance(i18n, dueAt, now);
+    return {
+      label,
+      value: (
+        <>
+          {capital(moment(i18n, dueAt, now))}
+          {kind === "review" && <ReviewMenu incident={incident} />}
+        </>
+      ),
+      note: text,
+      tone: late ? "bad" : null,
+    };
+  };
+  const missingRow = ({ key, requestedAt }: IncidentDetail["data"][number]): Row => {
+    const label = labelOf(key);
+    const question = i18n.text(options.data.find((entry) => entry.key === key)?.ask);
+    const ask = onAsk && (
+      <button
+        type="button"
+        className="qbs-link"
+        onClick={() => {
+          onAsk(key, question || t("composer.askFor", { name: label }));
+        }}
+      >
+        {t("panel.ask")}
+      </button>
+    );
+    const state = requestedAt && t("panel.asked", { when: moment(i18n, requestedAt, now) });
+    return {
+      label,
+      value: (
+        <span className="qbs-choice-pair">
+          {asked.includes(key) ? <span>{t("panel.inMessage")}</span> : (state ?? ask)}
+          <button
+            type="button"
+            className="qbs-link"
+            onClick={() => {
+              setDatum({ key, value: null });
+            }}
+          >
+            {t("panel.write")}
+          </button>
+        </span>
+      ),
+    };
+  };
+
+  const place = origin === null ? undefined : options.origins[origin];
+  const contact: Row[] = [
+    {
+      label: t("contact.email"),
+      value: (
+        <>
+          {incident.email ?? <Unknown />}
+          <IconButton
+            icon={incident.email ? Pencil : Plus}
+            size={13}
+            label={t(incident.email ? "contact.correct" : "contact.add")}
+            onClick={onContact}
+          />
+        </>
+      ),
+    },
+    { label: t("panel.phone"), value: incident.phone ?? <Unknown /> },
+    ...(origin === null
+      ? []
+      : [{ label: t("filter.origin"), value: i18n.text(place?.label) || origin }]),
+  ];
+  const link = related && (i18n.text(related.label) || related.id);
+  const links: Row[] = [
+    ...(person.href
+      ? [
+          {
+            label: t("panel.record"),
+            value: <AppLink href={person.href}>{t("panel.open")}</AppLink>,
+          },
+        ]
+      : []),
+    ...(related
+      ? [
+          {
+            label: t("panel.related"),
+            value: related.href ? <AppLink href={related.href}>{link}</AppLink> : link,
+          },
+        ]
+      : []),
+  ];
+  const facts = factValues(i18n, options, incident.facts).flatMap((fact) => {
+    const section = options.facts.find(({ key }) => key === fact.key)?.section;
+    if (section === false) return [];
+    const warning = incident.warnings.find(({ key }) => key === fact.key);
+    const opened = before.find(({ key }) => key === fact.key)?.value;
+    const row: Row = {
+      label: fact.label,
+      value: (
+        <span className="qbs-with-icon">
+          {fact.icon && <PlaceIcon name={fact.icon} />}
+          {fact.value}
+        </span>
+      ),
+      note:
+        i18n.text(warning?.hint) ||
+        (opened && opened !== fact.value ? t("panel.openedWith", { value: opened }) : null),
+      tone: warning ? "now" : null,
+    };
+    return [{ section, row }];
+  });
+  // In the order the app gave them: first the ones of the person, then the ones of the case.
+  const sections = new Map<string, Row[]>([[t("panel.person"), isSystem ? [] : contact]]);
+  const add = (section: LocalizedText | null | undefined, other: string, row: Row) => {
+    const title = i18n.text(section) || other;
+    sections.set(title, [...(sections.get(title) ?? []), row]);
+  };
+  for (const { section, label, value, note } of person.lines) {
+    add(section, t("panel.person"), { label: i18n.text(label), value, note: i18n.text(note) });
+  }
+  for (const row of links) add(null, t("panel.person"), row);
+  for (const { section, row } of facts) add(section, t("panel.context"), row);
 
   return (
     <div className="qbs-facts">
       <section className="qbs-phone-only">{children}</section>
-      {isOpen && incident.deadlines.length > 0 && (
+      {incident.status !== "resolved" && deadlines.length > 0 && (
         <Section title={t("panel.deadlines")}>
-          <dl>
-            {incident.deadlines.map(({ kind, dueAt, metAt }) => {
-              const left = distance(i18n, dueAt, now);
-              return (
-                <div key={kind}>
-                  <dt>{t(`deadline.${kind}`)}</dt>
-                  {metAt ? (
-                    <dd>
-                      {t("panel.met")}
-                      <i>{moment(i18n, metAt, now)}</i>
-                    </dd>
-                  ) : (
-                    <dd data-tone={left.late ? "bad" : undefined}>
-                      {left.text}
-                      <i>{moment(i18n, dueAt, now)}</i>
-                    </dd>
-                  )}
-                </div>
-              );
-            })}
-          </dl>
+          <Rows
+            rows={[
+              ...(incident.severity === "high"
+                ? [{ label: t("cause.severity"), value: t("severity.high") }]
+                : []),
+              ...deadlines.map(deadlineRow),
+            ]}
+          />
         </Section>
       )}
       {missing.length > 0 && (
         <Section title={t("panel.missing")}>
-          <dl>
-            {missing.map((entry) => (
-              <div key={entry.key}>
-                <dt>{labelOf(entry.key)}</dt>
-                <dd className="qbs-choice-pair">
-                  {onAsk && !entry.requestedAt && (
-                    <button
-                      type="button"
-                      className="qbs-link"
-                      onClick={() => {
-                        onAsk(entry.key, labelOf(entry.key));
-                      }}
-                    >
-                      {t("panel.ask")}
-                    </button>
-                  )}
-                  {entry.requestedAt && (
-                    <span>{t("panel.asked", { when: moment(i18n, entry.requestedAt, now) })}</span>
-                  )}
-                  <button
-                    type="button"
-                    className="qbs-link"
+          <Rows rows={missing.map(missingRow)} />
+        </Section>
+      )}
+      {[...sections].map(
+        ([title, rows]) =>
+          rows.length > 0 && (
+            <Section key={title} title={title}>
+              <Rows rows={rows} />
+            </Section>
+          ),
+      )}
+      {known.length > 0 && (
+        <Section title={t("panel.data")}>
+          <Rows
+            rows={known.map((entry) => ({
+              label: labelOf(entry.key),
+              value: (
+                <>
+                  {entry.value}
+                  <IconButton
+                    icon={Pencil}
+                    size={13}
+                    label={t("panel.edit", { name: labelOf(entry.key) })}
                     onClick={() => {
                       setDatum(entry);
                     }}
-                  >
-                    {t("panel.write")}
-                  </button>
-                </dd>
-              </div>
-            ))}
-          </dl>
+                  />
+                </>
+              ),
+              note: entry.note,
+            }))}
+          />
         </Section>
       )}
-      {incident.steps.length > 0 && (
+      {!isSystem && incident.steps.length > 1 && (
         <Section title={t("panel.progress")}>
           <ol className="qbs-steps">
             {incident.steps.map(({ id, label, state, at }) => (
@@ -155,149 +281,16 @@ export function SidePanel({
           </ol>
         </Section>
       )}
-      <Section title={t("panel.person")}>
-        <dl>
-          <div>
-            <dt>{t("panel.name")}</dt>
-            <dd>
-              {person.href && incident.name ? (
-                <AppLink href={person.href}>{incident.name}</AppLink>
-              ) : (
-                (incident.name ?? <span className="qbs-soft">{t("fact.unknown")}</span>)
-              )}
-            </dd>
-          </div>
-          <div>
-            <dt>{t("contact.email")}</dt>
-            <dd>
-              {incident.email ?? <span className="qbs-soft">{t("fact.unknown")}</span>}
-              <IconButton
-                icon={incident.email ? Pencil : Plus}
-                size={13}
-                label={t(incident.email ? "contact.correct" : "contact.add")}
-                onClick={onContact}
-              />
-            </dd>
-          </div>
-          {incident.phone && (
-            <div>
-              <dt>{t("panel.phone")}</dt>
-              <dd className="qbs-num">{incident.phone}</dd>
-            </div>
-          )}
-          {person.lines.map(({ label, value, note }) => (
-            <div key={i18n.text(label)}>
-              <dt>{i18n.text(label)}</dt>
-              <dd>
-                {value}
-                {note && <i>{i18n.text(note)}</i>}
-              </dd>
-            </div>
-          ))}
-          {related && (
-            <div>
-              <dt>{t("panel.related")}</dt>
-              <dd>
-                {related.href ? (
-                  <AppLink href={related.href}>{i18n.text(related.label) || related.id}</AppLink>
-                ) : (
-                  i18n.text(related.label) || related.id
-                )}
-              </dd>
-            </div>
-          )}
-        </dl>
-      </Section>
-      <Section title={t("panel.context")}>
-        <dl>
-          {(origin ?? incident.origin) && (
-            <div>
-              <dt>{t("filter.origin")}</dt>
-              <dd className="qbs-with-icon">
-                {origin?.icon && <PlaceIcon name={origin.icon} />}
-                {i18n.text(origin?.label) || incident.origin}
-              </dd>
-            </div>
-          )}
-          {facts.map(({ key, label, value, icon }) => {
-            const opened = before.find((fact) => fact.key === key)?.value;
-            return (
-              <div key={key}>
-                <dt>{label}</dt>
-                <dd data-tone={incident.warnings.includes(key) ? "now" : undefined}>
-                  <span className="qbs-with-icon">
-                    {icon && <PlaceIcon name={icon} />}
-                    {value}
-                  </span>
-                  {opened !== undefined && opened !== value && (
-                    <i>{t("panel.openedWith", { value: opened })}</i>
-                  )}
-                </dd>
-              </div>
-            );
-          })}
-        </dl>
-      </Section>
-      {known.length > 0 && (
-        <Section title={t("panel.data")}>
-          <dl>
-            {known.map((entry) => (
-              <div key={entry.key}>
-                <dt>{labelOf(entry.key)}</dt>
-                <dd>
-                  {entry.value}
-                  {entry.note && <i>{entry.note}</i>}
-                  <IconButton
-                    icon={Pencil}
-                    size={13}
-                    label={t("panel.edit", { name: labelOf(entry.key) })}
-                    onClick={() => {
-                      setDatum(entry);
-                    }}
-                  />
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </Section>
-      )}
-      {onInsert && variables.length > 0 && (
-        <Section title={t("panel.variables")}>
-          <dl>
-            {variables.map(({ key, label }) => (
-              <div key={key}>
-                <dt>{i18n.text(label)}</dt>
-                <dd>
-                  {incident.variables[key]}
-                  <IconButton
-                    icon={Plus}
-                    size={13}
-                    label={t("panel.insert", { name: i18n.text(label) })}
-                    onClick={() => {
-                      onInsert(key);
-                    }}
-                  />
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </Section>
-      )}
       {incident.otherIncidents.length > 0 && (
         <Section title={t("panel.others")}>
           <ul className="qbs-people">
             {incident.otherIncidents.map((other) => (
               <li key={other.id}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onOpen(other);
-                  }}
-                >
+                <Go to={`/incidents/${other.id}`}>
                   <StatusIcon status={other.status} size={14} />
                   <span className="qbs-cut">{other.cause}</span>
                   <span className="qbs-end qbs-soft">{moment(i18n, other.openedAt, now)}</span>
-                </button>
+                </Go>
               </li>
             ))}
           </ul>
@@ -306,7 +299,8 @@ export function SidePanel({
       {datum && (
         <DatumDialog
           incident={incident}
-          datum={datum}
+          title={labelOf(datum.key)}
+          fields={[{ key: datum.key, label: t("datum.value"), value: datum.value }]}
           onClose={() => {
             setDatum(null);
           }}

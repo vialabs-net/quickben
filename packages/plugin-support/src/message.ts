@@ -18,8 +18,17 @@ function inlineOf(text: string): Inline[] {
   });
 }
 
-/** Plain text as a message: a blank line starts a paragraph and `{{name}}` is a variable. */
-export function textToDocument(text: string): MessageDocument {
+/**
+ * Text as a message: a blank line starts a paragraph and `{{name}}` is a variable. A list takes
+ * other blocks between its texts.
+ */
+export function textToDocument(text: string | readonly (string | Block)[]): MessageDocument {
+  if (typeof text !== "string") {
+    const content = text.flatMap((part) =>
+      typeof part === "string" ? textToDocument(part).content : [part],
+    );
+    return { type: "doc", content };
+  }
   const paragraphs = text
     .replaceAll("\r\n", "\n")
     .trim()

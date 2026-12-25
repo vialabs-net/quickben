@@ -1,4 +1,5 @@
 /** What happened in a case, for the events that are one line. */
+import { reviews } from "../deadlines";
 import { deadlineKinds, resolvers, severities, statuses } from "../records";
 
 import { supportMessages } from "./messages";
@@ -13,7 +14,7 @@ export function eventText(
   i18n: AdminI18n,
   { processes, data: definitions }: Names,
   process: string,
-  { type, data }: Pick<IncidentEvent, "type" | "data">,
+  { type, data, actorName }: Pick<IncidentEvent, "type" | "data" | "actorName">,
 ): string {
   const { t } = i18n.scope(supportMessages);
   const text = (name: string): string => {
@@ -40,13 +41,17 @@ export function eventText(
     step: () => t("event.step", { step: stepName() }),
     past: () => text("text"),
     status: () => t("event.status", { status: t(`status.${known(statuses, "status")}`) }),
-    assigned: () =>
-      data.id === null ? t("event.unassigned") : t("event.assigned", { name: text("name") }),
+    assigned: () => {
+      if (data.id === null) return t("event.unassigned");
+      const name = text("name");
+      return name === actorName ? t("event.taken") : t("event.assigned", { name });
+    },
     severity: () =>
       t("event.severity", { severity: t(`severity.${known(severities, "severity")}`) }),
+    review: () => t("event.review", { when: i18n.lower(t(`review.${known(reviews, "review")}`)) }),
     cause: () => {
       if (text("from")) return t("event.merged", { from: text("from"), cause });
-      return t(data.changed === false ? "event.confirmed" : "event.cause", { cause });
+      return data.changed === false ? t("event.confirmed") : t("event.cause", { cause });
     },
     datum: () =>
       t(data.cleared === true ? "event.datumCleared" : "event.datum", { name: datumName() }),

@@ -26,6 +26,8 @@ export interface KanbanDestination<Id extends string = string> {
 
 export interface KanbanColumn<Item, Id extends string = string> extends KanbanDestination<Id> {
   items: readonly Item[];
+  /** A line under the title, e.g. when a card gets here. */
+  description?: string;
   /** Total across all pages. Defaults to the length of items. */
   total?: number;
 }
@@ -326,6 +328,7 @@ export function Kanban<Item, Id extends string = string>({
                 <h2>{column.title}</h2>
                 <span>{column.total ?? column.items.length}</span>
                 {renderColumnAction?.(column)}
+                {column.description && <p>{column.description}</p>}
               </header>
               {column.items.map((item) => {
                 const key = getItemId(item);

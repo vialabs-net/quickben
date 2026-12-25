@@ -1,6 +1,7 @@
 /** Shapes of the API, for validation, OpenAPI and the types of the screens. */
 import { z } from "zod";
 
+import { reviews } from "./deadlines";
 import { messageDocument } from "./document";
 import { supportIcons } from "./options";
 import {
@@ -8,11 +9,11 @@ import {
   actorKinds,
   deadlineKinds,
   eventTypes,
-  permissionModes,
   resolvers,
   severities,
   statuses,
 } from "./records";
+import { exclusions } from "./replies";
 
 const localized = z.union([z.string(), z.record(z.string(), z.string())]);
 const named = z.object({ label: localized, icon: z.enum(supportIcons).nullable() });
@@ -47,13 +48,16 @@ export const optionsOutput = z.object({
     id: z.string(),
     name: z.string(),
     email: z.string().nullable(),
-    canManage: z.boolean(),
   }),
+  /** Who finds the problems, inside a sentence. */
+  detector: localized,
   processes: z.array(
     z.object({
       id: z.string(),
       label: localized,
       board: z.enum(["steps", "status"]),
+      /** Its cases are about the app, not about a person. */
+      system: z.boolean(),
       steps: z.array(
         z.object({
           id: z.string(),
@@ -65,7 +69,7 @@ export const optionsOutput = z.object({
     }),
   ),
   staff: z.array(z.object({ id: z.string(), name: z.string() })),
-  data: z.array(z.object({ key: z.string(), label: localized })),
+  data: z.array(z.object({ key: z.string(), label: localized, ask: localized.nullable() })),
   facts: z.array(
     z.object({
       key: z.string(),
@@ -73,6 +77,7 @@ export const optionsOutput = z.object({
       values: z.record(z.string(), named),
       card: z.boolean(),
       filter: z.boolean(),
+      section: z.union([localized, z.literal(false)]).nullable(),
     }),
   ),
   origins: z.record(z.string(), named),
@@ -81,6 +86,9 @@ export const optionsOutput = z.object({
   links: z.array(z.object({ label: localized, url: z.string() })),
   /** Minutes of a day of support, or `null` when it never closes. */
   workday: z.number().nullable(),
+  terms: z.record(severity, z.object({ firstResponseMinutes: minutes, solutionMinutes: minutes })),
+  /** The email that tells a person their case is solved. */
+  closing: z.object({ subject: z.string(), body: messageDocument }).nullable(),
   channels: z.array(
     z.object({
       id: z.string(),
@@ -94,9 +102,8 @@ export const optionsOutput = z.object({
   people: z.boolean(),
   /** Images can be uploaded. */
   images: z.boolean(),
-  /** Color of the buttons of the emails. */
-  color: z.string(),
-  groupLimit: z.number(),
+  /** Of the emails. */
+  brand: z.object({ name: z.string(), color: z.string() }),
 });
 
 const cardFields = {
@@ -120,10 +127,10 @@ const cardFields = {
   email: z.string().nullable(),
   origin: z.string().nullable(),
   facts,
-  /** Keys of the facts support has to see. */
-  warnings: z.array(z.string()),
-  /** The last message did not arrive. */
-  undelivered: z.boolean(),
+  /** Facts support has to see. */
+  warnings: z.array(z.object({ key: z.string(), label: localized, hint: localized.nullable() })),
+  /** The channel of the last message, when it did not arrive. */
+  undelivered: z.string().nullable(),
   /** It closed because the person got through. */
   closedAlone: z.boolean(),
   assignee: z.object({ id: z.string(), name: z.string().nullable() }).nullable(),
@@ -177,7 +184,14 @@ export const incidentOutput = z.object({
   phone: z.string().nullable(),
   person: z.object({
     href: z.string().nullable(),
-    lines: z.array(z.object({ label: localized, value: z.string(), note: localized.nullable() })),
+    lines: z.array(
+      z.object({
+        label: localized,
+        value: z.string(),
+        note: localized.nullable(),
+        section: localized.nullable(),
+      }),
+    ),
   }),
   openedFacts: facts,
   related: z
@@ -207,6 +221,8 @@ export const incidentOutput = z.object({
       missedAt: z.string().nullable(),
     }),
   ),
+  /** When each choice would bring the case back. */
+  reviews: z.array(z.object({ review: z.enum(reviews), at: z.string() })),
   data: z.array(
     z.object({
       key: z.string(),
@@ -261,6 +277,8 @@ export const incidentOutput = z.object({
       requests: z.array(z.string()),
       recipient: z.string().nullable(),
       error: z.string().nullable(),
+      /** The provider refused the address. */
+      bounced: z.boolean(),
     })
     .nullable(),
 });
@@ -277,6 +295,7 @@ export const newIncidentInput = z.object({
 });
 export const assigneeInput = z.object({ assignee: id.nullable() });
 export const statusInput = z.object({ status: z.enum(["new", "in_progress", "waiting"]) });
+export const reviewInput = z.object({ review: z.enum(reviews) });
 export const severityInput = z.object({ severity });
 export const confirmCauseInput = z.object({ cause: id });
 export const noteInput = z.object({ body: text(5000) });
@@ -336,7 +355,9 @@ export const previewOutput = z.object({
       id: z.string(),
       number: z.number(),
       name: z.string().nullable(),
-      reason: z.enum(["resolved", "unreachable", "repeated"]),
+      reason: z.enum(exclusions),
+      /** Names of the variables without a value. */
+      missing: z.array(z.string()),
     }),
   ),
   /** The message as the first person gets it. */
@@ -402,6 +423,8 @@ export const causeOutput = z.object({
     recent: z.number(),
     previous: z.number(),
     medianMinutes: z.number().nullable(),
+    /** How many the median counts. */
+    resolved: z.number(),
     reviewed: z.number(),
     matched: z.number(),
   }),
@@ -419,24 +442,6 @@ export const causeDetailOutput = causeOutput.extend({
   /** Codes of the causes merged into this one. */
   codes: z.array(z.string()),
 });
-
-export const permissionsOutput = z.object({
-  processes: z.array(
-    z.object({
-      process: z.string(),
-      label: localized,
-      actions: z.array(
-        z.object({
-          action: z.string(),
-          label: localized,
-          personOnly: z.boolean(),
-          mode: z.enum(permissionModes),
-        }),
-      ),
-    }),
-  ),
-});
-export const permissionInput = z.object({ mode: z.enum(permissionModes) });
 
 export const imageOutput = z.object({ url: z.string() });
 

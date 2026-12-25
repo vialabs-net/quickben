@@ -9,21 +9,33 @@ import { ACTIONS, INCIDENTS } from "./collections";
 import { meetDeadlines, startReview } from "./deadlines";
 import { renderEmail } from "./email";
 import { SupportError } from "./errors";
-import { assertOpen, invalid, takeIfFree } from "./incidents";
-import { documentToText, isEmptyDocument } from "./message";
-import { stateOf } from "./options";
-import { all, atomic, changeIncident, first, isErased, loadChange, system } from "./store";
+import { assertReopens, invalid, takeIfFree } from "./incidents";
+import { documentToText, isEmptyDocument, variablesOf as namesIn } from "./message";
+import { clockOf, stateOf } from "./options";
+import {
+  all,
+  atomic,
+  changeIncident,
+  first,
+  isErased,
+  loadChange,
+  reopenIncident,
+  system,
+} from "./store";
 import { after, before, iso, minutes } from "./time";
 
 import type { Channel, SendResult } from "./channel";
 import type { MessageDocument } from "./document";
 import type { VariableValues } from "./message";
 import type { ActionContent, ActionRecord, Datum, IncidentRecord, StaffActor } from "./records";
+import type { Change } from "./store";
 import type { LocalizedText, Quickben } from "@quickben/core";
 
 /** Longest time between approving an action and sending it. */
 const APPROVAL_MS = minutes(15);
 const PARALLEL = 5;
+/** Most people one message can go to. */
+const GROUP_LIMIT = 200;
 
 export interface Reply {
   /** Id of a channel. */
@@ -50,7 +62,7 @@ export function stepLabel(
   return definition?.steps.find(({ id }) => id === step)?.label ?? null;
 }
 
-/** The variables of the messages, with their values for this incident. */
+/** The variables of the messages, with their values for this incident. Without one that is missing. */
 export function variablesOf(
   qb: Quickben,
   incident: IncidentRecord,
@@ -59,8 +71,18 @@ export function variablesOf(
   const { variables, brand } = stateOf(qb);
   const context = { step: localize(stepLabel(qb, incident) ?? "", brand.lang), sender };
   return Object.fromEntries(
-    Object.entries(variables).map(([key, { value }]) => [key, value(incident, context) ?? ""]),
+    Object.entries(variables).flatMap(([key, { value, fallback }]) => {
+      const known = incident.data[key]?.value ?? value(incident, context);
+      if (known) return [[key, known]];
+      return fallback === undefined ? [] : [[key, localize(fallback, brand.lang)]];
+    }),
   );
+}
+
+/** Variables of the message without a value for this incident. */
+function missingIn(qb: Quickben, incident: IncidentRecord, { subject = "", body }: Reply) {
+  const values = variablesOf(qb, incident, "-");
+  return namesIn(subject, body).filter((name) => values[name] === undefined);
 }
 
 function check(qb: Quickben, { subject, body, requests = [] }: Reply, { format }: Channel) {
@@ -103,7 +125,11 @@ async function record(
     const known = await first<ActionRecord>(tx, ACTIONS, { key: { eq: key } });
     if (known) return known;
     const change = await loadChange(tx, id);
-    assertOpen(change);
+    if (change.incident.status === "resolved") await assertReopens(change);
+    const missing = missingIn(qb, change.incident, reply);
+    if (missing.length > 0) {
+      throw new SupportError("incomplete", `No value for ${missing.join(", ")}`, { missing });
+    }
     const channel = channelOf(qb, reply.channel);
     const reachable = await channel.availability(change.incident, qb);
     if (!reachable.available) {
@@ -152,17 +178,51 @@ async function claim(qb: Quickben, action: ActionRecord, actor: StaffActor): Pro
   });
 }
 
+/** Writing to someone opens their case again. */
+async function openForReply(change: Change, actor: StaffActor, now: Date): Promise<void> {
+  if (change.incident.status !== "resolved") return;
+  try {
+    reopenIncident(change, { cause: await assertReopens(change), actor, now });
+  } catch (error) {
+    // Another case took its place while the message was leaving.
+    if (!(error instanceof SupportError)) throw error;
+  }
+}
+
+/** The person has the message: the case waits for them. */
+function waitForAnswer(
+  change: Change,
+  { requests = [], reply }: ActionRecord["content"],
+  actor: StaffActor,
+  now: Date,
+): void {
+  const { incident, qb } = change;
+  if (reply) change.set({ usedReplies: [...new Set([...incident.usedReplies, reply])] });
+  if (incident.status === "resolved") return;
+  const asked = requests.map((key): [string, Datum] => [
+    key,
+    { ...incident.data[key], requestedAt: iso(now) },
+  ]);
+  const met = meetDeadlines(incident.deadlines, now, ["firstResponse"]);
+  change.set({
+    status: "waiting",
+    deadlines: startReview(met, now, clockOf(qb)),
+    data: { ...incident.data, ...Object.fromEntries(asked) },
+    ...takeIfFree(change, actor),
+  });
+}
+
 async function finish(
   qb: Quickben,
   action: ActionRecord,
   result: SendResult,
   actor: StaffActor,
 ): Promise<ActionRecord> {
-  const { reviewMs } = stateOf(qb);
-  const { sentSubject: subject, text = "", requests = [], reply } = action.content;
+  const { sentSubject: subject, text = "" } = action.content;
   const isSent = result.status === "sent";
   const redirectedTo = isSent ? result.redirectedTo : undefined;
   const error = isSent ? null : result.error;
+  const bounced = !isSent && result.retryable !== true;
   return changeIncident(qb, action.incident, async (change) => {
     // The person may have been erased while the message was leaving.
     const current = await first<ActionRecord>(change.qb, ACTIONS, { id: { eq: action.id } });
@@ -176,10 +236,16 @@ async function finish(
         providerId: isSent ? (result.id ?? null) : null,
         error,
         finishedAt: iso(now),
-        content: { ...action.content, ...(redirectedTo ? { redirectedTo } : {}) },
+        content: {
+          ...action.content,
+          ...(redirectedTo ? { redirectedTo } : {}),
+          ...(bounced ? { bounced } : {}),
+        },
       },
       system,
     );
+    if (isSent) await openForReply(change, actor, now);
+    change.set({ undelivered: isSent ? null : action.type });
     change.log(actor, isSent ? "sent" : "send_failed", {
       body: text,
       data: {
@@ -187,31 +253,11 @@ async function finish(
         ...(subject ? { subject } : {}),
         ...(action.batch ? { batch: action.batch } : {}),
         ...(redirectedTo ? { redirectedTo } : {}),
-        ...(error ? { error } : {}),
+        ...(error ? { error, bounced } : {}),
       },
       at: now,
     });
-    const { incident } = change;
-    change.set({ undelivered: !isSent });
-    if (isSent && reply && !incident.usedReplies.includes(reply)) {
-      change.set({ usedReplies: [...incident.usedReplies, reply] });
-    }
-    if (isSent && incident.status !== "resolved") {
-      const asked = requests.map((key): [string, Datum] => [
-        key,
-        { ...incident.data[key], requestedAt: iso(now) },
-      ]);
-      change.set({
-        status: "waiting",
-        deadlines: startReview(
-          meetDeadlines(incident.deadlines, now, ["firstResponse"]),
-          reviewMs,
-          now,
-        ),
-        data: { ...incident.data, ...Object.fromEntries(asked) },
-        ...takeIfFree(change, actor),
-      });
-    }
+    if (isSent) waitForAnswer(change, action.content, actor, now);
     return saved as unknown as ActionRecord;
   });
 }
@@ -247,34 +293,59 @@ export async function sendReply(
   return run(qb, await record(qb, id, reply, actor, { key: `${id}:${requestKey}` }), actor);
 }
 
-export type Exclusion = "resolved" | "unreachable" | "repeated";
+/** Why a person of a group does not get the message. */
+export const exclusions = ["resolved", "unreachable", "bounced", "incomplete", "repeated"] as const;
+export type Exclusion = (typeof exclusions)[number];
 
-/** Who gets a message to these incidents: each address once. */
-export async function groupRecipients(qb: Quickben, ids: readonly string[], channelId: string) {
-  const channel = channelOf(qb, channelId);
-  const rows = await all<IncidentRecord>(qb, INCIDENTS, {
-    where: { id: { in: [...new Set(ids)] } },
-    sort: "number",
+/** The addresses the provider refused the last time. */
+async function bouncedIn(qb: Quickben, addresses: readonly string[]): Promise<Set<string>> {
+  const last = await all<ActionRecord>(qb, ACTIONS, {
+    where: { recipient: { in: [...addresses] }, state: { in: ["sent", "failed"] } },
+    sort: "finishedAt",
   });
+  const byAddress = new Map(last.map(({ recipient, content }) => [recipient, content.bounced]));
+  return new Set(addresses.filter((address) => byAddress.get(address) === true));
+}
+
+/** Who gets a message to these incidents, in their order: each address once. */
+async function groupRecipients(qb: Quickben, ids: readonly string[], reply: Reply) {
+  const channel = channelOf(qb, reply.channel);
+  const found = await all<IncidentRecord>(qb, INCIDENTS, { where: { id: { in: [...ids] } } });
+  const byId = new Map(found.map((row) => [row.id, row]));
+  const rows = [...new Set(ids)].flatMap((id) => byId.get(id) ?? []);
+  const reachable = await Promise.all(rows.map(async (row) => channel.availability(row, qb)));
+  const addressOf = (index: number) => {
+    const state = reachable[index];
+    return state?.available ? state.address : null;
+  };
+  const bounced = await bouncedIn(
+    qb,
+    rows.flatMap((_, index) => addressOf(index) ?? []),
+  );
   const seen = new Set<string>();
   const recipients: IncidentRecord[] = [];
-  const excluded: (Pick<IncidentRecord, "id" | "number" | "name"> & { reason: Exclusion })[] = [];
-  for (const row of rows) {
-    const exclude = (reason: Exclusion) =>
-      excluded.push({ id: row.id, number: row.number, name: row.name, reason });
-    if (row.status === "resolved") {
-      exclude("resolved");
-      continue;
-    }
-    const reachable = await channel.availability(row, qb);
-    if (!reachable.available) exclude("unreachable");
-    else if (seen.has(reachable.address)) exclude("repeated");
-    else {
-      seen.add(reachable.address);
+  const excluded: (Pick<IncidentRecord, "id" | "number" | "name"> & {
+    reason: Exclusion;
+    missing: string[];
+  })[] = [];
+  for (const [index, row] of rows.entries()) {
+    const address = addressOf(index);
+    const missing = missingIn(qb, row, reply);
+    const reason = ((): Exclusion | null => {
+      if (row.status === "resolved") return "resolved";
+      if (address === null) return "unreachable";
+      if (bounced.has(address)) return "bounced";
+      if (missing.length > 0) return "incomplete";
+      return seen.has(address) ? "repeated" : null;
+    })();
+    if (reason) {
+      excluded.push({ id: row.id, number: row.number, name: row.name, reason, missing });
+    } else {
+      if (address) seen.add(address);
       recipients.push(row);
     }
   }
-  return { recipients, excluded };
+  return { rows, recipients, excluded };
 }
 
 /**
@@ -287,11 +358,8 @@ export async function previewReply(
   { sample: chosen, ...reply }: Reply & { readonly sample?: string },
   sender = "",
 ) {
-  const { recipients, excluded } = await groupRecipients(qb, ids, reply.channel);
-  const sample =
-    recipients.find(({ id }) => id === chosen) ??
-    recipients[0] ??
-    (await first<IncidentRecord>(qb, INCIDENTS, { id: { in: [...ids] } }));
+  const { rows, recipients, excluded } = await groupRecipients(qb, ids, reply);
+  const sample = rows.find(({ id }) => id === chosen) ?? recipients[0] ?? rows[0];
   const rendered = sample && contentFor(qb, sample, reply, channelOf(qb, reply.channel), sender);
   return {
     recipients: recipients.map(({ id, number, name, email }) => ({ id, number, name, email })),
@@ -352,6 +420,7 @@ export async function readFailed(qb: Quickben, { id, undelivered }: IncidentReco
     requests: [...(content.requests ?? [])],
     recipient,
     error,
+    bounced: content.bounced ?? false,
   };
 }
 
@@ -374,15 +443,14 @@ export async function sendGroupReply(
     throw new SupportError("no_group", "This channel writes to one person at a time");
   }
   check(qb, reply, channel);
-  const { groupLimit } = stateOf(qb);
-  if (ids.length > groupLimit) {
-    throw new SupportError("too_many", `At most ${String(groupLimit)} incidents`, {
-      limit: groupLimit,
+  if (ids.length > GROUP_LIMIT) {
+    throw new SupportError("too_many", `At most ${String(GROUP_LIMIT)} incidents`, {
+      limit: GROUP_LIMIT,
     });
   }
   let actions = await all<ActionRecord>(qb, ACTIONS, { where: { batch: { eq: batch } } });
   if (actions.length === 0) {
-    const { recipients } = await groupRecipients(qb, ids, channel.id);
+    const { recipients } = await groupRecipients(qb, ids, reply);
     if (recipients.length !== confirmedRecipients) {
       throw new SupportError("recipients_changed", "The people who get it changed", {
         recipients: recipients.length,
@@ -520,7 +588,7 @@ export async function settleActions(qb: Quickben, now: Date): Promise<number> {
       if (action?.state === "sending") {
         const error = "Unknown outcome: check before sending it again";
         await change.qb.update(ACTIONS, id, { state: "failed", finishedAt, error }, system);
-        change.set({ undelivered: true });
+        change.set({ undelivered: action.type });
         change.log({ kind: "system" }, "send_failed", {
           data: { channel: action.type, unknown: true },
           at: now,

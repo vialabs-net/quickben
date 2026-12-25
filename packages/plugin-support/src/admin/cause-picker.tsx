@@ -1,22 +1,25 @@
 "use client";
 
-import { ChevronDown, Plus, Search } from "lucide-react";
-import { useState } from "react";
+import { ChevronDown, Plus } from "lucide-react";
+import { Fragment, useState } from "react";
 
 import { useCauses } from "./api";
-import { useText } from "./context";
+import { useOptions, useText } from "./context";
 import { line } from "./icons";
 import { Menu, MenuChoice, MenuItem } from "./menu";
+import { SearchBox } from "./parts";
 import { plainText } from "./search";
 
 import type { CauseInfo } from "../schemas";
 import type { ReactNode } from "react";
 
 export interface CausePickerProps {
-  /** The catalog of this process. */
+  /** The process of the case. Its causes go first. */
   readonly process: string;
+  /** Without the causes of other processes. */
+  readonly only?: boolean;
   readonly value?: string | null;
-  /** Offered first: the causes of the step where the person is. */
+  /** The step where the person is: its most frequent cause is suggested. */
   readonly step?: string | null;
   /** Not offered. */
   readonly except?: string;
@@ -28,7 +31,7 @@ export interface CausePickerProps {
   readonly onCreate?: (title: string) => void;
 }
 
-/** The causes a person can choose: the ones of the step first, then by how often they happen. */
+/** The causes of a process: the ones of the step first, then by how often they happen. */
 export function useCauseChoices(process: string, step?: string | null): CauseInfo[] {
   const causes = useCauses().data?.causes ?? [];
   const isHere = (cause: CauseInfo) => Number(Boolean(step) && cause.step === step);
@@ -39,51 +42,66 @@ export function useCauseChoices(process: string, step?: string | null): CauseInf
 
 function CauseOptions({
   process,
+  only = false,
   value,
   step,
   except,
   onSelect,
   onCreate,
 }: Omit<CausePickerProps, "label" | "className" | "button">) {
-  const { t } = useText();
+  const { i18n, t } = useText();
+  const { processes } = useOptions();
   const [search, setSearch] = useState("");
   const words = plainText(search);
-  const found = useCauseChoices(process, step).filter(
-    ({ id, title, code, explanation }) =>
-      id !== except && plainText(`${title} ${code} ${explanation ?? ""}`).includes(words),
-  );
+  const own = useCauseChoices(process, step);
+  const causes = useCauses().data?.causes ?? [];
+  const suggested = own.find((cause) => step && cause.step === step && cause.id !== value);
+  const others = causes
+    .filter((cause) => !only && cause.process !== process && !cause.unclassified)
+    .toSorted((a, b) => b.counts.recent - a.counts.recent);
+  const matches = ({ id, title, code, explanation }: CauseInfo) =>
+    id !== except && plainText(`${title} ${code} ${explanation ?? ""}`).includes(words);
+  const groups = [
+    { title: t("cause.suggested"), causes: suggested ? [suggested] : [] },
+    ...processes
+      .toSorted((a, b) => Number(b.id === process) - Number(a.id === process))
+      .map(({ id, label }) => ({
+        title: i18n.text(label),
+        causes: [...own, ...others].filter((cause) => cause.process === id && cause !== suggested),
+      })),
+  ]
+    .map((group) => ({ ...group, causes: group.causes.filter(matches) }))
+    .filter((group) => group.causes.length > 0);
+  const [first] = groups.flatMap((group) => group.causes);
+  const missing = search.trim();
   return (
     <>
-      <label className="qbs-search">
-        <Search {...line(15)} />
-        <input
-          type="search"
-          value={search}
-          placeholder={t("cause.search")}
-          aria-label={t("cause.search")}
-          onChange={(event) => {
-            setSearch(event.currentTarget.value);
-          }}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter") return;
-            event.preventDefault();
-            if (found[0]) onSelect(found[0]);
-          }}
-        />
-      </label>
+      <SearchBox
+        value={search}
+        label={t("cause.search")}
+        onChange={setSearch}
+        onEnter={() => {
+          if (first) onSelect(first);
+        }}
+      />
       <div className="qbs-menu-scroll">
-        {found.map((cause) => (
-          <MenuChoice
-            key={cause.id}
-            title={cause.title}
-            note={cause.explanation}
-            checked={cause.id === value}
-            onSelect={() => {
-              onSelect(cause);
-            }}
-          />
+        {groups.map((group) => (
+          <Fragment key={group.title}>
+            {groups.length > 1 && <h3>{group.title}</h3>}
+            {group.causes.map((cause) => (
+              <MenuChoice
+                key={cause.id}
+                title={cause.title}
+                note={cause.explanation}
+                checked={cause.id === value}
+                onSelect={() => {
+                  onSelect(cause);
+                }}
+              />
+            ))}
+          </Fragment>
         ))}
-        {found.length === 0 && <p className="qbs-menu-none">{t("cause.noMatch")}</p>}
+        {!first && <p className="qbs-menu-none">{t("cause.noMatch")}</p>}
       </div>
       {onCreate && (
         <>
@@ -91,10 +109,10 @@ function CauseOptions({
           <MenuItem
             icon={<Plus {...line(15)} />}
             onSelect={() => {
-              onCreate(search.trim());
+              onCreate(missing);
             }}
           >
-            {search.trim() ? t("cause.createNamed", { title: search.trim() }) : t("cause.create")}
+            {missing ? t("cause.createNamed", { title: missing }) : t("cause.create")}
           </MenuItem>
         </>
       )}

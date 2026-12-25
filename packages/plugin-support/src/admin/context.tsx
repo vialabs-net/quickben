@@ -9,6 +9,7 @@ import { supportMessages } from "./messages";
 import type { SupportOptionsData } from "../schemas";
 import type { Api } from "./api";
 import type { SupportMessageKey } from "./messages";
+import type { Outbox } from "./outbox";
 import type { AnchorHTMLAttributes, MouseEvent } from "react";
 
 export interface Notice {
@@ -23,6 +24,7 @@ export interface SupportContextValue {
   /** Path of the console in the app. */
   readonly basePath: string;
   readonly notify: (notice: Notice) => void;
+  readonly outbox: Outbox;
 }
 
 export const SupportContext = createContext<SupportContextValue | null>(null);

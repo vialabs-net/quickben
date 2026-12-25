@@ -1,14 +1,22 @@
 import { ConfigError, isTimeZone, pluginState } from "@quickben/core";
 
 import { emailChannel } from "./channel";
-import { areValid, dueAfter } from "./hours";
+import { areValid, dueAfter, workdayMinutes } from "./hours";
 import { minutes } from "./time";
 
 import type { Channel } from "./channel";
-import type { Clock } from "./deadlines";
+import type { Clock, Terms } from "./deadlines";
 import type { EmailBrand } from "./email";
 import type { WorkingHours } from "./hours";
-import type { Facts, Related, Subject, SubjectWithFacts, SupportProcess } from "./process";
+import type {
+  Facts,
+  Related,
+  ReplySeed,
+  Severity,
+  Subject,
+  SubjectWithFacts,
+  SupportProcess,
+} from "./process";
 import type { IncidentRecord } from "./records";
 import type { LocalizedText, Quickben, QuickbenConfig, QuickbenUser } from "@quickben/core";
 
@@ -32,13 +40,21 @@ export interface Named {
   readonly icon?: SupportIcon;
 }
 
+/** What support has to see on the card, e.g. `Old app 2.0`. `hint` shows on hover. */
+export interface Warning {
+  readonly label: LocalizedText;
+  readonly hint?: LocalizedText;
+}
+
 /** A fact of the context of a case: where it comes from. */
 export interface FactDefinition {
   readonly label: LocalizedText;
   /** Names of the known values, e.g. `{ ios: { label: "iPhone", icon: "apple" } }`. */
   readonly values?: Readonly<Record<string, LocalizedText | Named>>;
-  /** Whether support has to see this value on the card, e.g. an app version that is too old. */
-  readonly warn?: (value: string, facts: Facts) => boolean;
+  /** The notice of this value on the card, when it needs one: an app version that is too old. */
+  readonly warn?: (value: string, facts: Facts) => Warning | null;
+  /** Title of its part of the incident page. `false` leaves it out. Default: `Context`. */
+  readonly section?: LocalizedText | false;
   /** Shown on the cards of the board. */
   readonly card?: boolean;
   /** A filter of the board. */
@@ -58,11 +74,22 @@ export interface VariableContext {
   readonly sender: string;
 }
 
-/** A variable of the messages: `{{key}}`. */
+/** A variable of the messages: `{{key}}`. What support writes in the incident wins over `value`. */
 export interface VariableDefinition {
   readonly label: LocalizedText;
-  /** Empty when there is nothing to say: the message drops the variable. */
   readonly value: (incident: IncidentRecord, context: VariableContext) => string | null | undefined;
+  /**
+   * What the message says when there is no value. An empty text drops the variable: "Hi {{name}},"
+   * becomes "Hi,". Without it, the message cannot be sent to that person until someone completes it.
+   */
+  readonly fallback?: LocalizedText;
+}
+
+/** A datum an incident may need. */
+export interface DatumDefinition {
+  readonly label: LocalizedText;
+  /** How a message asks for it: `What is your order number?` */
+  readonly ask?: LocalizedText;
 }
 
 /** A place the buttons of the emails can open. */
@@ -86,11 +113,13 @@ export interface PersonMatch {
   readonly detail?: string | null;
 }
 
-/** A line about the person on the incident page. */
+/** A line about the person, or about what is wrong, on the incident page. */
 export interface PersonLine {
   readonly label: LocalizedText;
   readonly value: string;
   readonly note?: LocalizedText;
+  /** Title of its part of the page. Default: `Person`. */
+  readonly section?: LocalizedText;
 }
 
 /** How support finds people of the app. */
@@ -124,14 +153,19 @@ export interface SupportOptions {
   readonly processes: readonly SupportProcess[];
   /** Name, logo and color of the emails. */
   readonly brand: EmailBrand;
+  /** Who finds the problems, inside a sentence. Default `the system`. */
+  readonly detector?: LocalizedText;
   /** Who can take an incident. */
   readonly staff: (qb: Quickben) => Promise<readonly StaffMember[]>;
   readonly people?: People;
   /** Data an incident may need, by key: `{ phone: { en: "Phone", es: "Teléfono" } }`. */
-  readonly data?: Readonly<Record<string, LocalizedText>>;
+  readonly data?: Readonly<Record<string, LocalizedText | DatumDefinition>>;
   /** Context of the cases, by key. Detectors can only store these. */
   readonly facts?: Readonly<Record<string, FactDefinition>>;
-  /** Where cases come from, by the `origin` of the subjects. */
+  /**
+   * Where cases come from, by the `origin` of the subjects. One with the id of a channel says that
+   * the person wrote there: the reply opens in it.
+   */
   readonly origins?: Readonly<Record<string, LocalizedText | Named>>;
   /** Default: `[emailChannel()]`. */
   readonly channels?: readonly Channel[];
@@ -141,13 +175,10 @@ export interface SupportOptions {
   readonly links?: readonly LinkDefinition[];
   /** When support works. Without it, deadlines run day and night. */
   readonly workingHours?: WorkingHours;
-  /**
-   * Actions of the app in the permissions, besides writing, asking for data, handing off and
-   * closing. `personOnly`: no permission can hand it to an automated agent.
-   */
-  readonly actions?: Readonly<
-    Record<string, { readonly label: LocalizedText; readonly personOnly?: boolean }>
-  >;
+  /** Deadlines of a severity, for the incidents whose cause has another one. */
+  readonly terms?: Partial<Readonly<Record<Severity, Terms>>>;
+  /** The email that tells a person their incident is solved. Without it, nobody is told. */
+  readonly closing?: Pick<ReplySeed, "subject" | "text">;
   /** Link to the record of an incident. `null` hides the record; without this, its id shows. */
   readonly relatedLink?: (
     related: Related,
@@ -155,20 +186,12 @@ export interface SupportOptions {
   ) => { readonly href: string; readonly label: LocalizedText } | null;
   /** Who works in support. Default: users with the role `platform-admin`. */
   readonly canUse?: (user: QuickbenUser) => boolean;
-  /** Who changes what an automated agent may do. Default: same as `canUse`. */
-  readonly canManage?: (user: QuickbenUser) => boolean;
-  /** Name of a user in the history. Default: from `staff`, else the email. */
-  readonly nameOf?: (user: QuickbenUser) => string | undefined;
   /**
    * Images in emails, kept in the `storage` of the config. `publicUrl` is the address of the
    * API as people reach it, e.g. `https://example.com/api`. Without it, images are inserted by
    * address only.
    */
   readonly images?: { readonly publicUrl: string };
-  /** Most people one message can go to. Default 200. */
-  readonly groupLimit?: number;
-  /** Minutes after writing to a person to look at the case again. Default 24 hours. */
-  readonly reviewMinutes?: number;
   /** Called after each change a person makes through the endpoints. */
   readonly onChange?: (change: SupportChange, qb: Quickben) => void | Promise<void>;
 }
@@ -180,22 +203,18 @@ export interface SupportState {
   readonly brand: EmailBrand;
   readonly staff: SupportOptions["staff"];
   readonly people: People | undefined;
-  readonly data: Readonly<Record<string, LocalizedText>>;
+  readonly detector: LocalizedText;
+  readonly data: Readonly<Record<string, DatumDefinition>>;
   readonly facts: Readonly<Record<string, FactDefinition>>;
   readonly origins: Readonly<Record<string, LocalizedText | Named>>;
   readonly variables: Readonly<Record<string, VariableDefinition>>;
   readonly links: readonly LinkDefinition[];
   readonly workingHours: WorkingHours | undefined;
-  readonly actions: Readonly<
-    Record<string, { readonly label: LocalizedText; readonly personOnly: boolean }>
-  >;
+  readonly terms: Readonly<Record<Severity, Terms>>;
+  readonly closing: SupportOptions["closing"];
   readonly relatedLink: SupportOptions["relatedLink"];
   readonly canUse: (user: QuickbenUser) => boolean;
-  readonly canManage: (user: QuickbenUser) => boolean;
-  readonly nameOf: SupportOptions["nameOf"];
   readonly images: SupportOptions["images"];
-  readonly groupLimit: number;
-  readonly reviewMs: number;
   readonly onChange: SupportOptions["onChange"];
 }
 
@@ -213,7 +232,7 @@ export function firstName({ name, email }: Pick<IncidentRecord, "name" | "email"
  * who writes.
  */
 export const defaultVariables = {
-  name: { label: { en: "First name", es: "Nombre" }, value: firstName },
+  name: { label: { en: "First name", es: "Nombre" }, value: firstName, fallback: "" },
   step: { label: { en: "Step", es: "Paso" }, value: (_incident, { step }) => step },
   sender: {
     label: { en: "Who writes", es: "Quien escribe" },
@@ -223,11 +242,17 @@ export const defaultVariables = {
 
 const isPlatformAdmin = (user: QuickbenUser) => user.roles?.includes("platform-admin") === true;
 
-const builtInActions = {
-  request_data: { label: { en: "Ask for a datum", es: "Pedir un dato" }, personOnly: false },
-  handoff: { label: { en: "Hand off", es: "Derivar" }, personOnly: false },
-  close: { label: { en: "Close the incident", es: "Cerrar la incidencia" }, personOnly: false },
-} as const;
+const HOUR = 60;
+const defaultTerms = {
+  low: { firstResponseMinutes: 8 * HOUR, solutionMinutes: 48 * HOUR },
+  normal: { firstResponseMinutes: 4 * HOUR, solutionMinutes: 24 * HOUR },
+  high: { firstResponseMinutes: HOUR, solutionMinutes: 8 * HOUR },
+} as const satisfies Record<Severity, Terms>;
+
+/** Tells a definition from a bare name. */
+export const isDefined = <T extends { readonly label: LocalizedText }>(
+  value: LocalizedText | T,
+): value is T => typeof value === "object" && "label" in value;
 
 function byId<T extends { readonly id: string }>(items: readonly T[], what: string) {
   const map = new Map(items.map((item) => [item.id, item]));
@@ -236,9 +261,12 @@ function byId<T extends { readonly id: string }>(items: readonly T[], what: stri
 }
 
 export function resolveOptions(options: SupportOptions): SupportState {
-  const channels = byId(options.channels ?? [emailChannel()], "channels");
-  const canUse = options.canUse ?? isPlatformAdmin;
-  const data = options.data ?? {};
+  const data = Object.fromEntries(
+    Object.entries(options.data ?? {}).map(([key, datum]) => [
+      key,
+      isDefined(datum) ? datum : { label: datum },
+    ]),
+  );
   if (options.workingHours && !areValid(options.workingHours)) {
     throw new ConfigError("support: workingHours needs days from 1 to 7 and `from` before `to`");
   }
@@ -255,35 +283,22 @@ export function resolveOptions(options: SupportOptions): SupportState {
   }
   return {
     processes: byId(options.processes, "processes"),
-    channels,
+    channels: byId(options.channels ?? [emailChannel()], "channels"),
     brand: options.brand,
     staff: options.staff,
     people: options.people,
+    detector: options.detector ?? { en: "the system", es: "el sistema" },
     data,
     facts: options.facts ?? {},
     origins: options.origins ?? {},
     variables: options.variables ?? defaultVariables,
     links: options.links ?? [],
     workingHours: options.workingHours,
-    actions: {
-      ...Object.fromEntries(
-        [...channels.values()].map(({ id, label }) => [id, { label, personOnly: false }]),
-      ),
-      ...builtInActions,
-      ...Object.fromEntries(
-        Object.entries(options.actions ?? {}).map(([key, { label, personOnly = false }]) => [
-          key,
-          { label, personOnly },
-        ]),
-      ),
-    },
+    terms: { ...defaultTerms, ...options.terms },
+    closing: options.closing,
     relatedLink: options.relatedLink,
-    canUse,
-    canManage: options.canManage ?? canUse,
-    nameOf: options.nameOf,
+    canUse: options.canUse ?? isPlatformAdmin,
     images: options.images,
-    groupLimit: options.groupLimit ?? 200,
-    reviewMs: minutes(options.reviewMinutes ?? 24 * 60),
     onChange: options.onChange,
   };
 }
@@ -309,7 +324,10 @@ export function timeZoneOf(qb: Quickben): string {
 export function clockOf(qb: Quickben): Clock {
   const { workingHours } = stateOf(qb);
   const timeZone = timeZoneOf(qb);
-  return (now, ms) => dueAfter(now, ms, workingHours, timeZone);
+  return {
+    day: minutes(workdayMinutes(workingHours)),
+    after: (now, ms) => dueAfter(now, ms, workingHours, timeZone),
+  };
 }
 
 /** The declared facts that have a value. */

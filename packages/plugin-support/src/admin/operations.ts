@@ -9,17 +9,27 @@ import { firstName } from "./format";
 
 import type { OpenStatus } from "../records";
 import type { Board, Card } from "../schemas";
+import type { OutgoingMessage } from "./outbox";
 
 export type CaseRef = Pick<Card, "id" | "name" | "status" | "assignee">;
 
+const SENT = { batch: "", sent: 1, failed: [], pending: 0 };
+
 /** What support does with a case from the board and from its page. */
 export function useCaseOperations() {
-  const { notify, api } = useSupport();
+  const { notify, api, outbox } = useSupport();
   const { user, staff } = useOptions();
   const { t } = useText();
   const { mutate } = useSWRConfig();
   const send = useSend();
   const { run, isBusy } = useAction();
+
+  /** Do something without an answer. Whether it was done. */
+  const act = async (work: () => Promise<unknown>) =>
+    (await run(async () => {
+      await work();
+      return true;
+    })) === true;
 
   /** Draw the change now; the answer of the API corrects it. */
   const draw = (id: string, change: Partial<Card>) =>
@@ -35,51 +45,78 @@ export function useCaseOperations() {
       { revalidate: false },
     );
 
-  const nameOf = (id: string | null) => staff.find((member) => member.id === id)?.name ?? null;
-
-  const assign = async (card: CaseRef, assignee: string | null) => {
-    const path = `${paths.incident(card.id)}/assignee`;
-    const before = card.assignee?.id ?? null;
-    const isDone = await run(async () => {
-      const name = nameOf(assignee) ?? user.name;
-      await draw(card.id, { assignee: assignee === null ? null : { id: assignee, name } });
-      await send("PUT", path, { assignee });
-      return true;
+  const personOf = ({ name }: CaseRef) => firstName(name) || t("case.anonymous");
+  /** Leave a case as it was, with who had it. */
+  const restore = ({ id, status, assignee }: CaseRef) =>
+    void act(async () => {
+      await send("PUT", `${paths.incident(id)}/status`, { status });
+      if (status === "new") return;
+      await send("PUT", `${paths.incident(id)}/assignee`, { assignee: assignee?.id ?? null });
+    });
+  const change = async (
+    card: CaseRef,
+    [field, value]: readonly [string, string | null],
+    drawn: Partial<Card>,
+    text: string,
+  ) => {
+    const isDone = await act(async () => {
+      await draw(card.id, drawn);
+      await send("PUT", `${paths.incident(card.id)}/${field}`, { [field]: value });
     });
     if (!isDone) return;
-    const person = firstName(card.name) || t("case.anonymous");
-    const messages = {
-      none: t("notice.unassigned", { person }),
-      own: t("notice.taken", { person }),
-      other: t("notice.assigned", { person, name: nameOf(assignee) ?? "" }),
-    };
-    const kind = assignee === user.id ? "own" : "other";
     notify({
-      text: messages[assignee === null ? "none" : kind],
-      undo: () => void run(() => send("PUT", path, { assignee: before })),
+      text,
+      undo: () => {
+        restore(card);
+      },
     });
   };
 
-  const move = async (card: CaseRef, status: OpenStatus) => {
-    const path = `${paths.incident(card.id)}/status`;
-    const isDone = await run(async () => {
-      await draw(card.id, { status });
-      await send("PUT", path, { status });
-      return true;
+  const assign = (card: CaseRef, assignee: string | null) => {
+    const name = staff.find(({ id }) => id === assignee)?.name ?? user.name;
+    const person = personOf(card);
+    const text = assignee === user.id ? "notice.taken" : "notice.assigned";
+    return change(
+      card,
+      ["assignee", assignee],
+      { assignee: assignee === null ? null : { id: assignee, name } },
+      assignee === null ? t("notice.unassigned") : t(text, { person, name }),
+    );
+  };
+  const move = (card: CaseRef, status: OpenStatus) =>
+    change(
+      card,
+      ["status", status],
+      { status },
+      t("notice.moved", { person: personOf(card), status: t(`status.${status}`) }),
+    );
+
+  /** Send a message when there is no time left to undo it, and then do `after`. */
+  const deliver = (id: string, message: OutgoingMessage, after?: () => Promise<unknown>) => {
+    outbox.deliver(id, { ids: [id], message }, async (requestKey) => {
+      const path = `${paths.incident(id)}/replies`;
+      const { state } = await send<{ state: string }>("POST", path, { ...message, requestKey });
+      if (state === "sent") {
+        await after?.();
+        return SENT;
+      }
+      notify({ text: t(state === "failed" ? "notice.notSent" : "notice.unknown"), tone: "bad" });
+      return null;
     });
-    if (!isDone) return;
-    const before = card.status;
-    notify({
-      text: t("notice.moved", {
-        person: firstName(card.name) || t("case.anonymous"),
-        status: t(`status.${status}`),
+  };
+  /** Send a message to the user, as the person of the case would get it. */
+  const test = async (incident: string, message: OutgoingMessage) => {
+    const result = await run(() =>
+      send<{ to: string; error: string | null }>("POST", "/support/replies/test", {
+        ...message,
+        incident,
       }),
-      ...(before === "resolved"
-        ? {}
-        : { undo: () => void run(() => send("PUT", path, { status: before })) }),
-    });
+    );
+    if (!result) return;
+    if (result.error === null) notify({ text: t("notice.tested", { address: result.to }) });
+    else notify({ text: t("notice.testFailed", { error: result.error }), tone: "bad" });
   };
 
   const read = <T>(path: string) => request<T>(api, "GET", path);
-  return { assign, move, run, send, isBusy, read };
+  return { assign, move, deliver, test, act, run, send, isBusy, read };
 }

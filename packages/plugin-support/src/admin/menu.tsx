@@ -10,7 +10,7 @@ import type { KeyboardEvent, ReactNode } from "react";
 
 const GAP = 6;
 const EDGE = 8;
-const ROOM = 280;
+const ROOM = 250;
 
 /** Put a panel next to what opened it, where there is room. */
 export function place(panel: HTMLElement, box: DOMRect, align: "start" | "end" = "start") {
@@ -166,6 +166,38 @@ export function MenuItem({
       {note !== undefined && <span className="qbs-end qbs-num">{note}</span>}
       {!many && checked && <Check {...line(15)} className="qbs-end" />}
     </button>
+  );
+}
+
+/** A title and one choice among several. */
+export function MenuOptions<T extends string>({
+  title,
+  options,
+  value,
+  nameOf,
+  onChange,
+}: Readonly<{
+  title: string;
+  options: readonly T[];
+  value: T;
+  nameOf: (option: T) => string;
+  onChange: (option: T) => void;
+}>) {
+  return (
+    <>
+      <h3>{title}</h3>
+      {options.map((option) => (
+        <MenuItem
+          key={option}
+          checked={option === value}
+          onSelect={() => {
+            onChange(option);
+          }}
+        >
+          {nameOf(option)}
+        </MenuItem>
+      ))}
+    </>
   );
 }
 

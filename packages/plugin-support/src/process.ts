@@ -1,5 +1,6 @@
 import { ConfigError } from "@quickben/core";
 
+import type { Block } from "./document";
 import type { LocalizedText, Quickben } from "@quickben/core";
 
 /** Values that say where a case comes from, by the keys of the `facts` option. */
@@ -107,8 +108,11 @@ export type Resolver = "support" | "development" | "provider";
 export interface ReplySeed {
   readonly name: string;
   readonly subject: string;
-  /** Plain text: a blank line starts a paragraph and `{{name}}` is a variable. */
-  readonly text: string;
+  /**
+   * Paragraphs, with `{{name}}` for a variable, and other blocks such as a button. In one string,
+   * a blank line starts a paragraph.
+   */
+  readonly text: string | readonly (string | Block)[];
 }
 
 /** A cause shipped with the code. Added to the catalog once; staff can change it there. */
@@ -144,6 +148,8 @@ export interface SupportProcess {
   /** Start of the codes of its causes. Default: the first letters of the id. */
   readonly prefix?: string;
   readonly causes?: readonly CauseSeed[];
+  /** Its cases are about the app, not about a person: support takes them and leaves notes. */
+  readonly system?: boolean;
   readonly detect?: Detector | readonly Detector[];
   /** When the subject reached each step, by step id, for the incident page. */
   readonly progress?: (

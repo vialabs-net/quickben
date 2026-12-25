@@ -23,7 +23,6 @@ async function api(support: Partial<SupportOptions> = {}) {
       onChange: (change) => {
         changes.push(change);
       },
-      canManage: ({ roles }) => roles?.includes("admin") === true,
       ...support,
     },
   });
@@ -103,6 +102,8 @@ describe("the API", () => {
       ["PUT", `${at}/assignee`, { assignee: "leo" }],
       ["PUT", `${at}/status`, { status: "in_progress" }],
       ["PUT", `${at}/severity`, { severity: "high" }],
+      ["PUT", `${at}/status`, { status: "waiting" }],
+      ["PUT", `${at}/review`, { review: "week" }],
       ["PUT", `${at}/cause`, { cause }],
       ["PUT", `${at}/data/receipt`, { value: "R-1" }],
       ["POST", `${at}/notes`, { body: "Looks fine" }],
@@ -118,7 +119,7 @@ describe("the API", () => {
     }
     expect(outbox.messages).toHaveLength(1);
     const detail = await call("GET", at);
-    expect(detail.data).toMatchObject({ number: 1, severity: "high", status: "new", reopened: 1 });
+    expect(detail.data).toMatchObject({ number: 1, severity: "high", reopened: 1 });
     const board = await call("GET", "/support/board");
     expect(board.data).toMatchObject({ total: 1, incidents: [{ id }] });
     expect(changes.map(({ operation, target }) => [operation, target])).toEqual([
@@ -126,6 +127,8 @@ describe("the API", () => {
       ["support.incident.assign", id],
       ["support.incident.move", id],
       ["support.incident.severity", id],
+      ["support.incident.move", id],
+      ["support.incident.review", id],
       ["support.incident.cause", id],
       ["support.incident.datum", id],
       ["support.incident.note", id],
@@ -158,7 +161,7 @@ describe("the API", () => {
     expect(outbox.messages).toHaveLength(2);
   });
 
-  it("edits the catalog and the permissions", async () => {
+  it("edits the catalog and says what the screens need", async () => {
     const { qb, call } = await api();
     const list = await call("GET", "/support/causes");
     expect(list.data).toMatchObject({ causes: expect.any(Array) as unknown[] });
@@ -182,14 +185,8 @@ describe("the API", () => {
     const merged = await call("POST", `/support/causes/${id}/merge`, { into: into.id });
     expect(merged.data).toEqual({ moved: 0 });
     await expect(updateCause(qb, id, {})).rejects.toMatchObject({ reason: "merged" });
-
-    const path = "/support/permissions/orders/resend";
-    expect((await call("GET", "/support/permissions")).status).toBe(200);
-    expect((await call("PUT", path, { mode: "automatic" })).status).toBe(403);
-    const admin = { ...ana, roles: ["support", "admin"] };
-    expect((await call("PUT", path, { mode: "automatic" }, admin)).status).toBe(200);
-    expect((await call("GET", "/support/options", undefined, admin)).data).toMatchObject({
-      user: { id: "ana", name: "Ana", canManage: true },
+    expect((await call("GET", "/support/options")).data).toMatchObject({
+      user: { id: "ana", name: "Ana" },
       processes: [
         { id: "orders", board: "steps" },
         { id: "returns", board: "status" },
@@ -223,7 +220,7 @@ describe("the API", () => {
     const email = "right@example.com";
     expect((await call("PUT", `/support/incidents/${id}/contact`, { email })).status).toBe(200);
     expect((await call("GET", "/support/board")).data).toMatchObject({
-      incidents: [{ email, warnings: ["platform"] }],
+      incidents: [{ email, warnings: [{ key: "platform", label: "Old phone" }] }],
     });
     const reply = { channel: "email", subject: "Hi", body, incident: id };
     const test = await call("POST", "/support/replies/test", reply);

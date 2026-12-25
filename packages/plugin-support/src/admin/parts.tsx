@@ -1,16 +1,25 @@
 "use client";
 
-import { Check, CircleDashed, UserRound, X } from "lucide-react";
-import { useEffect, useId, useRef } from "react";
+import {
+  ArrowLeft,
+  Check,
+  ChevronRight,
+  CircleDashed,
+  Flag,
+  Search,
+  UserRound,
+  X,
+} from "lucide-react";
+import { Fragment, useEffect, useId, useRef } from "react";
 
-import { useOptions, useText } from "./context";
+import { ALL } from "./board";
+import { Go, useOptions, useText } from "./context";
 import { dueOf, initials, placeOf } from "./format";
 import { line, PlaceIcon } from "./icons";
 
 import type { Card } from "../schemas";
-import type { Place } from "./format";
 import type { LucideIcon } from "lucide-react";
-import type { ReactNode, SyntheticEvent } from "react";
+import type { ChangeEvent, ReactNode, SyntheticEvent } from "react";
 
 export const classes = (...names: (string | false | null | undefined)[]): string =>
   names.filter(Boolean).join(" ");
@@ -112,35 +121,38 @@ export function Avatar({
 export function DueText({
   card,
   now,
-}: Readonly<{ card: Pick<Card, "status" | "resolvedAt" | "deadline">; now: Date }>) {
+}: Readonly<{
+  card: Pick<Card, "process" | "severity" | "status" | "resolvedAt" | "deadline">;
+  now: Date;
+}>) {
   const { i18n } = useText();
-  const { text, tone, title, done } = dueOf(i18n, card, now);
+  const { text, tone, title } = dueOf(i18n, useOptions(), card, now);
+  const isDone = card.status === "resolved";
   return (
     <span className="qbs-due" data-tone={tone} title={title}>
-      {done && <Check {...line(13)} />}
+      {isDone && <Check {...line(13)} />}
+      {!isDone && card.severity === "high" && <Flag {...line(13)} fill="currentColor" />}
       {text}
     </span>
   );
 }
 
-export function PlaceText({ place }: Readonly<{ place: Place }>) {
+/** Where a case comes from. */
+export function CardPlace({ card }: Readonly<{ card: Card }>) {
+  const { i18n } = useText();
+  const { icons, texts, title } = placeOf(i18n, useOptions(), card);
   return (
-    <span className="qbs-from" title={place.title}>
-      {place.icons.map((name) => (
+    <span className="qbs-from" title={title}>
+      {icons.map((name) => (
         <PlaceIcon key={name} name={name} />
       ))}
-      {place.texts.map((text, index) => (
+      {texts.map((text, index) => (
         <span key={text} className={index > 0 ? "qbs-more" : undefined}>
           {text}
         </span>
       ))}
     </span>
   );
-}
-
-export function CardPlace({ card }: Readonly<{ card: Card }>) {
-  const { i18n } = useText();
-  return <PlaceText place={placeOf(i18n, useOptions(), card)} />;
 }
 
 export interface TabOption<T extends string> {
@@ -175,6 +187,38 @@ export function Tabs<T extends string>({
           }}
         >
           {name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Two ways to see the same, as icons. */
+export function Pair<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: Readonly<{
+  label: string;
+  options: readonly { readonly id: T; readonly name: string; readonly icon: LucideIcon }[];
+  value: T;
+  onChange: (value: T) => void;
+}>) {
+  return (
+    <div className="qbs-pair" role="group" aria-label={label}>
+      {options.map(({ id, name, icon: Icon }) => (
+        <button
+          key={id}
+          type="button"
+          aria-pressed={id === value}
+          aria-label={name}
+          title={name}
+          onClick={() => {
+            onChange(id);
+          }}
+        >
+          <Icon {...line(15)} />
         </button>
       ))}
     </div>
@@ -230,10 +274,111 @@ export function Empty({
   );
 }
 
-/** A step of the path at the top of a page. */
-export const Crumb = ({ children }: Readonly<{ children: ReactNode }>) => (
-  <span className="qbs-crumb">{children}</span>
+export const Loading = ({ label }: Readonly<{ label: string }>) => (
+  <div className="qbs-loading" aria-busy="true" aria-label={label} />
 );
+
+export interface CrumbsProps {
+  /** Address of each page above this one, with its name. The arrow goes to the last one. */
+  readonly path: readonly (readonly [to: string, name: string])[];
+  readonly here?: ReactNode;
+  readonly children?: ReactNode;
+}
+
+/** The path at the top of a page. */
+export function Crumbs({ path, here, children }: CrumbsProps) {
+  const { t } = useText();
+  const [back, name] = path.at(-1) ?? ["", ""];
+  return (
+    <div className="qbs-crumbs">
+      <Go to={back} className="qbs-icon-btn" aria-label={t("action.back", { name })}>
+        <ArrowLeft {...line(17)} />
+      </Go>
+      {path.map(([to, text], index) => (
+        <Fragment key={to}>
+          {index > 0 && <ChevronRight {...line(13)} />}
+          <Go to={to} className="qbs-crumb-link qbs-cut">
+            {text}
+          </Go>
+        </Fragment>
+      ))}
+      {here !== undefined && (
+        <>
+          <ChevronRight {...line(13)} />
+          <span className="qbs-crumb qbs-num">{here}</span>
+        </>
+      )}
+      {children}
+    </div>
+  );
+}
+
+export function SearchBox({
+  value,
+  label,
+  placeholder = label,
+  onChange,
+  onEnter,
+}: Readonly<{
+  value: string;
+  label: string;
+  placeholder?: string;
+  onChange: (value: string) => void;
+  onEnter?: () => void;
+}>) {
+  return (
+    <label className="qbs-search">
+      <Search {...line(15)} />
+      <input
+        type="search"
+        value={value}
+        placeholder={placeholder}
+        aria-label={label}
+        onChange={(event) => {
+          onChange(event.currentTarget.value);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || !onEnter) return;
+          event.preventDefault();
+          onEnter();
+        }}
+      />
+    </label>
+  );
+}
+
+/** All the processes and each one, with how many there are. */
+export function ProcessTabs({
+  all,
+  value,
+  count,
+  onChange,
+}: Readonly<{
+  all: string;
+  value: string;
+  count: ((process: string) => number) | null;
+  onChange: (process: string) => void;
+}>) {
+  const { i18n, t } = useText();
+  const { processes } = useOptions();
+  return (
+    <div className="qbs-tabs" role="group" aria-label={t("board.process")}>
+      {[{ id: ALL, label: all }, ...processes].map(({ id, label }) => (
+        <button
+          key={id}
+          type="button"
+          aria-pressed={id === value}
+          onClick={() => {
+            onChange(id);
+          }}
+        >
+          {i18n.text(label)}
+          {count && <span className="qbs-num">{count(id)}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export interface DialogProps {
   readonly title: string;
@@ -287,8 +432,8 @@ export function Dialog({
         <header>
           <h2 id={heading}>{title}</h2>
           <IconButton icon={X} label={t("action.close")} onClick={close} />
+          {sub && <p>{sub}</p>}
         </header>
-        {sub && <p className="qbs-dialog-sub">{sub}</p>}
         <div className="qbs-dialog-body">{children}</div>
         <footer>
           {note}
@@ -304,7 +449,7 @@ export function Dialog({
   );
 }
 
-/** A label with its input. `as="group"` for the ones with several controls. */
+/** A label with its input. `group` for the ones with several controls. */
 export function Field({
   label,
   hint,
@@ -320,5 +465,61 @@ export function Field({
       </span>
       {children}
     </Tag>
+  );
+}
+
+export interface TextInputProps {
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  /** Name of the input, when it is not in a {@link Field}. */
+  readonly label?: string;
+  readonly placeholder?: string;
+  readonly maxLength?: number;
+  readonly type?: "text" | "email";
+  /** Several lines. It grows with what is written. */
+  readonly rows?: number;
+}
+
+/** A text of a form. */
+export function TextInput({
+  onChange,
+  label,
+  type = "text",
+  rows,
+  maxLength = rows === undefined ? 500 : 5000,
+  ...props
+}: TextInputProps) {
+  const shared = {
+    ...props,
+    maxLength,
+    className: "qbs-input",
+    "aria-label": label,
+    onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      onChange(event.currentTarget.value);
+    },
+  };
+  return rows === undefined ? (
+    <input type={type} {...shared} />
+  ) : (
+    <textarea rows={rows} {...shared} />
+  );
+}
+
+export function Checkbox({
+  checked,
+  onChange,
+  children,
+}: Readonly<{ checked: boolean; onChange: (checked: boolean) => void; children: ReactNode }>) {
+  return (
+    <label className="qbs-check">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => {
+          onChange(event.currentTarget.checked);
+        }}
+      />
+      <span>{children}</span>
+    </label>
   );
 }

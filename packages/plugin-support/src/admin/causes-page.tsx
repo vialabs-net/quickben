@@ -1,25 +1,16 @@
 "use client";
 
-import {
-  ArrowDown,
-  ArrowLeft,
-  CircleHelp,
-  CloudOff,
-  Merge,
-  Plus,
-  Search,
-  Tags,
-  TrendingUp,
-} from "lucide-react";
+import { ArrowDown, CircleHelp, CloudOff, Merge, Plus, Search, Tags } from "lucide-react";
 import { useState } from "react";
 
 import { useBoard, useCauses } from "./api";
-import { ALL } from "./board";
+import { ALL, isOpen } from "./board";
+import { RisingChip } from "./board-page";
 import { Go, useGo, useOptions, useText } from "./context";
 import { CauseDialog, MergeDialog } from "./dialogs";
 import { placesOf, typical } from "./format";
 import { line, PlaceIcon } from "./icons";
-import { ActionButton, Empty } from "./parts";
+import { ActionButton, buttonLook, Crumbs, Empty, Loading, ProcessTabs, SearchBox } from "./parts";
 import { plainText, similarTo } from "./search";
 
 import type { CauseInfo } from "../schemas";
@@ -30,11 +21,6 @@ const compare: Readonly<Record<Order, (a: CauseInfo, b: CauseInfo) => number>> =
   recent: (a, b) => b.counts.recent - a.counts.recent,
   time: (a, b) => (b.counts.medianMinutes ?? 0) - (a.counts.medianMinutes ?? 0),
 };
-
-/** Whether a cause happens at least half as much again as the 30 days before. */
-const RISING_FROM = 5;
-export const isRising = ({ counts }: Pick<CauseInfo, "counts">): boolean =>
-  counts.recent >= RISING_FROM && counts.recent > counts.previous * 1.5;
 
 /** Days of the small chart of a row. */
 const DAYS = 10;
@@ -68,6 +54,7 @@ function CauseRow({
   const options = useOptions();
   const { counts, title, code, days, replies } = cause;
   const [place] = placesOf(i18n, options, cause.places);
+  const where = place && [place.name, place.detail].filter(Boolean).join(", ");
   return (
     <tr>
       <th scope="row">
@@ -75,16 +62,7 @@ function CauseRow({
           <Go to={`/causes/${cause.id}`} className="qbs-cut qbs-row-link" title={code}>
             {title}
           </Go>
-          {isRising(cause) && (
-            <span
-              className="qbs-chip"
-              data-tone="now"
-              title={t("causes.risingHint", { recent: counts.recent, previous: counts.previous })}
-            >
-              <TrendingUp {...line(13)} />
-              {t("causes.rising")}
-            </span>
-          )}
+          <RisingChip cause={cause} />
           {similar && (
             <button
               type="button"
@@ -111,9 +89,9 @@ function CauseRow({
       </td>
       <td>
         {place && (
-          <span className="qbs-from" title={[place.name, place.detail].filter(Boolean).join(", ")}>
+          <span className="qbs-from" title={where}>
             {place.icon && <PlaceIcon name={place.icon} />}
-            <span>{[place.name, place.detail].filter(Boolean).join(", ")}</span>
+            <span>{where}</span>
           </span>
         )}
       </td>
@@ -135,8 +113,7 @@ type Opened = { readonly create: string } | { readonly merge: CauseInfo };
 
 /** The catalog: why people get stuck, how often, and what to answer. */
 export function CausesPage() {
-  const { i18n, t } = useText();
-  const { processes } = useOptions();
+  const { t } = useText();
   const go = useGo();
   const { data, error, mutate } = useCauses();
   const { data: board } = useBoard();
@@ -162,7 +139,7 @@ export function CausesPage() {
     .reduce((sum, { counts }) => sum + counts.open, 0);
   const stories = new Set(
     (board?.incidents ?? [])
-      .filter(({ cause, status }) => cause.unclassified && status !== "resolved")
+      .filter((card) => card.cause.unclassified && isOpen(card))
       .filter(({ process: own }) => process === ALL || own === process)
       .flatMap(({ summary }) => (summary ? [t("text.quote", { text: summary })] : [])),
   );
@@ -196,14 +173,7 @@ export function CausesPage() {
   return (
     <>
       <header className="qbs-head">
-        <div className="qbs-crumbs">
-          <Go to="" className="qbs-icon-btn" aria-label={t("board.back")}>
-            <ArrowLeft {...line(17)} />
-          </Go>
-          <Go to="" className="qbs-crumb-link">
-            {t("board.title")}
-          </Go>
-        </div>
+        <Crumbs path={[["", t("board.title")]]} />
         <div className="qbs-title-row">
           <h1 className="qbs-alone">{t("causes.title")}</h1>
           <span className="qbs-end" />
@@ -218,36 +188,19 @@ export function CausesPage() {
           </ActionButton>
         </div>
         <div className="qbs-tab-row">
-          <div className="qbs-tabs" role="group" aria-label={t("board.process")}>
-            {[{ id: ALL, label: t("causes.all") }, ...processes].map(({ id, label }) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={id === process}
-                onClick={() => {
-                  setProcess(id);
-                }}
-              >
-                {i18n.text(label)}
-                <span className="qbs-num">
-                  {named.filter((cause) => id === ALL || cause.process === id).length}
-                </span>
-              </button>
-            ))}
-          </div>
+          <ProcessTabs
+            all={t("causes.all")}
+            value={process}
+            count={(id) => named.filter((cause) => id === ALL || cause.process === id).length}
+            onChange={setProcess}
+          />
           <div className="qbs-tools">
-            <label className="qbs-search">
-              <Search {...line(15)} />
-              <input
-                type="search"
-                value={search}
-                placeholder={t("action.search")}
-                aria-label={t("causes.searchHint")}
-                onChange={(event) => {
-                  setSearch(event.currentTarget.value);
-                }}
-              />
-            </label>
+            <SearchBox
+              value={search}
+              label={t("causes.searchHint")}
+              placeholder={t("action.search")}
+              onChange={setSearch}
+            />
           </div>
         </div>
       </header>
@@ -258,14 +211,9 @@ export function CausesPage() {
             <b>{t("causes.free", { count: free })}</b>
             <span className="qbs-cut">{[...stories].join(" ")}</span>
             <span className="qbs-end" />
-            <ActionButton
-              small
-              onClick={() => {
-                go("/unclassified");
-              }}
-            >
-              {t("causes.classify")}
-            </ActionButton>
+            <Go to="/unclassified" className={buttonLook("secondary", true)}>
+              {t("unclassified.classify")}
+            </Go>
           </div>
         )}
         {error && !data && (
@@ -273,9 +221,7 @@ export function CausesPage() {
             <ActionButton onClick={() => void mutate()}>{t("action.retry")}</ActionButton>
           </Empty>
         )}
-        {!data && !error && (
-          <div className="qbs-loading" aria-busy="true" aria-label={t("causes.loading")} />
-        )}
+        {!data && !error && <Loading label={t("causes.loading")} />}
         {rows.length > 0 && (
           <table className="qbs-table">
             <thead>

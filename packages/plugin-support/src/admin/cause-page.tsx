@@ -1,18 +1,17 @@
 "use client";
 
-import { ArrowLeft, ChevronRight, CloudOff, Mail, Merge, Pencil } from "lucide-react";
+import { ChevronRight, CloudOff, Mail, Merge, Pencil } from "lucide-react";
 import { useState } from "react";
 
 import { useBoard, useCause } from "./api";
-import { sortCards } from "./board";
+import { isOpen, sortCards } from "./board";
 import { Go, useGo, useNow, useOptions, useText } from "./context";
 import { CauseDialog, MergeDialog } from "./dialogs";
-import { placesOf, term, typical } from "./format";
+import { capital, personName, placesOf, term, typical } from "./format";
 import { line, PlaceIcon, StatusIcon } from "./icons";
-import { ActionButton, buttonLook, DueText, Empty } from "./parts";
+import { ActionButton, buttonLook, Crumbs, DueText, Empty, Loading } from "./parts";
 
 import type { CauseDetail } from "../schemas";
-import type { ReactNode } from "react";
 
 const share = (part: number, total: number) => ({
   width: `${String(total === 0 ? 0 : Math.round((part / total) * 100))}%`,
@@ -69,7 +68,7 @@ function DayChart({ days, total }: Readonly<{ days: CauseDetail["days"]; total: 
 
 function Figures({ cause }: Readonly<{ cause: CauseDetail }>) {
   const { i18n, t } = useText();
-  const { workday } = useOptions();
+  const { detector } = useOptions();
   const { counts } = cause;
   const figures = [
     {
@@ -85,15 +84,21 @@ function Figures({ cause }: Readonly<{ cause: CauseDetail }>) {
     {
       name: t("causes.by.time"),
       value: counts.medianMinutes === null ? "–" : typical(i18n, counts.medianMinutes),
-      note: t("cause.promise", { term: term(i18n, cause.solutionMinutes, workday) }),
+      note:
+        counts.medianMinutes === null
+          ? t("cause.noneTimed")
+          : t("cause.typical", { count: counts.resolved }),
     },
     {
-      name: t("cause.accuracy"),
+      name: capital(t("cause.accuracy", { detector: i18n.text(detector) })),
       value:
         counts.reviewed === 0
           ? "–"
+          : i18n.number(counts.matched / counts.reviewed, { style: "percent" }),
+      note:
+        counts.reviewed === 0
+          ? t("cause.noReviews")
           : t("cause.matched", { matched: counts.matched, reviewed: counts.reviewed }),
-      note: t(counts.reviewed === 0 ? "cause.noReviews" : "cause.reviews"),
     },
   ];
   return (
@@ -121,9 +126,7 @@ function CauseBody({ cause }: Readonly<{ cause: CauseDetail }>) {
   const { counts, knownSolution, replies, solutions } = cause;
   const places = placesOf(i18n, options, cause.places);
   const open = sortCards(
-    (board?.incidents ?? []).filter(
-      (card) => card.cause.id === cause.id && card.status !== "resolved",
-    ),
+    (board?.incidents ?? []).filter((card) => card.cause.id === cause.id && isOpen(card)),
     "due",
   );
   const steps = options.processes.find(({ id }) => id === cause.process);
@@ -238,7 +241,7 @@ function CauseBody({ cause }: Readonly<{ cause: CauseDetail }>) {
                 <li key={card.id}>
                   <Go to={`/incidents/${card.id}`}>
                     <StatusIcon status={card.status} size={14} />
-                    <span className="qbs-cut">{card.name ?? card.email ?? card.number}</span>
+                    <span className="qbs-cut">{personName(card)}</span>
                     <span className="qbs-end" />
                     <DueText card={card} now={now} />
                   </Go>
@@ -273,31 +276,20 @@ function CauseBody({ cause }: Readonly<{ cause: CauseDetail }>) {
   );
 }
 
-export function CauseCrumbs({ children }: Readonly<{ children?: ReactNode }>) {
+/** The pages above the one of a cause, or of something of a cause. */
+export function useCausePath(cause?: Pick<CauseDetail, "id" | "title">) {
   const { t } = useText();
-  return (
-    <div className="qbs-crumbs">
-      <Go to="/causes" className="qbs-icon-btn" aria-label={t("causes.back")}>
-        <ArrowLeft {...line(17)} />
-      </Go>
-      <Go to="" className="qbs-crumb-link">
-        {t("board.title")}
-      </Go>
-      <ChevronRight {...line(13)} />
-      <Go to="/causes" className="qbs-crumb-link">
-        {t("causes.title")}
-      </Go>
-      {children}
-    </div>
-  );
+  return [
+    ["", t("board.title")],
+    ["/causes", t("causes.title")],
+    ...(cause ? [[`/causes/${cause.id}`, cause.title] as const] : []),
+  ] as const;
 }
 
 /** Shown while a cause is read, or when it is not there. */
 export function CauseState({ status }: Readonly<{ status?: number }>) {
   const { t } = useText();
-  if (status === undefined) {
-    return <div className="qbs-loading" aria-busy="true" aria-label={t("causes.loading")} />;
-  }
+  if (status === undefined) return <Loading label={t("causes.loading")} />;
   return (
     <Empty
       icon={CloudOff}
@@ -305,7 +297,7 @@ export function CauseState({ status }: Readonly<{ status?: number }>) {
       text={t(status === 404 ? "cause.notFoundHint" : "causes.failedHint")}
     >
       <Go to="/causes" className={buttonLook("secondary")}>
-        {t("causes.back")}
+        {t("action.back", { name: t("causes.title") })}
       </Go>
     </Empty>
   );
@@ -313,17 +305,20 @@ export function CauseState({ status }: Readonly<{ status?: number }>) {
 
 export function CausePage({ id }: Readonly<{ id: string }>) {
   const { t } = useText();
+  const { processes } = useOptions();
   const go = useGo();
+  const path = useCausePath();
   const { data: cause, error } = useCause(id);
   const [opened, setOpened] = useState<"edit" | "merge" | null>(null);
   if (!cause) return <CauseState {...(error ? { status: error.status } : {})} />;
   const close = () => {
     setOpened(null);
   };
+  const isSystem = processes.some((process) => process.id === cause.process && process.system);
   return (
     <>
       <header className="qbs-page-head">
-        <CauseCrumbs />
+        <Crumbs path={path} />
         <div className="qbs-title qbs-title-cause">
           <h1>{cause.title}</h1>
           <span className="qbs-end" />
@@ -346,10 +341,10 @@ export function CausePage({ id }: Readonly<{ id: string }>) {
               >
                 {t("action.edit")}
               </ActionButton>
-              {cause.counts.open > 0 && (
+              {cause.counts.open > 1 && !isSystem && (
                 <Go to={`/group?cause=${cause.id}`} className={buttonLook("primary")}>
                   <Mail {...line(15)} />
-                  <span>{t("cause.replyAll", { count: cause.counts.open })}</span>
+                  <span>{t("cause.replyAll")}</span>
                 </Go>
               )}
             </>

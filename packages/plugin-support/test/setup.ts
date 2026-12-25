@@ -2,7 +2,16 @@
 import { createQuickben, defineConfig, memoryEmail } from "@quickben/core";
 import { memoryAdapter } from "@quickben/db-memory";
 
-import { days, defineChannel, defineProcess, emailChannel, minutes, support, watch } from "../src";
+import {
+  days,
+  defaultVariables,
+  defineChannel,
+  defineProcess,
+  emailChannel,
+  minutes,
+  support,
+  watch,
+} from "../src";
 
 import type { StaffActor, SubjectWithFacts, SupportOptions } from "../src";
 import type { DatabaseAdapter, EmailAdapter, QuickbenUser, StorageAdapter } from "@quickben/core";
@@ -168,7 +177,7 @@ export function options(shop: Shop, overrides: Partial<SupportOptions> = {}): Su
         values: { ios: { label: "iPhone", icon: "apple" }, web: "Website" },
         filter: true,
         anonymous: true,
-        warn: (value) => value === "symbian",
+        warn: (value) => (value === "symbian" ? { label: "Old phone" } : null),
       },
       city: { label: "City", card: true },
     },
@@ -187,9 +196,9 @@ export function options(shop: Shop, overrides: Partial<SupportOptions> = {}): Su
         },
       }),
     ],
-    actions: {
-      refund: { label: "Refund an order", personOnly: true },
-      resend: { label: "Send the order again" },
+    variables: {
+      ...defaultVariables,
+      receipt: { label: { en: "Receipt", es: "Boleta" }, value: () => null },
     },
     relatedLink: ({ id }) => ({ href: `/orders/${id}`, label: `Order ${id}` }),
     canUse: ({ roles }) => roles?.includes("support") === true,

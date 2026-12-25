@@ -27,7 +27,15 @@ export type SendResult =
       /** Where it really went, when a test setup changes the address. */
       readonly redirectedTo?: string;
     }
-  | { readonly status: "failed"; readonly error: string };
+  | {
+      readonly status: "failed";
+      readonly error: string;
+      /**
+       * Whether the same message can leave later, e.g. the provider did not answer. Without it,
+       * the address is wrong: a group leaves the person out until support corrects it.
+       */
+      readonly retryable?: boolean;
+    };
 
 /** Whether staff can write to the person now, or why not. */
 export type ChannelAvailability =
@@ -36,7 +44,7 @@ export type ChannelAvailability =
 
 /** A way to write to people. */
 export interface Channel {
-  /** Stable id, e.g. `email` or `whatsapp`. Also the name of its permission. */
+  /** Stable id, e.g. `email` or `whatsapp`. */
   readonly id: string;
   readonly label: LocalizedText;
   /** `email`: subject and formatted body. `text`: plain text. */
@@ -104,7 +112,7 @@ export function emailChannel(options: EmailChannelOptions = {}): Channel {
     },
     async send({ to, subject, html, text, idempotencyKey, qb }) {
       const adapter = adapterOf(qb);
-      if (!adapter) return { status: "failed", error: "Email is not set up" };
+      if (!adapter) return { status: "failed", error: "Email is not set up", retryable: true };
       const result = await adapter.send({
         to,
         subject,
@@ -113,9 +121,9 @@ export function emailChannel(options: EmailChannelOptions = {}): Channel {
         idempotencyKey,
         ...(options.replyTo ? { replyTo: options.replyTo } : {}),
       });
-      return result.status === "sent"
-        ? { status: "sent", id: result.id }
-        : { status: "failed", error: result.detail };
+      if (result.status === "sent") return { status: "sent", id: result.id };
+      const retryable = result.status === "not_configured" || result.retryable;
+      return { status: "failed", error: result.detail, retryable };
     },
     notice: (qb) => options.notice?.(qb) ?? (adapterOf(qb) ? null : notConfigured),
   };

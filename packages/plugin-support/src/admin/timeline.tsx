@@ -15,8 +15,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { useOptions, useText } from "./context";
 import { eventText } from "./event-text";
-import { clock, dayName, dayOffset } from "./format";
-import { line } from "./icons";
+import { capital, clock, dayName, dayOffset, excerptOf, factValues, firstName } from "./format";
+import { line, PlaceIcon } from "./icons";
 import { Avatar, classes } from "./parts";
 
 import type { IncidentDetail, IncidentEvent } from "../schemas";
@@ -31,12 +31,6 @@ const icons: Partial<Record<IncidentEvent["type"], LucideIcon>> = {
   resolved: Check,
   deadline_missed: ClockAlert,
   handoff: ArrowRight,
-};
-
-/** The first paragraph of what was written, without the greeting. */
-const excerptOf = (body: string): string => {
-  const [first = "", second] = body.split(/\n+/).filter(Boolean);
-  return first.length < 30 && second !== undefined ? second : first;
 };
 
 function Message({ event }: Readonly<{ event: IncidentEvent }>) {
@@ -115,16 +109,22 @@ function Entry({ event, incident }: Readonly<{ event: IncidentEvent; incident: I
     );
   }
   const Icon = icons[type] ?? UserRound;
-  const people = { staff: actorName, customer: incident.name, system: null, agent: null };
+  const place = factValues(i18n, options, incident.facts).find(({ icon }) => icon)?.icon;
   const isSentence = type === "deadline_missed";
-  const who = isSentence ? "" : (people[actor] ?? t(`actor.${actor}`));
+  const people = {
+    staff: actorName ?? "",
+    customer: firstName(incident.name) || t("actor.customer"),
+    system: capital(i18n.text(options.detector)),
+    agent: t("actor.agent"),
+  };
+  const who = isSentence ? "" : people[actor];
   return (
-    <li className="qbs-event">
+    <li className="qbs-event" data-tone={isSentence ? "bad" : undefined}>
       {actor === "staff" ? (
         <Avatar name={actorName ?? ""} small />
       ) : (
         <span className="qbs-event-icon">
-          <Icon {...line(14)} />
+          {actor === "customer" && place ? <PlaceIcon name={place} /> : <Icon {...line(14)} />}
         </span>
       )}
       <p>

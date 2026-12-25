@@ -1,7 +1,7 @@
 "use client";
 
 /** The editor of a message. Loaded on demand: it brings Tiptap. */
-import { Extension } from "@tiptap/core";
+import { Extension, textblockTypeInputRule } from "@tiptap/core";
 import { DragHandle } from "@tiptap/extension-drag-handle-react";
 import { Placeholder } from "@tiptap/extensions";
 import { NodeSelection } from "@tiptap/pm/state";
@@ -24,7 +24,7 @@ import {
   Underline,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { linkPattern } from "../message";
 
@@ -35,6 +35,7 @@ import {
   convertBlock,
   currentBlock,
   duplicateBlock,
+  insertionGroups,
   insertionsOf,
   moveBlock,
   removeBlock,
@@ -48,19 +49,13 @@ import { Menu, MenuItem, place } from "./menu";
 
 import type { MessageDocument } from "../document";
 import type { VariableValues } from "../message";
+import type { SavedReplyInfo } from "../schemas";
 import type { BlockRef, Insertion } from "./editor-blocks";
 import type { Editor, Range } from "@tiptap/core";
 import type { SuggestionProps } from "@tiptap/suggestion";
-import type { CSSProperties, Ref, SyntheticEvent } from "react";
-
-export interface MessageEditorHandle {
-  /** Put a variable where the cursor is. */
-  readonly insertVariable: (name: string) => void;
-  readonly focus: () => void;
-}
+import type { CSSProperties, SyntheticEvent } from "react";
 
 export interface MessageEditorProps {
-  readonly ref?: Ref<MessageEditorHandle>;
   /** The message to start from. Change `key` to start again. */
   readonly initial: MessageDocument;
   /** The data of the person, or `null` when the message is for anyone. */
@@ -68,7 +63,10 @@ export interface MessageEditorProps {
   readonly label: string;
   /** `unfinished` when it has a button or an image that is not ready. */
   readonly onChange: (message: MessageDocument, unfinished: boolean) => void;
-  readonly onSend?: () => void;
+  readonly onSend: (() => void) | undefined;
+  /** The ones of the cause, offered by `/`. */
+  readonly replies: readonly SavedReplyInfo[];
+  readonly onReply: (reply: SavedReplyInfo) => void;
 }
 
 const SLASH_ROOM = "[data-active=true]";
@@ -82,8 +80,9 @@ interface Slash {
 /** What `/` offers, next to the cursor. */
 function SlashMenu({
   slash,
+  isGeneral,
   onPoint,
-}: Readonly<{ slash: Slash; onPoint: (index: number) => void }>) {
+}: Readonly<{ slash: Slash; isGeneral: boolean; onPoint: (index: number) => void }>) {
   const { t } = useText();
   const panel = useRef<HTMLDivElement>(null);
   const { items, index, props } = slash;
@@ -109,12 +108,14 @@ function SlashMenu({
         event.preventDefault();
       }}
     >
-      {(["text", "insert", "data"] as const).map((group) => {
+      {insertionGroups.map((group) => {
         const own = items.filter((item) => item.group === group);
+        const isEach = group === "data" && isGeneral;
+        const name = t(isEach ? "editor.group.each" : `editor.group.${group}`);
         return (
           own.length > 0 && (
-            <div key={group} role="group" aria-label={t(`editor.group.${group}`)}>
-              <h3>{t(`editor.group.${group}`)}</h3>
+            <div key={group} role="group" aria-label={name}>
+              <h3>{name}</h3>
               {own.map((item) => {
                 const position = items.indexOf(item);
                 const Icon = item.icon;
@@ -521,15 +522,16 @@ const SlashCommand = Extension.create<{ open: (editor: Editor) => unknown }>({
 });
 
 export function MessageEditor({
-  ref,
   initial,
   values,
   label,
   onChange,
   onSend,
+  replies,
+  onReply,
 }: MessageEditorProps) {
   const { i18n, t } = useText();
-  const { variables, images, links, color } = useOptions();
+  const { variables, images, links, brand } = useOptions();
   const [slash, setSlash] = useState<Slash | null>(null);
   const [block, setBlock] = useState<BlockRef | null>(null);
   const insertions = useMemo(
@@ -541,15 +543,19 @@ export function MessageEditor({
         variables: variables.map(({ key, label: name }) => ({
           name: key,
           label: i18n.text(name),
-          value: values?.[key] ?? "",
+          value: values ? (values[key] ?? "") || t("fact.unknown") : "",
         })),
+        replies,
+        onReply: (reply) => {
+          latest.current.onReply(reply);
+        },
       }),
-    [i18n, images, links, t, values, variables],
+    [i18n, images, links, replies, t, values, variables],
   );
   // The editor keeps its first options, so what changes is read from here.
-  const latest = useRef({ insertions, slash, onChange, onSend });
+  const latest = useRef({ insertions, slash, onChange, onSend, onReply });
   useEffect(() => {
-    latest.current = { insertions, slash, onChange, onSend };
+    latest.current = { insertions, slash, onChange, onSend, onReply };
   });
 
   const editor = useEditor({
@@ -592,6 +598,18 @@ export function MessageEditor({
             "Alt-ArrowDown": ({ editor }) => moveBlock(editor, currentBlock(editor), 1),
           };
         },
+        // The title of the email is its subject: `#` is the biggest heading inside it.
+        addInputRules() {
+          const type = this.editor.schema.nodes.heading;
+          if (!type) return [];
+          return [2, 3].map((level) =>
+            textblockTypeInputRule({
+              find: level === 2 ? /^#\s$/ : /^##\s$/,
+              type,
+              getAttributes: { level },
+            }),
+          );
+        },
       }),
       SlashCommand.configure({
         open: () => ({
@@ -632,23 +650,6 @@ export function MessageEditor({
     },
   });
 
-  useImperativeHandle(
-    ref,
-    () => ({
-      insertVariable: (name) => {
-        editor
-          ?.chain()
-          .focus()
-          .insertContent([
-            { type: "variable", attrs: { name } },
-            { type: "text", text: " " },
-          ])
-          .run();
-      },
-      focus: () => editor?.commands.focus("end"),
-    }),
-    [editor],
-  );
   const bar = useEditorState({
     editor,
     selector: ({ editor: current }) => (current ? barOf(current) : null),
@@ -656,7 +657,7 @@ export function MessageEditor({
 
   return (
     <ValuesContext value={values}>
-      <div className="qbs-editor" style={{ "--qbs-email-color": color } as CSSProperties}>
+      <div className="qbs-editor" style={{ "--qbs-email-color": brand.color } as CSSProperties}>
         {editor && (
           <>
             <DragHandle
@@ -685,6 +686,7 @@ export function MessageEditor({
         {slash && (
           <SlashMenu
             slash={slash}
+            isGeneral={values === null}
             onPoint={(index) => {
               setSlash({ ...slash, index });
             }}

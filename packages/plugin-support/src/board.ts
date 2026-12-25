@@ -1,10 +1,11 @@
 import { dateInTimeZone, NotFoundError, zonedTimeToUtc } from "@quickben/core";
 
 import { CAUSES, EVENTS, INCIDENTS } from "./collections";
-import { currentDeadline } from "./deadlines";
+import { currentDeadline, reviewAt, reviews } from "./deadlines";
 import { emailColor } from "./email";
 import { workdayMinutes } from "./hours";
-import { cleanFacts, stateOf, timeZoneOf } from "./options";
+import { textToDocument } from "./message";
+import { cleanFacts, clockOf, isDefined, stateOf, timeZoneOf } from "./options";
 import { isContact } from "./records";
 import { readDraft, readFailed, variablesOf } from "./replies";
 import { all, first, system } from "./store";
@@ -20,20 +21,14 @@ const BOARD_LIMIT = 1000;
 const RELATED_LIMIT = 10;
 
 export async function userName(qb: Quickben, user: QuickbenUser): Promise<string> {
-  const { nameOf, staff } = stateOf(qb);
-  const own = nameOf?.(user);
-  if (own) return own;
-  const member = (await staff(qb)).find(({ id }) => id === user.id);
+  const member = (await stateOf(qb).staff(qb)).find(({ id }) => id === user.id);
   return member?.name ?? user.email ?? user.id;
 }
-
-const isNamed = (name: LocalizedText | Named): name is Named =>
-  typeof name === "object" && "label" in name;
 
 const namesOf = (names: Readonly<Record<string, LocalizedText | Named>> = {}) =>
   Object.fromEntries(
     Object.entries(names).map(([key, name]) => {
-      const { label, icon = null } = isNamed(name) ? name : { label: name };
+      const { label, icon = null } = isDefined(name) ? name : { label: name };
       return [key, { label, icon }];
     }),
   );
@@ -53,12 +48,13 @@ export async function readOptions(qb: Quickben, user: QuickbenUser): Promise<Sup
       id: user.id,
       name: await userName(qb, user),
       email: await userEmail(qb, user),
-      canManage: state.canManage(user),
     },
-    processes: [...state.processes.values()].map(({ id, label, board = "status", steps }) => ({
+    detector: state.detector,
+    processes: [...state.processes.values()].map(({ id, label, board, system, steps }) => ({
       id,
       label,
-      board,
+      board: board ?? "status",
+      system: system ?? false,
       steps: steps.map(({ id: step, label: name, rule = null, hidden = false }) => ({
         id: step,
         label: name,
@@ -67,18 +63,23 @@ export async function readOptions(qb: Quickben, user: QuickbenUser): Promise<Sup
       })),
     })),
     staff: (await state.staff(qb)).map(({ id, name }) => ({ id, name })),
-    data: entries(state.data).map(([key, label]) => ({ key, label })),
+    data: entries(state.data).map(([key, { label, ask = null }]) => ({ key, label, ask })),
     facts: entries(state.facts).map(([key, fact]) => ({
       key,
       label: fact.label,
       values: namesOf(fact.values),
       card: fact.card ?? false,
       filter: fact.filter ?? false,
+      section: fact.section ?? null,
     })),
     origins: namesOf(state.origins),
     variables: entries(state.variables).map(([key, { label }]) => ({ key, label })),
     links: state.links.map(({ label, url }) => ({ label, url })),
     workday: state.workingHours ? workdayMinutes(state.workingHours) : null,
+    terms: state.terms,
+    closing: state.closing
+      ? { subject: state.closing.subject, body: textToDocument(state.closing.text) }
+      : null,
     channels: [...state.channels.values()].map(({ id, label, format, group = false, notice }) => ({
       id,
       label,
@@ -88,8 +89,7 @@ export async function readOptions(qb: Quickben, user: QuickbenUser): Promise<Sup
     })),
     people: state.people !== undefined,
     images: imagesEnabled(qb),
-    color: emailColor(state.brand),
-    groupLimit: state.groupLimit,
+    brand: { name: state.brand.name, color: emailColor(state.brand) },
   };
 }
 
@@ -129,9 +129,10 @@ function cardOf(
     email: incident.email,
     origin: incident.origin,
     facts,
-    warnings: Object.entries(facts).flatMap(([key, value]) =>
-      value && state.facts[key]?.warn?.(value, facts) ? [key] : [],
-    ),
+    warnings: Object.entries(facts).flatMap(([key, value]) => {
+      const warning = value ? state.facts[key]?.warn?.(value, facts) : null;
+      return warning ? [{ key, label: warning.label, hint: warning.hint ?? null }] : [];
+    }),
     undelivered: incident.undelivered,
     closedAlone: incident.resolution?.type === "done",
     assignee: assignee === null ? null : { id: assignee, name: assigneeName },
@@ -203,7 +204,7 @@ async function stepsOf(qb: Quickben, incident: IncidentRecord): Promise<Incident
 }
 
 function dataOf(state: SupportState, incident: IncidentRecord, required: readonly string[]) {
-  const keys = Object.keys(state.data).filter(
+  const keys = Object.keys({ ...state.data, ...state.variables }).filter(
     (key) =>
       (required.includes(key) || Object.hasOwn(incident.data, key)) &&
       !(isContact(key) && incident[key]),
@@ -275,7 +276,12 @@ async function personOf(qb: Quickben, incident: IncidentRecord): Promise<Inciden
   const found = await stateOf(qb).people?.describe?.(subjectOf(incident), qb);
   return {
     href: found?.href ?? null,
-    lines: (found?.lines ?? []).map(({ label, value, note = null }) => ({ label, value, note })),
+    lines: (found?.lines ?? []).map(({ label, value, note = null, section = null }) => ({
+      label,
+      value,
+      note,
+      section,
+    })),
   };
 }
 
@@ -336,6 +342,10 @@ export async function readIncident(
     resolution: incident.resolution,
     steps,
     deadlines: deadlinesOf(incident),
+    reviews: reviews.map((review) => ({
+      review,
+      at: reviewAt(review, now, clockOf(qb)).toISOString(),
+    })),
     data: dataOf(state, incident, cause?.requiredData ?? []),
     events: events
       .toSorted((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))

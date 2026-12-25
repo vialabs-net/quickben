@@ -163,7 +163,10 @@ describe("Kanban", () => {
     render(
       <Kanban
         {...props}
-        columns={[...props.columns, { id: "done", title: "Done", items: [] }]}
+        columns={[
+          ...props.columns,
+          { id: "done", title: "Done", description: "Closes on its own", items: [] },
+        ]}
         onOpen={onOpen}
         empty={({ title }) => `No cards in ${title}`}
         renderCardAction={({ key }, column) => (
@@ -176,5 +179,6 @@ describe("Kanban", () => {
     fireEvent.click(screen.getByRole("button", { name }));
     expect(onOpen).not.toHaveBeenCalled();
     expect(screen.getByText("No cards in Done")).toBeDefined();
+    expect(screen.getByText("Closes on its own")).toBeDefined();
   });
 });

@@ -17,6 +17,8 @@ const reasons = {
   no_recipient: "error.no_recipient",
   empty_message: "error.empty_message",
   no_subject: "error.no_subject",
+  incomplete: "error.incomplete",
+  not_waiting: "error.not_waiting",
   too_many: "error.too_many",
   recipients_changed: "error.recipients_changed",
 } as const satisfies Readonly<Record<string, SupportMessageKey>>;

@@ -2,7 +2,6 @@
 
 import {
   ArrowRight,
-  Ban,
   ChevronDown,
   CircleAlert,
   CircleCheck,
@@ -15,19 +14,23 @@ import {
   MailX,
   Maximize2,
   MessageCircle,
+  MessageCircleOff,
   MessageSquareText,
   Minimize2,
+  Send,
+  type LucideIcon,
 } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 
 import { documentToText, fillKnown, isEmptyDocument, textToDocument } from "../message";
 
 import { paths, useCauses } from "./api";
+import { ReviewMenu } from "./case-menus";
 import { useOptions, useSupport, useText } from "./context";
-import { clock, firstName, moment } from "./format";
+import { channelName, clock, firstName, moment, personName } from "./format";
 import { line } from "./icons";
 import { Menu, MenuChoice, MenuItem } from "./menu";
-import { BLANK, isBlank, NOTE, startFrom, useMissing } from "./message";
+import { BLANK, isBlank, NOTE, propose, startFrom, useChannels, useMissing } from "./message";
 import { useCaseOperations } from "./operations";
 import { ActionButton, IconButton } from "./parts";
 
@@ -35,8 +38,7 @@ import type { MessageDocument } from "../document";
 import type { VariableValues } from "../message";
 import type { IncidentDetail, SavedReplyInfo } from "../schemas";
 import type { MessageState, Written } from "./message";
-import type { MessageEditorHandle } from "./message-editor";
-import type { ReactNode, Ref } from "react";
+import type { ReactNode } from "react";
 
 const MessageEditor = lazy(() => import("./message-editor"));
 
@@ -45,7 +47,8 @@ export interface SheetProps {
   /** Changes to start again with other content. */
   readonly version: number | string;
   readonly values: VariableValues | null;
-  readonly editor?: Ref<MessageEditorHandle>;
+  readonly replies?: readonly SavedReplyInfo[];
+  readonly onReply?: (reply: SavedReplyInfo) => void;
   readonly onChange: (
     change: { subject?: string; body?: MessageDocument },
     unfinished?: boolean,
@@ -53,41 +56,49 @@ export interface SheetProps {
   readonly onSend?: () => void;
 }
 
-/** The subject and the body of an email, on one sheet. */
-export function Sheet({ written, version, values, editor, onChange, onSend }: SheetProps) {
+const nothing: readonly SavedReplyInfo[] = [];
+
+/** The subject and the body of an email. */
+export function Sheet({
+  written,
+  version,
+  values,
+  replies = nothing,
+  onReply = () => undefined,
+  onChange,
+  onSend,
+}: SheetProps) {
   const { t } = useText();
   return (
-    <div className="qbs-page">
-      <div className="qbs-page-in">
-        <textarea
-          className="qbs-subject"
-          rows={1}
+    <>
+      <label className="qbs-line">
+        <span>{t("composer.subject")}</span>
+        <input
           maxLength={200}
           value={written.subject}
-          placeholder={t("composer.subject")}
-          aria-label={t("composer.subject")}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") event.preventDefault();
-          }}
+          placeholder={t("composer.subjectHint")}
           onChange={(event) => {
-            onChange({ subject: event.currentTarget.value.replaceAll("\n", " ") });
+            onChange({ subject: event.currentTarget.value });
           }}
         />
+      </label>
+      <div className="qbs-page">
         <Suspense fallback={<span className="qbs-bone qbs-bone-text" aria-busy="true" />}>
           <MessageEditor
             key={version}
-            {...(editor ? { ref: editor } : {})}
             initial={written.body}
             values={values}
             label={t("composer.body")}
+            replies={replies}
+            onReply={onReply}
             onChange={(body, unfinished) => {
               onChange({ body }, unfinished);
             }}
-            {...(onSend ? { onSend } : {})}
+            onSend={onSend}
           />
         </Suspense>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -177,19 +188,25 @@ export function ReplyMenu({
   );
 }
 
-function Outcome({
-  bad = false,
+export function Outcome({
+  icon: Icon,
+  tone = null,
   title,
   text,
   children,
-}: Readonly<{ bad?: boolean; title: string; text: string; children?: ReactNode }>) {
-  const Icon = bad ? MailX : CircleCheck;
+}: Readonly<{
+  icon: LucideIcon;
+  tone?: "bad" | null;
+  title: string;
+  text?: string;
+  children?: ReactNode;
+}>) {
   return (
-    <div className="qbs-outcome-row" data-tone={bad ? "bad" : undefined} role="status">
+    <div className="qbs-outcome-row" data-tone={tone ?? undefined} role="status">
       <Icon {...line(21)} />
       <div>
         <b>{title}</b>
-        <p>{text}</p>
+        {text && <p>{text}</p>}
       </div>
       <span className="qbs-end" />
       {children}
@@ -246,136 +263,339 @@ function PlainBox({
   );
 }
 
-export interface ComposerProps {
+interface Shared {
   readonly incident: IncidentDetail;
   readonly message: MessageState;
-  readonly editor: Ref<MessageEditorHandle>;
-  readonly isWide: boolean;
-  readonly onWide: (wide: boolean) => void;
   /** Correct the address of the person. */
   readonly onContact: () => void;
-  /** Open the next case of the list, when there is one. */
-  readonly onNext: (() => void) | null;
 }
 
-/** Write to the person, or leave a note for the team. */
-export function Composer({
+/** What happened with the last message, in place of the box. */
+function LastMessage({
   incident,
   message,
-  editor,
-  isWide,
-  onWide,
   onContact,
   onNext,
-}: ComposerProps) {
+}: Shared & Readonly<{ onNext: (() => void) | null }>) {
   const { i18n, t } = useText();
-  const { channels, user } = useOptions();
-  const { notify } = useSupport();
-  const { run, send, isBusy } = useCaseOperations();
-  const { written, version, isUnfinished, requests, saved, sentTo } = message;
-  const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
-  const [isRewriting, setRewriting] = useState(false);
-  const path = paths.incident(incident.id);
-  const isClosed = incident.status === "resolved";
+  const { channels } = useOptions();
+  const { deliveries, undo, drop } = useSupport().outbox;
+  const delivery = deliveries[incident.id];
+  const { failed, id, status } = incident;
+  const person = firstName(incident.name) || personName(incident);
+  if (delivery && !delivery.result) {
+    return (
+      <Outcome icon={Send} title={t("outbox.leaving")} text={t("outbox.canUndo")}>
+        {!delivery.isSending && (
+          <ActionButton
+            onClick={() => {
+              undo(id);
+            }}
+          >
+            {t("action.undo")}
+          </ActionButton>
+        )}
+      </Outcome>
+    );
+  }
+  if (delivery) {
+    const review = incident.deadlines.find(({ kind }) => kind === "review")?.dueAt;
+    const text = review
+      ? t("composer.comesBack", { when: moment(i18n, review, new Date()) })
+      : t("composer.waits");
+    return (
+      <Outcome
+        icon={CircleCheck}
+        title={t("composer.sent", { person })}
+        text={status === "resolved" ? t("composer.closed") : text}
+      >
+        {review && <ReviewMenu incident={incident} />}
+        <ActionButton
+          onClick={() => {
+            drop(id);
+            message.clear();
+          }}
+        >
+          {t("composer.another")}
+        </ActionButton>
+        {onNext && (
+          <ActionButton look="primary" icon={ArrowRight} onClick={onNext}>
+            {t("case.next")}
+          </ActionButton>
+        )}
+      </Outcome>
+    );
+  }
+  const channel = channels.find((entry) => entry.id === failed?.channel);
+  if (!failed || !channel) return null;
+  const { subject, body, reply } = failed;
+  const isEmail = channel.format === "email";
+  return (
+    <Outcome
+      icon={MailX}
+      tone="bad"
+      title={t("composer.failed", { channel: i18n.text(channel.label) })}
+      text={[failed.error, isEmail && t("composer.failedHint")].filter(Boolean).join(" ")}
+    >
+      <ActionButton
+        look="ghost"
+        onClick={() => {
+          message.setRewriting(true);
+          message.replace({ channel: channel.id, subject, body, reply }, { keep: true });
+        }}
+      >
+        {t("composer.edit")}
+      </ActionButton>
+      {isEmail && (
+        <ActionButton look="primary" onClick={onContact}>
+          {t("contact.correct")}
+        </ActionButton>
+      )}
+    </Outcome>
+  );
+}
+
+function NoteBox({ incident, message }: Pick<Shared, "incident" | "message">) {
+  const { t } = useText();
+  const { act, send, isBusy } = useCaseOperations();
+  const { body } = message.written;
+  const isDisabled = isBusy || isEmptyDocument(body);
+  const save = async () => {
+    if (isDisabled) return;
+    message.cancel();
+    const isDone = await act(() =>
+      send("POST", `${paths.incident(incident.id)}/notes`, { body: documentToText(body).trim() }),
+    );
+    if (isDone) message.clear();
+  };
+  return (
+    <>
+      <PlainBox
+        key={message.version}
+        initial={body}
+        label={t("composer.note")}
+        placeholder={t("composer.noteHint")}
+        onChange={(next) => {
+          message.change({ body: next });
+        }}
+        onSend={() => void save()}
+      />
+      <footer>
+        <span className="qbs-state">
+          <Lock {...line(13)} />
+          <span>{t("composer.notePrivate")}</span>
+        </span>
+        <span className="qbs-end" />
+        <ActionButton look="primary" disabled={isDisabled} onClick={() => void save()}>
+          {t("composer.saveNote")}
+        </ActionButton>
+      </footer>
+    </>
+  );
+}
+
+/** The message to the person, by email or by a channel of plain text. */
+function MessageBox({
+  incident,
+  message,
+  onContact,
+  onReply,
+}: Shared & Readonly<{ onReply: (reply: SavedReplyInfo) => void }>) {
+  const { i18n, t } = useText();
+  const { channels, user, data } = useOptions();
+  const { assign, deliver, test, isBusy } = useCaseOperations();
+  const { written, version, requests, saved } = message;
+  const { variables, status, cause } = incident;
   const channel = channels.find(({ id }) => id === written.channel);
   const state = incident.channels.find(({ id }) => id === written.channel);
   const isEmail = channel?.format === "email";
-  const missing = useMissing(isEmail ? written : { ...written, subject: "" }, incident.variables);
-  const person = firstName(incident.name) || t("case.thisPerson");
-  const failed = !isRewriting && incident.failed?.channel === written.channel && incident.failed;
+  const missing = useMissing(isEmail ? written : { ...written, subject: "" }, variables);
+  if (!channel) return null;
 
-  const reply = {
-    channel: written.channel,
+  if (!isEmail && !state?.address) {
+    const email = channels.find(({ format }) => format === "email");
+    const question = data.find(({ key }) => key === "phone")?.ask;
+    const canAsk = email && question && !incident.phone;
+    return (
+      <Outcome
+        icon={MessageCircleOff}
+        title={canAsk ? t("composer.noPhone") : i18n.text(state?.reason)}
+        {...(canAsk ? { text: t("composer.askPhone", { channel: i18n.text(channel.label) }) } : {})}
+      >
+        {canAsk && (
+          <ActionButton
+            onClick={() => {
+              message.ask("phone", i18n.text(question), email.id);
+            }}
+          >
+            {t("composer.askByEmail")}
+          </ActionButton>
+        )}
+      </Outcome>
+    );
+  }
+
+  const isBlankBody = isEmptyDocument(written.body);
+  const problem = (() => {
+    if (!state?.address) return t("composer.needsEmail");
+    if (missing.length > 0) {
+      return t("composer.missing", { names: i18n.list(missing.map((label) => i18n.text(label))) });
+    }
+    if (message.isUnfinished) return t("composer.unfinished");
+    if (isBlankBody) return t("composer.empty");
+    return isEmail && written.subject.trim() === "" ? t("composer.needsSubject") : null;
+  })();
+  const outgoing = {
+    channel: channel.id,
     ...(isEmail ? { subject: written.subject } : {}),
     body: written.body,
     ...(requests.length > 0 ? { requests } : {}),
     ...(written.reply ? { reply: written.reply } : {}),
   };
-  const problem = (() => {
-    if (!state?.address) return i18n.text(state?.reason) || t("error.no_recipient");
-    if (missing.length > 0) {
-      return t("composer.missing", { names: i18n.list(missing.map((label) => i18n.text(label))) });
-    }
-    if (isUnfinished) return t("composer.unfinished");
-    if (isEmptyDocument(written.body)) return t("composer.empty");
-    return isEmail && written.subject.trim() === "" ? t("composer.needsSubject") : null;
-  })();
-
-  const submit = async () => {
-    if (problem !== null || isBusy) return;
-    message.cancel();
-    const result = await run(() =>
-      send<{ state: string; error: string | null }>("POST", `${path}/replies`, {
-        ...reply,
-        requestKey,
-      }),
-    );
-    if (!result) return;
-    setRequestKey(crypto.randomUUID());
-    const isSent = result.state === "sent";
-    if (!isSent && result.state !== "failed") notify({ text: t("notice.unknown"), tone: "bad" });
-    setRewriting(false);
-    message.finish(isSent ? (state?.address ?? "") : null);
+  const submit = () => {
+    if (problem !== null) return;
+    message.flush();
+    message.setRewriting(false);
+    deliver(incident.id, outgoing);
   };
-  const test = async () => {
-    const result = await run(() =>
-      send<{ to: string; error: string | null }>("POST", "/support/replies/test", {
-        ...reply,
-        incident: incident.id,
-      }),
-    );
-    if (!result) return;
-    if (result.error === null) notify({ text: t("notice.tested", { address: result.to }) });
-    else notify({ text: t("notice.testFailed", { error: result.error }), tone: "bad" });
-  };
-  const saveNote = async () => {
-    if (isBusy || isEmptyDocument(written.body)) return;
-    const body = documentToText(written.body).trim();
-    const isDone = await run(async () => {
-      message.cancel();
-      await send("POST", `${path}/notes`, { body });
-      return true;
-    });
-    if (isDone) message.finish();
-  };
-  const elect = (id: string) => {
-    setRewriting(false);
-    message.replace({ ...written, channel: id }, { keep: !isBlank(written) });
-  };
-
-  const status = () => {
-    if (problem !== null && !isEmptyDocument(written.body)) {
-      return { icon: CircleAlert, text: problem, tone: missing.length > 0 ? "bad" : undefined };
+  const progress = (): { icon: LucideIcon; text: string; tone?: "bad" } => {
+    if (problem !== null && !isBlankBody) {
+      const tone = missing.length > 0 && { tone: "bad" as const };
+      return { icon: CircleAlert, text: problem, ...tone };
     }
     if (saved === "failed") return { icon: CircleAlert, text: t("composer.notSaved"), tone: "bad" };
+    if (saved === "saving") return { icon: Cloud, text: t("composer.saving") };
+    if (status === "resolved") return { icon: CircleAlert, text: t("composer.reopens") };
     if (saved instanceof Date) {
       return { icon: Cloud, text: t("composer.saved", { time: clock(i18n, saved) }) };
     }
-    const isSuggested = saved === "untouched" && written.reply !== null;
-    return isSuggested ? { icon: MessageSquareText, text: t("composer.suggested") } : null;
+    return written.reply === null
+      ? { icon: File, text: t("composer.new") }
+      : { icon: MessageSquareText, text: t("composer.suggested") };
   };
-  const line_ = status();
-  const StatusMark = line_?.icon;
-  const icons = { email: Mail, text: MessageCircle };
+  const { icon: Mark, text, tone } = progress();
+  const { assignee } = incident;
+  return (
+    <>
+      {assignee && assignee.id !== user.id && status !== "resolved" && (
+        <p className="qbs-composer-notice">
+          <span>{t("composer.theirs", { name: assignee.name ?? t("assignee.none") })}</span>
+          <button
+            type="button"
+            className="qbs-link"
+            disabled={isBusy}
+            onClick={() => void assign(incident, user.id)}
+          >
+            {t("composer.take")}
+          </button>
+        </p>
+      )}
+      {isEmail && (
+        <div className="qbs-line">
+          <span>{t("composer.to")}</span>
+          {state?.address ? (
+            <span className="qbs-cut">
+              {incident.name && <b>{incident.name}</b>} {state.address}
+            </span>
+          ) : (
+            <button type="button" className="qbs-link" onClick={onContact}>
+              {t("contact.add")}
+            </button>
+          )}
+        </div>
+      )}
+      {isEmail ? (
+        <Sheet
+          written={written}
+          version={version}
+          values={variables}
+          replies={cause.replies}
+          onReply={onReply}
+          onChange={message.change}
+          onSend={submit}
+        />
+      ) : (
+        <PlainBox
+          key={version}
+          initial={written.body}
+          values={variables}
+          label={i18n.text(channel.label)}
+          placeholder={t("composer.messageHint")}
+          onChange={(body) => {
+            message.change({ body });
+          }}
+          onSend={submit}
+        />
+      )}
+      <footer>
+        <span className="qbs-state" data-tone={tone} title={text}>
+          <Mark {...line(14)} />
+          <span>{text}</span>
+        </span>
+        <span className="qbs-end" />
+        {isEmail && user.email && (
+          <ActionButton
+            look="ghost"
+            disabled={isBusy || isBlankBody}
+            onClick={() => void test(incident.id, outgoing)}
+          >
+            {t("composer.test")}
+          </ActionButton>
+        )}
+        <button
+          type="button"
+          className="qbs-btn qbs-primary"
+          disabled={problem !== null}
+          title={problem ?? undefined}
+          onClick={submit}
+        >
+          <span>{t("composer.send", { channel: channelName(i18n, channel) })}</span>
+          <SendKeys />
+        </button>
+      </footer>
+    </>
+  );
+}
+
+export interface ComposerProps extends Shared {
+  readonly isWide: boolean;
+  readonly onWide: (wide: boolean) => void;
+  /** Open the next case of the list, when there is one. */
+  readonly onNext: (() => void) | null;
+}
+
+const icons = { email: Mail, text: MessageCircle };
+
+/** Write to the person, or leave a note for the team. */
+export function Composer({ incident, message, isWide, onWide, onContact, onNext }: ComposerProps) {
+  const { i18n, t } = useText();
+  const { notify } = useSupport();
+  const channels = useChannels(incident);
+  const { written, hasOutcome } = message;
+  const channel = channels.find(({ id }) => id === written.channel);
+  const isNote = written.channel === NOTE;
   const tabs = [
-    ...(isClosed
-      ? []
-      : channels.map(({ id, label, format }) => ({
-          id,
-          label: i18n.text(label),
-          icon: icons[format],
-        }))),
+    ...channels.map(({ id, label, format }) => ({
+      id,
+      label: i18n.text(label),
+      icon: icons[format],
+    })),
     { id: NOTE, label: t("composer.note"), icon: Lock },
   ];
-  const sentText = () => {
-    const at = incident.deadlines.find(({ kind }) => kind === "review")?.dueAt;
-    return at
-      ? t("composer.comesBack", { when: moment(i18n, at, new Date()) })
-      : t("composer.waits");
+  const startOver = (reply?: SavedReplyInfo) => {
+    const before = written;
+    const isLost = message.saved !== "untouched" && !isBlank(before);
+    message.replace(startFrom(written.channel, reply, incident.variables), { keep: true });
+    if (!isLost) return;
+    notify({
+      text: t("notice.replaced"),
+      undo: () => {
+        message.replace(before, { keep: true });
+      },
+    });
   };
-
   return (
-    <div className="qbs-composer" data-channel={isEmail ? "email" : "text"}>
+    <div className="qbs-composer" data-channel={channel?.format ?? "text"}>
       <header>
         <div className="qbs-tabs" role="tablist" aria-label={t("composer.channel")}>
           {tabs.map(({ id, label, icon: Icon }) => (
@@ -385,7 +605,12 @@ export function Composer({
               role="tab"
               aria-selected={id === written.channel}
               onClick={() => {
-                if (id !== written.channel) elect(id);
+                if (id === written.channel) return;
+                const isMine = message.saved !== "untouched" && !isBlank(written);
+                const next = channels.find((entry) => entry.id === id);
+                message.replace(isMine ? { ...written, channel: id } : propose(incident, next), {
+                  keep: isMine,
+                });
               }}
             >
               <Icon {...line(15)} />
@@ -394,18 +619,14 @@ export function Composer({
           ))}
         </div>
         <span className="qbs-end" />
-        {isEmail && !failed && sentTo === null && (
+        {channel?.format === "email" && !hasOutcome && (
           <>
             <ReplyMenu
               process={incident.process}
               cause={incident.cause.id}
               replies={incident.cause.replies}
               value={written.reply}
-              onSelect={(chosen) => {
-                message.replace(startFrom(written.channel, chosen, incident.variables), {
-                  keep: true,
-                });
-              }}
+              onSelect={startOver}
             />
             <IconButton
               icon={isWide ? Minimize2 : Maximize2}
@@ -418,151 +639,17 @@ export function Composer({
         )}
       </header>
       {channel?.notice && <p className="qbs-composer-notice">{i18n.text(channel.notice)}</p>}
-      {written.channel === NOTE && (
-        <>
-          <PlainBox
-            key={version}
-            initial={written.body}
-            label={t("composer.note")}
-            placeholder={t("composer.noteHint")}
-            onChange={(body) => {
-              message.change({ body });
-            }}
-            onSend={() => void saveNote()}
-          />
-          <footer>
-            <span className="qbs-state">
-              <Lock {...line(13)} />
-              <span>{t("composer.notePrivate")}</span>
-            </span>
-            <span className="qbs-end" />
-            <ActionButton
-              look="primary"
-              disabled={isBusy || isEmptyDocument(written.body)}
-              onClick={() => void saveNote()}
-            >
-              {t("composer.saveNote")}
-            </ActionButton>
-          </footer>
-        </>
+      {isNote && <NoteBox incident={incident} message={message} />}
+      {!isNote && hasOutcome && (
+        <LastMessage incident={incident} message={message} onContact={onContact} onNext={onNext} />
       )}
-      {channel && failed && (
-        <Outcome
-          bad
-          title={t("composer.failed", { channel: i18n.text(channel.label) })}
-          text={failed.error ?? t("composer.failedHint")}
-        >
-          <ActionButton
-            look="ghost"
-            onClick={() => {
-              setRewriting(true);
-              const { subject, body, reply: base } = failed;
-              message.replace({ channel: channel.id, subject, body, reply: base }, { keep: true });
-            }}
-          >
-            {t("composer.edit")}
-          </ActionButton>
-          {isEmail && (
-            <ActionButton look="primary" onClick={onContact}>
-              {t("contact.correct")}
-            </ActionButton>
-          )}
-        </Outcome>
-      )}
-      {channel && !failed && sentTo !== null && (
-        <Outcome title={t("composer.sent", { address: incident.name ?? sentTo })} text={sentText()}>
-          <ActionButton onClick={message.writeAnother}>{t("composer.another")}</ActionButton>
-          {onNext && (
-            <ActionButton look="primary" icon={ArrowRight} onClick={onNext}>
-              {t("case.next")}
-            </ActionButton>
-          )}
-        </Outcome>
-      )}
-      {channel && !failed && sentTo === null && (
-        <>
-          {isEmail && (
-            <div className="qbs-to">
-              <span>{t("composer.to")}</span>
-              {state?.address ? (
-                <>
-                  {incident.name && <b>{incident.name}</b>}
-                  <span className="qbs-cut">{state.address}</span>
-                </>
-              ) : (
-                <button type="button" className="qbs-link" onClick={onContact}>
-                  {t("contact.add")}
-                </button>
-              )}
-            </div>
-          )}
-          {isEmail && (
-            <Sheet
-              written={written}
-              version={`${incident.id}:${String(version)}`}
-              values={incident.variables}
-              editor={editor}
-              onChange={message.change}
-              onSend={() => void submit()}
-            />
-          )}
-          {!isEmail && !state?.address && (
-            <div className="qbs-outcome-row">
-              <Ban {...line(20)} />
-              <div>
-                <b>{t("composer.cannot", { channel: i18n.text(channel.label) })}</b>
-                <p>{i18n.text(state?.reason)}</p>
-              </div>
-            </div>
-          )}
-          {!isEmail && state?.address && (
-            <PlainBox
-              key={version}
-              initial={written.body}
-              values={incident.variables}
-              label={i18n.text(channel.label)}
-              placeholder={t("composer.messageHint", { person })}
-              onChange={(body) => {
-                message.change({ body });
-              }}
-              onSend={() => void submit()}
-            />
-          )}
-          {(isEmail || state?.address) && (
-            <footer>
-              {line_ && StatusMark && (
-                <span className="qbs-state" data-tone={line_.tone} title={line_.text}>
-                  <StatusMark {...line(14)} />
-                  <span>{line_.text}</span>
-                </span>
-              )}
-              <span className="qbs-end" />
-              {isEmail && user.email && (
-                <ActionButton
-                  look="ghost"
-                  disabled={isBusy || isEmptyDocument(written.body)}
-                  onClick={() => void test()}
-                >
-                  {t("composer.test")}
-                </ActionButton>
-              )}
-              <button
-                type="button"
-                className="qbs-btn qbs-primary"
-                disabled={isBusy || problem !== null}
-                title={problem ?? undefined}
-                onClick={() => void submit()}
-              >
-                <span>
-                  {isEmail
-                    ? t("composer.sendEmail")
-                    : t("composer.send", { channel: i18n.text(channel.label) })}
-                </span>
-                <SendKeys />
-              </button>
-            </footer>
-          )}
-        </>
+      {!isNote && !hasOutcome && (
+        <MessageBox
+          incident={incident}
+          message={message}
+          onContact={onContact}
+          onReply={startOver}
+        />
       )}
     </div>
   );

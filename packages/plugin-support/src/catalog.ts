@@ -10,8 +10,6 @@ import type { CauseSeed } from "./process";
 import type { CauseRecord } from "./records";
 import type { Quickben } from "@quickben/core";
 
-const HOUR = 60;
-
 const seedsOf = (state: SupportState): (CauseSeed & { process: string; unclassified: boolean })[] =>
   [...state.processes.values()].flatMap((process) => [
     ...(process.causes ?? []).map((cause) => ({
@@ -23,8 +21,7 @@ const seedsOf = (state: SupportState): (CauseSeed & { process: string; unclassif
       code: unclassifiedCode(process),
       process: process.id,
       title: "Unclassified",
-      firstResponseMinutes: 4 * HOUR,
-      solutionMinutes: 48 * HOUR,
+      ...state.terms.normal,
       unclassified: true,
     },
   ]);

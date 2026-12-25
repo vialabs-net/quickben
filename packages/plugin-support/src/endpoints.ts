@@ -14,10 +14,10 @@ import {
   openAgain,
   saveDatum,
   setContact,
+  setReview,
   setSeverity,
   setStatus,
 } from "./incidents";
-import { listPermissions, setPermission } from "./permissions";
 import {
   clearDraft,
   previewReply,
@@ -57,8 +57,6 @@ const tags = ["support"];
 
 export function supportEndpoints(state: SupportState): AnyEndpoint[] {
   const access = ({ user }: EndpointAccessArgs) => user !== null && state.canUse(user);
-  const canManage = ({ user }: EndpointAccessArgs) =>
-    user !== null && state.canUse(user) && state.canManage(user);
   const base = { access, tags } as const;
 
   /** Tell the app about a change, for its audit log. */
@@ -187,6 +185,16 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
       },
       schemas.severityInput,
       ({ qb, id }, { severity }, actor) => setSeverity(qb, id, severity, actor),
+    ),
+    edit(
+      {
+        method: "PUT",
+        path: "/support/incidents/:id/review",
+        operationId: "support.incident.review",
+        summary: "Choose when to look again at an incident that waits",
+      },
+      schemas.reviewInput,
+      ({ qb, id }, { review }, actor) => setReview(qb, id, review, actor),
     ),
     edit(
       {
@@ -440,32 +448,6 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
         const result = await mergeCauses(call.qb, params.id, body.into, await staff(call));
         await changed(call, "support.cause.merge", params.id);
         return result;
-      },
-    }),
-    defineEndpoint({
-      ...base,
-      method: "GET",
-      path: "/support/permissions",
-      operationId: "support.permission.list",
-      summary: "What an automated agent may do in each process",
-      output: schemas.permissionsOutput,
-      handler: async ({ qb }) => ({ processes: await listPermissions(qb) }),
-    }),
-    defineEndpoint({
-      ...base,
-      access: canManage,
-      method: "PUT",
-      path: "/support/permissions/:process/:action",
-      operationId: "support.permission.update",
-      summary: "Change what an automated agent may do",
-      input: { body: schemas.permissionInput },
-      output: schemas.okOutput,
-      handler: async (call) => {
-        const { params, body } = call.input;
-        if (!call.user) throw new UnauthorizedError();
-        await setPermission(call.qb, params.process, params.action, body.mode, call.user);
-        await changed(call, "support.permission.update", `${params.process}|${params.action}`);
-        return ok;
       },
     }),
   ];
