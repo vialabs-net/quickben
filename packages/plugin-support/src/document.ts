@@ -75,6 +75,7 @@ const block = z.union([
   }),
   list,
   z.object({ type: z.literal("blockquote"), content: z.array(paragraph).min(1).max(100) }),
+  z.object({ type: z.literal("callout"), content: inlines }),
   z.object({ type: z.literal("horizontalRule") }),
   z.object({
     type: z.literal("image"),

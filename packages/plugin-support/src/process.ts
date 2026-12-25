@@ -103,6 +103,14 @@ export type Severity = "low" | "normal" | "high";
 /** Who solves a cause. */
 export type Resolver = "support" | "development" | "provider";
 
+/** A reply ready to use, shipped with a cause. */
+export interface ReplySeed {
+  readonly name: string;
+  readonly subject: string;
+  /** Plain text: a blank line starts a paragraph and `{{name}}` is a variable. */
+  readonly text: string;
+}
+
 /** A cause shipped with the code. Added to the catalog once; staff can change it there. */
 export interface CauseSeed {
   /** Stable and unique in the catalog, e.g. `PAY-REJECTED`. */
@@ -119,9 +127,8 @@ export interface CauseSeed {
   /** Default `support`. */
   readonly resolver?: Resolver;
   readonly resolverName?: string;
-  readonly replySubject?: string;
-  /** Plain text: a blank line starts a paragraph and `{{name}}` is a variable. */
-  readonly reply?: string;
+  readonly replies?: readonly ReplySeed[];
+  /** One step in each line. */
   readonly knownSolution?: string;
 }
 

@@ -216,12 +216,11 @@ describe("what the screens read", () => {
       { process: "returns", person: "u1", summary: "Wants a refund" },
       actor,
     );
-    const detail = await readIncident(qb, id, "ana");
+    const detail = await readIncident(qb, id, actor);
     expect(detail).toMatchObject({
       cause: {
         code: "ORD-REJECTED",
-        replySubject: "Your order {{order}}",
-        replyBody: { type: "doc" },
+        replies: [{ name: "Try another card", subject: "Your order {{order}}" }],
       },
       detectedCause: { title: "The payment was rejected" },
       person: { href: "/people/u1", lines: [{ label: "Orders", value: "2", note: null }] },
@@ -237,8 +236,9 @@ describe("what the screens read", () => {
         { id: "email", address: "u1@example.com", reason: null },
         { id: "sms", address: null, reason: "No phone" },
       ],
-      variables: { name: "Person", step: "Payment" },
+      variables: { name: "Person", step: "Payment", sender: "Ana" },
       draft: null,
+      failed: null,
     });
     expect(detail.events.map(({ type }) => type)).toEqual(["past", "opened"]);
     expect(detail.deadlines.map(({ kind }) => kind)).toEqual(["firstResponse", "solution"]);

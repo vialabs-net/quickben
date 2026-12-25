@@ -80,8 +80,8 @@ const problemFields = (signal: Problem, cause: CauseRecord, now: Date) => ({
 });
 
 /** What each run brings up to date, whatever else changes. */
-const latest = ({ observation: { subject, signal }, facts }: Target) => ({
-  ...personFields(subject),
+const latest = ({ observation: { subject, signal }, facts }: Target, change: Change) => ({
+  ...personFields(subject, change.incident.contact),
   facts,
   signalKey: signalKeyOf(signal),
 });
@@ -148,7 +148,7 @@ async function reopen(target: Target, change: Change, signal: Problem, cause: Ca
   if (!(await claim(change.qb, target, cause, change))) return;
   reopenIncident(change, { cause, actor: SYSTEM, reason: reasonOf(signal), now });
   change.set({
-    ...latest(target),
+    ...latest(target, change),
     ...problemFields(signal, cause, now),
     data: withDetected(change.incident.data, signal.data, now),
     detectedCause: cause.id,
@@ -171,7 +171,7 @@ async function refresh(target: Target, change: Change, cause: CauseRecord | null
   const isNew = change.incident.signalKey !== signalKeyOf(signal);
   const { causeKept } = await keepOrChangeCause(target, change, cause);
   if (!causeKept) return;
-  change.set(latest(target));
+  change.set(latest(target, change));
   moveStep(change, stepOf(signal, cause), now);
   if (signal.kind !== "problem" || !cause || !isNew) return;
   change.set({
@@ -238,7 +238,7 @@ function changes(holder: IncidentRecord | null, target: Target): boolean {
     holder.signalKey !== signalKeyOf(signal) ||
     (signal.step !== undefined && holder.step !== signal.step) ||
     !sameFacts(holder.facts, target.facts) ||
-    Object.entries(personFields(subject)).some(
+    Object.entries(personFields(subject, holder.contact)).some(
       ([field, value]) => holder[field as keyof IncidentRecord] !== value,
     )
   );

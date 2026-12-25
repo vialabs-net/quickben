@@ -1,10 +1,10 @@
-import { ConflictError, NotFoundError } from "@quickben/core";
+import { ConflictError, dateInTimeZone, NotFoundError } from "@quickben/core";
 
 import { ensureCatalog } from "./catalog";
 import { CAUSES, INCIDENTS } from "./collections";
 import { SupportError } from "./errors";
 import { invalid, processOf } from "./incidents";
-import { stateOf } from "./options";
+import { stateOf, timeZoneOf } from "./options";
 import { prefixOf } from "./process";
 import {
   all,
@@ -18,11 +18,13 @@ import {
 } from "./store";
 import { before, days, iso } from "./time";
 
-import type { MessageDocument } from "./document";
 import type { SupportState } from "./options";
-import type { Facts, Resolver, Severity } from "./process";
-import type { Actor, CauseRecord, IncidentRecord, StaffActor } from "./records";
+import type { Resolver, Severity } from "./process";
+import type { Actor, CauseRecord, IncidentRecord, SavedReply, StaffActor } from "./records";
 import type { Quickben } from "@quickben/core";
+
+/** A saved reply. Without an id, it is a new one. */
+export type ReplyInput = Omit<SavedReply, "id"> & { readonly id?: string };
 
 export interface CauseInput {
   readonly process: string;
@@ -35,8 +37,7 @@ export interface CauseInput {
   readonly requiredData?: string[];
   readonly resolver?: Resolver;
   readonly resolverName?: string | null;
-  readonly replySubject?: string | null;
-  readonly replyBody?: MessageDocument | null;
+  readonly replies?: readonly ReplyInput[];
   readonly knownSolution?: string | null;
 }
 
@@ -49,6 +50,13 @@ function check(qb: Quickben, process: string, { step, requiredData }: Partial<Ca
   const unknown = requiredData?.find((key) => !Object.hasOwn(data, key));
   if (unknown !== undefined) throw invalid("requiredData", `No datum "${unknown}"`);
 }
+
+const withIds = <T extends Partial<CauseInput>>({ replies, ...fields }: T) => ({
+  ...fields,
+  ...(replies && {
+    replies: replies.map(({ id, ...reply }) => ({ ...reply, id: id ?? crypto.randomUUID() })),
+  }),
+});
 
 function codeOf(prefix: string, title: string, attempt: number): string {
   const words = title
@@ -73,7 +81,7 @@ export async function createCause(qb: Quickben, input: CauseInput): Promise<Caus
     try {
       const doc = await qb.create(
         CAUSES,
-        { ...input, code: codeOf(prefix, input.title, attempt) },
+        { ...withIds(input), code: codeOf(prefix, input.title, attempt) },
         system,
       );
       return doc as unknown as CauseRecord;
@@ -99,7 +107,7 @@ export async function updateCause(
   const cause = await findCause(qb, id);
   if (cause.mergedInto) throw new SupportError("merged", "This cause was merged into another one");
   check(qb, cause.process, fields);
-  await qb.update(CAUSES, id, fields, system);
+  await qb.update(CAUSES, id, withIds(fields), system);
 }
 
 /** Move an incident out of a cause that was merged. */
@@ -139,8 +147,8 @@ export async function followMerges(qb: Quickben): Promise<void> {
 }
 
 /**
- * Merge a cause into another one of its process. Its incidents move, and its code keeps
- * working in the detectors. Repeating the call finishes a merge that stopped half way.
+ * Merge a cause into another one of its process. Its incidents and its replies move, and its
+ * code keeps working in the detectors. Repeating the call finishes a merge that stopped half way.
  */
 export async function mergeCauses(
   qb: Quickben,
@@ -168,6 +176,9 @@ export async function mergeCauses(
       throw new SupportError("unclassified", "The unclassified cause cannot be merged");
     }
     await tx.update(CAUSES, from.id, { mergedInto: into.id }, system);
+    const replies = [...into.replies, ...from.replies];
+    const knownSolution = into.knownSolution ?? from.knownSolution;
+    await tx.update(CAUSES, into.id, { replies, knownSolution }, system);
   });
   const incidents = await all<IncidentRecord>(qb, INCIDENTS, {
     where: { cause: { eq: fromId } },
@@ -179,6 +190,8 @@ export async function mergeCauses(
 
 export interface CauseCounts {
   readonly open: number;
+  /** Open, and nobody wrote to the person yet. */
+  readonly unanswered: number;
   /** Opened in the last 30 days, and in the 30 before. */
   readonly recent: number;
   readonly previous: number;
@@ -203,11 +216,13 @@ const minutesBetween = (from: string, to: string) =>
 function countsOf(incidents: readonly IncidentRecord[], now: Date): CauseCounts {
   const month = iso(before(now, days(30)));
   const twoMonths = iso(before(now, days(60)));
+  const open = incidents.filter(({ status }) => status !== "resolved");
   const reviewed = incidents.filter(
     ({ detectedCause, confirmedCause }) => detectedCause !== null && confirmedCause !== null,
   );
   return {
-    open: incidents.filter(({ status }) => status !== "resolved").length,
+    open: open.length,
+    unanswered: open.filter(({ deadlines }) => !deadlines.firstResponse?.metAt).length,
     recent: incidents.filter(({ createdAt }) => createdAt >= month).length,
     previous: incidents.filter(({ createdAt }) => createdAt >= twoMonths && createdAt < month)
       .length,
@@ -223,47 +238,108 @@ function countsOf(incidents: readonly IncidentRecord[], now: Date): CauseCounts 
   };
 }
 
-/** The anonymous facts most recent incidents share, e.g. a platform and a version. */
-function mainFacts(state: SupportState, incidents: readonly IncidentRecord[], now: Date) {
+const DAYS = 30;
+const PLACES = 8;
+const SOLUTIONS = 12;
+
+/** Cases of each of the last 30 days, today last. */
+function byDay(incidents: readonly IncidentRecord[], now: Date, timeZone: string) {
+  const dates = Array.from({ length: DAYS }, (_, index) =>
+    dateInTimeZone(before(now, days(DAYS - 1 - index)), timeZone),
+  );
+  const opened = incidents.map(({ createdAt }) => dateInTimeZone(createdAt, timeZone));
+  return dates.map((date) => ({ date, count: opened.filter((day) => day === date).length }));
+}
+
+/** Most frequent first. */
+function tally(keys: readonly string[]): { key: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
+  return [...counts]
+    .map(([key, count]) => ({ key, count }))
+    .toSorted((a, b) => b.count - a.count || a.key.localeCompare(b.key));
+}
+
+/** The anonymous facts of the incidents of the last 30 days, e.g. a platform and a version. */
+function placesOf(state: SupportState, incidents: readonly IncidentRecord[], now: Date) {
   const keys = Object.keys(state.facts).filter((key) => state.facts[key]?.anonymous);
   const month = iso(before(now, days(30)));
-  const recent = incidents.filter(({ createdAt }) => createdAt >= month);
-  const groups = new Map<string, { facts: Facts; count: number }>();
-  for (const { facts } of recent) {
-    const shared = Object.fromEntries(
-      keys.flatMap((key) => (facts[key] ? [[key, facts[key]]] : [])),
-    );
-    if (Object.keys(shared).length === 0) continue;
-    const id = JSON.stringify(shared);
-    const group = groups.get(id) ?? { facts: shared, count: 0 };
-    group.count += 1;
-    groups.set(id, group);
-  }
-  const [main] = [...groups.values()].toSorted((a, b) => b.count - a.count);
-  return main ? { facts: main.facts, share: main.count / recent.length } : null;
+  const places = incidents
+    .filter(({ createdAt }) => createdAt >= month)
+    .map(({ facts }) => keys.flatMap((key) => (facts[key] ? [[key, facts[key]]] : [])))
+    .filter((entries) => entries.length > 0);
+  return tally(places.map((entries) => JSON.stringify(entries)))
+    .slice(0, PLACES)
+    .map(({ key, count }) => ({
+      facts: Object.fromEntries(JSON.parse(key) as [string, string][]),
+      count,
+    }));
 }
+
+const figuresOf = (qb: Quickben, incidents: readonly IncidentRecord[], now: Date) => ({
+  counts: countsOf(incidents, now),
+  days: byDay(incidents, now, timeZoneOf(qb)),
+  places: placesOf(stateOf(qb), incidents, now),
+});
+
+/** The id of the cause each cause stands for, following merges. */
+function targetsOf(causes: readonly CauseRecord[]): (id: string) => string {
+  const byId = new Map(causes.map((cause) => [cause.id, cause]));
+  return (id) => {
+    let target = id;
+    for (let hop = 0; hop < 50; hop += 1) target = byId.get(target)?.mergedInto ?? target;
+    return target;
+  };
+}
+
+/** The incidents the figures count: open, or of the last 90 days. */
+const counted = (now: Date) => ({
+  or: [{ status: { ne: "resolved" } }, { openedAt: { gte: iso(before(now, days(90))) } }],
+});
 
 /** The catalog, without merged causes, with the figures of each cause. */
 export async function listCauses(qb: Quickben, now = new Date()) {
   const state = stateOf(qb);
   await ensureCatalog(qb, state);
   const causes = await all<CauseRecord>(qb, CAUSES, { sort: "createdAt" });
-  const byId = new Map(causes.map((cause) => [cause.id, cause]));
-  const incidents = await all<IncidentRecord>(qb, INCIDENTS, {
-    where: {
-      or: [{ status: { ne: "resolved" } }, { openedAt: { gte: iso(before(now, days(90))) } }],
-    },
-  });
+  const targetOf = targetsOf(causes);
+  const incidents = await all<IncidentRecord>(qb, INCIDENTS, { where: counted(now) });
   const byCause = new Map<string, IncidentRecord[]>();
   for (const incident of incidents) {
-    let id = incident.cause;
-    for (let hop = 0; hop < 50; hop += 1) id = byId.get(id)?.mergedInto ?? id;
-    byCause.set(id, [...(byCause.get(id) ?? []), incident]);
+    const target = targetOf(incident.cause);
+    const group = byCause.get(target);
+    if (group) group.push(incident);
+    else byCause.set(target, [incident]);
   }
   return causes
     .filter(({ mergedInto, process }) => !mergedInto && state.processes.has(process))
-    .map((cause) => {
-      const own = byCause.get(cause.id) ?? [];
-      return { ...cause, counts: countsOf(own, now), main: mainFacts(state, own, now) };
-    });
+    .map((cause) => ({ ...cause, ...figuresOf(qb, byCause.get(cause.id) ?? [], now) }));
+}
+
+/** One cause with its figures, how its cases were solved and how often each reply was sent. */
+export async function readCause(qb: Quickben, id: string, now = new Date()) {
+  const cause = await causeOf(qb, id);
+  if (!cause) throw new NotFoundError("The cause does not exist");
+  const causes = await all<CauseRecord>(qb, CAUSES, { select: ["code", "mergedInto"] });
+  const targetOf = targetsOf(causes);
+  const merged = causes.filter((other) => other.id !== cause.id && targetOf(other.id) === cause.id);
+  const where = { cause: { in: [cause.id, ...merged.map((other) => other.id)] } };
+  const [incidents, every] = await Promise.all([
+    all<IncidentRecord>(qb, INCIDENTS, { where: { ...where, ...counted(now) } }),
+    all<IncidentRecord>(qb, INCIDENTS, { where, select: ["resolution", "usedReplies"] }),
+  ]);
+  const uses = tally(every.flatMap(({ usedReplies }) => usedReplies));
+  return {
+    ...cause,
+    ...figuresOf(qb, incidents, now),
+    replies: cause.replies.map((reply) => ({
+      ...reply,
+      uses: uses.find(({ key }) => key === reply.id)?.count ?? 0,
+    })),
+    solutions: tally(every.flatMap(({ resolution }) => resolution?.text ?? []))
+      .slice(0, SOLUTIONS)
+      .map(({ key: text, count }) => ({ text, count })),
+    /** Codes of the causes merged into this one. */
+    codes: merged.map(({ code }) => code),
+  };
 }

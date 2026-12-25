@@ -87,8 +87,13 @@ export function options(shop: Shop, overrides: Partial<SupportOptions> = {}): Su
         firstResponseMinutes: 60,
         solutionMinutes: 24 * 60,
         requiredData: ["phone"],
-        replySubject: "Your order {{order}}",
-        reply: "Hi {{name}},\n\nYour payment was rejected.",
+        replies: [
+          {
+            name: "Try another card",
+            subject: "Your order {{order}}",
+            text: "Hi {{name}},\n\nYour payment was rejected.",
+          },
+        ],
       },
       {
         code: "ORD-UNFINISHED",
@@ -158,7 +163,13 @@ export function options(shop: Shop, overrides: Partial<SupportOptions> = {}): Su
     },
     data: { phone: { en: "Phone", es: "Teléfono" }, receipt: { en: "Receipt", es: "Boleta" } },
     facts: {
-      platform: { label: "Platform", values: { ios: "iPhone" }, filter: true, anonymous: true },
+      platform: {
+        label: "Platform",
+        values: { ios: { label: "iPhone", icon: "apple" }, web: "Website" },
+        filter: true,
+        anonymous: true,
+        warn: (value) => value === "symbian",
+      },
       city: { label: "City", card: true },
     },
     origins: { app: "App" },

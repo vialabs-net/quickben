@@ -12,6 +12,7 @@ import {
   moveSubject,
   openAgain,
   permissionMode,
+  readCause,
   readIncident,
   runSupport,
   saveDatum,
@@ -81,7 +82,7 @@ describe("the catalog", () => {
     await closeIncident(qb, first!.id, "Done", actor);
     expect(await listed(qb, "ORD-REJECTED")).toMatchObject({
       counts: { open: 1, recent: 2, previous: 0, medianMinutes: expect.any(Number) as number },
-      main: { facts: { platform: "ios" }, share: 1 },
+      places: [{ facts: { platform: "ios" }, count: 2 }],
     });
     expect((await listed(qb, "ORD-UNFINISHED")).counts).toMatchObject({ reviewed: 1, matched: 0 });
   });
@@ -212,12 +213,11 @@ describe("a person", () => {
     });
     expect((await eventsIn(qb, id)).map(({ type }) => type)).toEqual(["erased"]);
     const after = await listed(qb, "ORD-REJECTED");
-    expect({ counts: after.counts, main: after.main }).toEqual({
-      counts: before.counts,
-      main: before.main,
-    });
+    for (const figure of ["counts", "days", "places"] as const) {
+      expect(after[figure]).toEqual(before[figure]);
+    }
     await expect(openAgain(qb, id, "Again", actor)).rejects.toMatchObject({ reason: "erased" });
-    expect(await readIncident(qb, id, "ana")).toMatchObject({ name: null, events: [{}] });
+    expect(await readIncident(qb, id, actor)).toMatchObject({ name: null, events: [{}] });
     await runSupport(qb);
     expect(await incidentsIn(qb)).toHaveLength(2);
   });
@@ -236,6 +236,58 @@ describe("a person", () => {
       recent: 1,
       medianMinutes: null,
     });
+  });
+});
+
+describe("what solved the cases", () => {
+  it("is counted by cause, and a text of one person is erased with them", async () => {
+    const { qb, shop } = await setup();
+    for (const user of ["u1", "u2", "u3"]) shop.order(user, "rejected");
+    await runSupport(qb);
+    const [first, other, last] = await incidentsIn(qb);
+    const [reply] = (await listed(qb, "ORD-REJECTED")).replies;
+    const sent = { ...message, reply: reply!.id };
+    await sendReply(qb, first!.id, sent, "request-1", actor);
+    await sendReply(qb, first!.id, sent, "request-2", actor);
+    await closeIncident(qb, first!.id, "Paid with another card", actor);
+    await closeIncident(qb, other!.id, "Paid with another card", actor);
+    await closeIncident(qb, last!.id, "Called Zoe Secret", actor);
+    const { id } = await causeByCode(qb, "ORD-REJECTED");
+    expect(await readCause(qb, id)).toMatchObject({
+      replies: [{ name: "Try another card", uses: 1 }],
+      solutions: [
+        { text: "Paid with another card", count: 2 },
+        { text: "Called Zoe Secret", count: 1 },
+      ],
+    });
+    for (const user of ["u1", "u3"]) await eraseSubject(qb, user);
+    expect(await readCause(qb, id)).toMatchObject({
+      replies: [{ uses: 1 }],
+      solutions: [{ text: "Paid with another card", count: 2 }],
+    });
+  });
+
+  it("follows a merge, with the replies and the old code", async () => {
+    const { qb, shop } = await setup();
+    shop.order("u1", "rejected");
+    await runSupport(qb);
+    const { id: incident } = await onlyIncident(qb);
+    await closeIncident(qb, incident, "Paid", actor);
+    const from = await causeByCode(qb, "ORD-REJECTED");
+    const into = await causeByCode(qb, "ORD-UNFINISHED");
+    await updateCause(qb, from.id, { knownSolution: "Ask for another card" });
+    await mergeCauses(qb, from.id, into.id, actor);
+    const expected = {
+      id: into.id,
+      codes: ["ORD-REJECTED"],
+      knownSolution: "Ask for another card",
+      replies: [{ name: "Try another card" }],
+      solutions: [{ text: "Paid", count: 1 }],
+      counts: { recent: 1 },
+    };
+    expect(await readCause(qb, into.id)).toMatchObject(expected);
+    expect(await readCause(qb, from.id)).toMatchObject(expected);
+    await expect(readCause(qb, "nope")).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });
 

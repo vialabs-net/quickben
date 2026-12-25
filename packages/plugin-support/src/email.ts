@@ -107,6 +107,8 @@ function blockHtml(node: Block, writer: Writer): string {
       );
       return `<blockquote style="margin:0 0 16px;padding:0 0 0 14px;border-left:3px solid #d1d5db;color:#4b5563">${lines.join("")}</blockquote>`;
     }
+    case "callout":
+      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px"><tr><td bgcolor="#f3f4f6" style="padding:12px 16px;border-radius:8px">${writer.inline(node.content) || "&nbsp;"}</td></tr></table>`;
     case "horizontalRule":
       return `<hr style="margin:8px 0 24px;border:0;border-top:1px solid #e5e7eb">`;
     case "image":

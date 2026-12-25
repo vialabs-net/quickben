@@ -2,13 +2,17 @@ import { after, iso, minutes } from "./time";
 
 import type { CauseRecord, Deadline, DeadlineKind, Deadlines, Status } from "./records";
 
+/** The moment `ms` of support time after `now`. */
+export type Clock = (now: Date, ms: number) => Date;
+
 /** The deadlines of an incident that opens or reopens. */
 export const startDeadlines = (
   cause: Pick<CauseRecord, "firstResponseMinutes" | "solutionMinutes">,
   now: Date,
+  clock: Clock,
 ): Deadlines => ({
-  firstResponse: { dueAt: iso(after(now, minutes(cause.firstResponseMinutes))) },
-  solution: { dueAt: iso(after(now, minutes(cause.solutionMinutes))) },
+  firstResponse: { dueAt: iso(clock(now, minutes(cause.firstResponseMinutes))) },
+  solution: { dueAt: iso(clock(now, minutes(cause.solutionMinutes))) },
 });
 
 export const startReview = (deadlines: Deadlines, reviewMs: number, now: Date): Deadlines => ({

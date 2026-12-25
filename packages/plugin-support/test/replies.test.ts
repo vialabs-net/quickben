@@ -4,10 +4,13 @@ import { describe, expect, it } from "vitest";
 import {
   closeIncident,
   previewReply,
+  readBoard,
   readIncident,
   runSupport,
   sendGroupReply,
   sendReply,
+  sendTest,
+  setContact,
   textToDocument,
 } from "../src";
 import { ACTIONS } from "../src/collections";
@@ -53,7 +56,7 @@ describe("a reply", () => {
     });
     expect(incident.deadlines.firstResponse?.metAt).toBeDefined();
     expect(incident.deadlines.review?.dueAt).toBeDefined();
-    const detail = await readIncident(qb, id, "ana");
+    const detail = await readIncident(qb, id, actor);
     expect(detail.draft).toBeNull();
     expect(detail.events.at(-1)).toMatchObject({
       type: "sent",
@@ -84,6 +87,60 @@ describe("a reply", () => {
       type: "send_failed",
       data: { error: "Mailbox closed" },
     });
+  });
+
+  it("that did not arrive can be corrected and sent again", async () => {
+    const outbox = memoryEmail({ from: "Acme <support@example.com>" });
+    const email: EmailAdapter = {
+      name: "strict",
+      send: (mail) =>
+        mail.to === "u1@example.com"
+          ? Promise.resolve({
+              status: "failed",
+              provider: "strict",
+              retryable: false,
+              detail: "Unknown address",
+            })
+          : outbox.send(mail),
+    };
+    const { qb, id, shop } = await withIncident({ email });
+    await sendReply(qb, id, { ...message, requests: ["receipt"] }, "request-1", actor);
+    expect((await readBoard(qb)).incidents[0]).toMatchObject({ undelivered: true });
+    const { failed } = await readIncident(qb, id, actor);
+    expect(failed).toEqual({
+      channel: "email",
+      subject: message.subject,
+      body,
+      reply: null,
+      requests: ["receipt"],
+      recipient: "u1@example.com",
+      error: "Unknown address",
+    });
+    await expect(setContact(qb, id, { email: "nope" }, actor)).rejects.toThrow();
+    await setContact(qb, id, { email: "New@Example.com" }, actor);
+    shop.person("u1", { name: "Another name" });
+    await runSupport(qb);
+    expect(await onlyIncident(qb)).toMatchObject({
+      name: "Another name",
+      email: "new@example.com",
+    });
+    await sendReply(qb, id, { ...message, subject: failed!.subject }, "request-2", actor);
+    expect(outbox.messages[0]?.to).toMatchObject([{ address: "new@example.com" }]);
+    expect(await readIncident(qb, id, actor)).toMatchObject({ undelivered: false, failed: null });
+  });
+
+  it("can be tested without writing to the person", async () => {
+    const { qb, id, outbox } = await withIncident();
+    const sent = await sendTest(qb, id, message, { ...actor, to: "ana@shop.example" });
+    expect(sent.status).toBe("sent");
+    expect(outbox.messages[0]).toMatchObject({
+      to: [{ address: "ana@shop.example" }],
+      subject: "Your Payment",
+    });
+    expect(await actionsIn(qb)).toHaveLength(0);
+    expect(await onlyIncident(qb)).toMatchObject({ status: "new" });
+    const text = { ...message, channel: "sms" };
+    await expect(sendTest(qb, id, text, { ...actor, to: "x@y.zz" })).rejects.toThrow();
   });
 
   it("is never sent again when nobody knows whether it left", async () => {
@@ -231,11 +288,11 @@ describe("a draft", () => {
     await Promise.all([saveDraft(qb, id, first, actor), saveDraft(qb, id, first, actor)]);
     await saveDraft(qb, id, { channel: "note", body: textToDocument("Mine") }, second);
     await saveDraft(qb, id, { ...first, subject: "Two" }, actor);
-    expect((await readIncident(qb, id, "ana")).draft).toMatchObject({ subject: "Two", body });
-    expect((await readIncident(qb, id, "leo")).draft).toMatchObject({ channel: "note" });
+    expect((await readIncident(qb, id, actor)).draft).toMatchObject({ subject: "Two", body });
+    expect((await readIncident(qb, id, second)).draft).toMatchObject({ channel: "note" });
     await clearDraft(qb, id, "ana");
     await clearDraft(qb, id, "ana");
-    expect((await readIncident(qb, id, "ana")).draft).toBeNull();
+    expect((await readIncident(qb, id, actor)).draft).toBeNull();
     expect(await actionsIn(qb)).toHaveLength(1);
     expect(await typesIn(qb)).toEqual(["past", "opened"]);
   });

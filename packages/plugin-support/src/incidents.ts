@@ -1,6 +1,7 @@
 import { NotFoundError, ValidationError } from "@quickben/core";
 
 import { ensureCatalog } from "./catalog";
+import { cleanEmail } from "./channel";
 import { CAUSES, INCIDENTS } from "./collections";
 import { meetDeadlines, startReview } from "./deadlines";
 import { SupportError } from "./errors";
@@ -296,6 +297,24 @@ export async function saveDatum(
     change
       .set({ data: { ...change.incident.data, [key]: datum } })
       .log(actor, "datum", { data: { key, cleared: value === null } });
+  });
+}
+
+/** Correct how to reach the person. It wins over the contact of the app from then on. */
+export async function setContact(
+  qb: Quickben,
+  id: string,
+  { email, phone }: { readonly email?: string; readonly phone?: string },
+  actor: StaffActor,
+): Promise<void> {
+  const address = email === undefined ? undefined : cleanEmail(email);
+  if (address === null) throw invalid("email", "The email is not valid");
+  const contact = { ...(address ? { email: address } : {}), ...(phone ? { phone } : {}) };
+  await changeIncident(qb, id, (change) => {
+    assertOpen(change);
+    change
+      .set({ ...contact, contact: { ...change.incident.contact, ...contact } })
+      .log(actor, "contact", { data: { fields: Object.keys(contact) } });
   });
 }
 

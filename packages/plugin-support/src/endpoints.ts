@@ -1,8 +1,8 @@
-import { defineEndpoint, reply, UnauthorizedError } from "@quickben/core";
+import { defineEndpoint, reply, UnauthorizedError, ValidationError } from "@quickben/core";
 import { readBytes } from "@quickben/core/http";
 
-import { readBoard, readIncident, readOptions, userName } from "./board";
-import { createCause, listCauses, mergeCauses, updateCause } from "./causes";
+import { readBoard, readIncident, readOptions, userEmail, userName } from "./board";
+import { createCause, listCauses, mergeCauses, readCause, updateCause } from "./causes";
 import { IMAGE_MAX_BYTES, readImage, saveImage } from "./images";
 import {
   addNote,
@@ -13,11 +13,19 @@ import {
   handOff,
   openAgain,
   saveDatum,
+  setContact,
   setSeverity,
   setStatus,
 } from "./incidents";
 import { listPermissions, setPermission } from "./permissions";
-import { clearDraft, previewReply, saveDraft, sendGroupReply, sendReply } from "./replies";
+import {
+  clearDraft,
+  previewReply,
+  saveDraft,
+  sendGroupReply,
+  sendReply,
+  sendTest,
+} from "./replies";
 import * as schemas from "./schemas";
 
 import type { SupportState } from "./options";
@@ -147,7 +155,7 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
       operationId: "support.incident.read",
       summary: "One incident with its history, its data and the draft of the user",
       output: schemas.incidentOutput,
-      handler: ({ qb, input, user }) => readIncident(qb, input.params.id, user?.id ?? ""),
+      handler: async (call) => readIncident(call.qb, call.input.params.id, await staff(call)),
     }),
     edit(
       {
@@ -188,6 +196,16 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
       },
       schemas.confirmCauseInput,
       ({ qb, id }, { cause }, actor) => confirmCause(qb, id, cause, actor),
+    ),
+    edit(
+      {
+        method: "PUT",
+        path: "/support/incidents/:id/contact",
+        operationId: "support.incident.contact",
+        summary: "Correct the email or the phone of the person",
+      },
+      schemas.contactInput,
+      ({ qb, id }, contact, actor) => setContact(qb, id, contact, actor),
     ),
     edit(
       {
@@ -297,9 +315,26 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
       summary: "The message as it will arrive, and who gets it",
       input: { body: schemas.previewInput },
       output: schemas.previewOutput,
-      handler: ({ qb, input }) => {
-        const { incidents: ids, ...message } = input.body;
-        return previewReply(qb, ids, message);
+      handler: async (call) => {
+        const { incidents: ids, ...message } = call.input.body;
+        return previewReply(call.qb, ids, message, (await staff(call)).name);
+      },
+    }),
+    defineEndpoint({
+      ...base,
+      method: "POST",
+      path: "/support/replies/test",
+      operationId: "support.reply.test",
+      summary: "Send a message to the user who writes it",
+      input: { body: schemas.testInput },
+      output: schemas.testOutput,
+      handler: async (call) => {
+        const { incident, ...message } = call.input.body;
+        const actor = await staff(call);
+        const to = call.user && (await userEmail(call.qb, call.user));
+        if (!to) throw new ValidationError([{ path: "to", message: "You have no email address" }]);
+        const result = await sendTest(call.qb, incident, message, { ...actor, to });
+        return { to, error: result.status === "failed" ? result.error : null };
       },
     }),
     defineEndpoint({
@@ -366,6 +401,16 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
         await changed(call, "support.cause.create", id);
         return reply(201, { id });
       },
+    }),
+    defineEndpoint({
+      ...base,
+      method: "GET",
+      path: "/support/causes/:id",
+      operationId: "support.cause.read",
+      summary: "A cause, how its cases were solved and how often each reply was sent",
+      output: schemas.causeDetailOutput,
+      handler: async ({ qb, input }) =>
+        schemas.causeDetailOutput.parse(await readCause(qb, input.params.id)),
     }),
     edit(
       {

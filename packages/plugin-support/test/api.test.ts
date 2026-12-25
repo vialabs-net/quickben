@@ -167,13 +167,17 @@ describe("the API", () => {
       title: "Wrong address",
       firstResponseMinutes: 60,
       solutionMinutes: 600,
-      replySubject: "About your order",
-      replyBody: body,
+      replies: [{ name: "Ask", subject: "About your order", body }],
     };
     const created = await call("POST", "/support/causes", cause);
     expect(created.status).toBe(201);
     const { id } = await causeByCode(qb, "ORD-WRONG-ADDRESS");
     expect((await call("PATCH", `/support/causes/${id}`, { title: "Address" })).status).toBe(200);
+    expect((await call("GET", `/support/causes/${id}`)).data).toMatchObject({
+      title: "Address",
+      replies: [{ id: expect.any(String) as string, name: "Ask", uses: 0 }],
+      solutions: [],
+    });
     const into = await causeByCode(qb, "ORD-REJECTED");
     const merged = await call("POST", `/support/causes/${id}/merge`, { into: into.id });
     expect(merged.data).toEqual({ moved: 0 });
@@ -194,8 +198,39 @@ describe("the API", () => {
         { id: "email", notice: null },
         { id: "sms", group: false },
       ],
+      facts: [
+        {
+          key: "platform",
+          values: {
+            ios: { label: "iPhone", icon: "apple" },
+            web: { label: "Website", icon: null },
+          },
+        },
+        { key: "city" },
+      ],
+      workday: null,
       images: false,
     });
+  });
+
+  it("corrects a contact and sends a test to who writes", async () => {
+    const { qb, shop, call, outbox } = await api();
+    shop.person("u1", { platform: "symbian" });
+    const incident = { process: "orders", person: "u1", summary: "Hi" };
+    await call("POST", "/support/incidents", incident);
+    const { id } = await onlyIncident(qb);
+    expect((await call("PUT", `/support/incidents/${id}/contact`, {})).status).toBe(400);
+    const email = "right@example.com";
+    expect((await call("PUT", `/support/incidents/${id}/contact`, { email })).status).toBe(200);
+    expect((await call("GET", "/support/board")).data).toMatchObject({
+      incidents: [{ email, warnings: ["platform"] }],
+    });
+    const reply = { channel: "email", subject: "Hi", body, incident: id };
+    const test = await call("POST", "/support/replies/test", reply);
+    expect(test.data).toEqual({ to: "ana@shop.example", error: null });
+    expect(outbox.messages[0]?.to).toMatchObject([{ address: "ana@shop.example" }]);
+    const noEmail = { id: "leo", roles: ["support"] };
+    expect((await call("POST", "/support/replies/test", reply, noEmail)).status).toBe(400);
   });
 
   it("refuses a message with nodes it does not know, or without a request key", async () => {

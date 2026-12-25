@@ -62,6 +62,21 @@ export interface Resolution {
   readonly number?: number;
 }
 
+/** Contact that support corrected. It wins over the one of the app. */
+export interface Contact {
+  readonly email?: string;
+  readonly phone?: string;
+}
+
+/** A reply of the catalog, ready to use. */
+export interface SavedReply {
+  /** Unique in the catalog. */
+  readonly id: string;
+  readonly name: string;
+  readonly subject: string;
+  readonly body: MessageDocument;
+}
+
 export interface IncidentRecord extends System {
   /** Short number for people, unique. */
   readonly number: number;
@@ -85,6 +100,7 @@ export interface IncidentRecord extends System {
   readonly name: string | null;
   readonly email: string | null;
   readonly phone: string | null;
+  readonly contact: Contact | null;
   readonly facts: Facts;
   /** The facts when the incident opened. */
   readonly openedFacts: Facts;
@@ -93,6 +109,10 @@ export interface IncidentRecord extends System {
   readonly deadlines: Deadlines;
   /** The next deadline that has not passed. */
   readonly dueAt: string | null;
+  /** The last message did not arrive. */
+  readonly undelivered: boolean;
+  /** Ids of the saved replies sent to the person. */
+  readonly usedReplies: readonly string[];
   readonly assignee: string | null;
   readonly assigneeName: string | null;
   readonly openKey: string | null;
@@ -118,8 +138,7 @@ export interface CauseRecord extends System {
   readonly requiredData: readonly string[];
   readonly resolver: Resolver;
   readonly resolverName: string | null;
-  readonly replySubject: string | null;
-  readonly replyBody: MessageDocument | null;
+  readonly replies: readonly SavedReply[];
   readonly knownSolution: string | null;
   readonly unclassified: boolean;
   readonly mergedInto: string | null;
@@ -138,6 +157,7 @@ export const eventTypes = [
   "cause",
   "note",
   "datum",
+  "contact",
   "handoff",
   "sending",
   "sent",
@@ -171,12 +191,16 @@ export const actionStates = [
 ] as const;
 export type ActionState = (typeof actionStates)[number];
 
-/** What an action sends. A draft keeps the document; the rest, what goes out. */
+/** What an action sends. */
 export interface ActionContent {
+  /** With its variables, to write it again. `sentSubject` has their values. */
   readonly subject?: string;
+  readonly body?: MessageDocument;
+  readonly sentSubject?: string;
   readonly html?: string;
   readonly text?: string;
-  readonly body?: MessageDocument;
+  /** Id of the saved reply it started from. */
+  readonly reply?: string;
   readonly requests?: readonly string[];
   readonly redirectedTo?: string;
 }

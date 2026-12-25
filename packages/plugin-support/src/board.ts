@@ -2,15 +2,16 @@ import { dateInTimeZone, NotFoundError, zonedTimeToUtc } from "@quickben/core";
 
 import { CAUSES, EVENTS, INCIDENTS } from "./collections";
 import { currentDeadline } from "./deadlines";
+import { workdayMinutes } from "./hours";
 import { cleanFacts, stateOf, timeZoneOf } from "./options";
-import { readDraft, variablesOf } from "./replies";
+import { readDraft, readFailed, variablesOf } from "./replies";
 import { all, first, system } from "./store";
 
-import type { SupportState } from "./options";
+import type { Named, SupportState } from "./options";
 import type { Subject } from "./process";
 import type { CauseRecord, Deadline, DeadlineKind, EventRecord, IncidentRecord } from "./records";
 import type { Board, IncidentDetail, SupportOptionsData } from "./schemas";
-import type { Quickben, QuickbenUser } from "@quickben/core";
+import type { LocalizedText, Quickben, QuickbenUser } from "@quickben/core";
 
 /** Most incidents a board shows. */
 const BOARD_LIMIT = 1000;
@@ -24,12 +25,34 @@ export async function userName(qb: Quickben, user: QuickbenUser): Promise<string
   return member?.name ?? user.email ?? user.id;
 }
 
+const isNamed = (name: LocalizedText | Named): name is Named =>
+  typeof name === "object" && "label" in name;
+
+const namesOf = (names: Readonly<Record<string, LocalizedText | Named>> = {}) =>
+  Object.fromEntries(
+    Object.entries(names).map(([key, name]) => {
+      const { label, icon = null } = isNamed(name) ? name : { label: name };
+      return [key, { label, icon }];
+    }),
+  );
+
+/** The address of a person of support, for the test messages. */
+export async function userEmail(qb: Quickben, user: QuickbenUser): Promise<string | null> {
+  if (user.email) return user.email;
+  return (await stateOf(qb).staff(qb)).find(({ id }) => id === user.id)?.email ?? null;
+}
+
 /** What the screens need to know about this app. */
 export async function readOptions(qb: Quickben, user: QuickbenUser): Promise<SupportOptionsData> {
   const state = stateOf(qb);
   const entries = <T>(record: Readonly<Record<string, T>>) => Object.entries(record);
   return {
-    user: { id: user.id, name: await userName(qb, user), canManage: state.canManage(user) },
+    user: {
+      id: user.id,
+      name: await userName(qb, user),
+      email: await userEmail(qb, user),
+      canManage: state.canManage(user),
+    },
     processes: [...state.processes.values()].map(({ id, label, board = "status", steps }) => ({
       id,
       label,
@@ -46,12 +69,14 @@ export async function readOptions(qb: Quickben, user: QuickbenUser): Promise<Sup
     facts: entries(state.facts).map(([key, fact]) => ({
       key,
       label: fact.label,
-      values: { ...fact.values },
+      values: namesOf(fact.values),
       card: fact.card ?? false,
       filter: fact.filter ?? false,
     })),
-    origins: { ...state.origins },
+    origins: namesOf(state.origins),
     variables: entries(state.variables).map(([key, { label }]) => ({ key, label })),
+    links: state.links.map(({ label, url }) => ({ label, url })),
+    workday: state.workingHours ? workdayMinutes(state.workingHours) : null,
     channels: [...state.channels.values()].map(({ id, label, format, group = false, notice }) => ({
       id,
       label,
@@ -79,6 +104,7 @@ function cardOf(
   now: Date,
 ) {
   const { status, deadlines, assignee, assigneeName } = incident;
+  const facts = factsOf(state, incident.facts);
   return {
     id: incident.id,
     number: incident.number,
@@ -99,7 +125,12 @@ function cardOf(
     name: incident.name,
     email: incident.email,
     origin: incident.origin,
-    facts: factsOf(state, incident.facts),
+    facts,
+    warnings: Object.entries(facts).flatMap(([key, value]) =>
+      value && state.facts[key]?.warn?.(value, facts) ? [key] : [],
+    ),
+    undelivered: incident.undelivered,
+    closedAlone: incident.resolution?.type === "done",
     assignee: assignee === null ? null : { id: assignee, name: assigneeName },
     deadline: currentDeadline(status, deadlines, now),
     openedAt: incident.openedAt,
@@ -246,11 +277,11 @@ const deadlinesOf = ({ deadlines }: IncidentRecord): IncidentDetail["deadlines"]
     ([kind, { dueAt, metAt = null, missedAt = null }]) => ({ kind, dueAt, metAt, missedAt }),
   );
 
-/** One incident with everything its page shows. `user` is whose draft it includes. */
+/** One incident with everything its page shows. `user` is who reads it: it includes their draft. */
 export async function readIncident(
   qb: Quickben,
   id: string,
-  user: string,
+  user: { readonly id: string; readonly name: string },
   now = new Date(),
 ): Promise<IncidentDetail> {
   const state = stateOf(qb);
@@ -261,7 +292,7 @@ export async function readIncident(
     id: { ne: id },
     status: { ne: "resolved" },
   };
-  const [cause, detected, events, steps, same, sameCount, others, channels, person, draft] =
+  const [cause, detected, events, steps, same, sameCount, others, channels, person, draft, failed] =
     await Promise.all([
       first<CauseRecord>(qb, CAUSES, { id: { eq: incident.cause } }),
       incident.detectedCause === null
@@ -277,7 +308,8 @@ export async function readIncident(
       relatedOf(qb, othersWhere(incident)),
       channelsOf(qb, incident),
       personOf(qb, incident),
-      readDraft(qb, id, user),
+      readDraft(qb, id, user.id),
+      readFailed(qb, incident),
     ]);
   const card = cardOf(state, incident, cause ?? undefined, now);
   return {
@@ -287,8 +319,7 @@ export async function readIncident(
       code: cause?.code ?? "",
       explanation: cause?.explanation ?? null,
       knownSolution: cause?.knownSolution ?? null,
-      replySubject: cause?.replySubject ?? null,
-      replyBody: cause?.replyBody ?? null,
+      replies: [...(cause?.replies ?? [])],
     },
     detectedCause: detected && { id: detected.id, title: detected.title },
     phone: incident.phone,
@@ -313,7 +344,8 @@ export async function readIncident(
     sameCause: { count: sameCount, incidents: same },
     otherIncidents: others,
     channels,
-    variables: { ...variablesOf(qb, incident) },
+    variables: { ...variablesOf(qb, incident, user.name) },
     draft,
+    failed,
   };
 }

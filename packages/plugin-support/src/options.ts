@@ -1,19 +1,44 @@
 import { ConfigError, isTimeZone, pluginState } from "@quickben/core";
 
 import { emailChannel } from "./channel";
+import { areValid, dueAfter } from "./hours";
 import { minutes } from "./time";
 
 import type { Channel } from "./channel";
+import type { Clock } from "./deadlines";
 import type { EmailBrand } from "./email";
+import type { WorkingHours } from "./hours";
 import type { Facts, Related, Subject, SubjectWithFacts, SupportProcess } from "./process";
 import type { IncidentRecord } from "./records";
 import type { LocalizedText, Quickben, QuickbenConfig, QuickbenUser } from "@quickben/core";
 
+/** Icons an origin or the value of a fact can have. */
+export const supportIcons = [
+  "android",
+  "apple",
+  "mail",
+  "monitor",
+  "phone",
+  "server",
+  "smartphone",
+  "store",
+  "whatsapp",
+] as const;
+export type SupportIcon = (typeof supportIcons)[number];
+
+/** A name with an icon. */
+export interface Named {
+  readonly label: LocalizedText;
+  readonly icon?: SupportIcon;
+}
+
 /** A fact of the context of a case: where it comes from. */
 export interface FactDefinition {
   readonly label: LocalizedText;
-  /** Text of the known values, e.g. `{ ios: "iPhone" }`. Other values show as they are. */
-  readonly values?: Readonly<Record<string, LocalizedText>>;
+  /** Names of the known values, e.g. `{ ios: { label: "iPhone", icon: "apple" } }`. */
+  readonly values?: Readonly<Record<string, LocalizedText | Named>>;
+  /** Whether support has to see this value on the card, e.g. an app version that is too old. */
+  readonly warn?: (value: string, facts: Facts) => boolean;
   /** Shown on the cards of the board. */
   readonly card?: boolean;
   /** A filter of the board. */
@@ -25,11 +50,25 @@ export interface FactDefinition {
   readonly anonymous?: boolean;
 }
 
+/** What the variables know besides the incident. */
+export interface VariableContext {
+  /** Name of the step, in the language of the emails. */
+  readonly step: string;
+  /** Name of the person of support who writes. */
+  readonly sender: string;
+}
+
 /** A variable of the messages: `{{key}}`. */
 export interface VariableDefinition {
   readonly label: LocalizedText;
   /** Empty when there is nothing to say: the message drops the variable. */
-  readonly value: (incident: IncidentRecord, step: string) => string | null | undefined;
+  readonly value: (incident: IncidentRecord, context: VariableContext) => string | null | undefined;
+}
+
+/** A place the buttons of the emails can open. */
+export interface LinkDefinition {
+  readonly label: LocalizedText;
+  readonly url: string;
 }
 
 export interface StaffMember {
@@ -93,11 +132,15 @@ export interface SupportOptions {
   /** Context of the cases, by key. Detectors can only store these. */
   readonly facts?: Readonly<Record<string, FactDefinition>>;
   /** Where cases come from, by the `origin` of the subjects. */
-  readonly origins?: Readonly<Record<string, LocalizedText>>;
+  readonly origins?: Readonly<Record<string, LocalizedText | Named>>;
   /** Default: `[emailChannel()]`. */
   readonly channels?: readonly Channel[];
   /** Variables of the messages. Default: {@link defaultVariables}. */
   readonly variables?: Readonly<Record<string, VariableDefinition>>;
+  /** Places the editor offers for the buttons, besides any address. */
+  readonly links?: readonly LinkDefinition[];
+  /** When support works. Without it, deadlines run day and night. */
+  readonly workingHours?: WorkingHours;
   /**
    * Actions of the app in the permissions, besides writing, asking for data, handing off and
    * closing. `personOnly`: no permission can hand it to an automated agent.
@@ -139,8 +182,10 @@ export interface SupportState {
   readonly people: People | undefined;
   readonly data: Readonly<Record<string, LocalizedText>>;
   readonly facts: Readonly<Record<string, FactDefinition>>;
-  readonly origins: Readonly<Record<string, LocalizedText>>;
+  readonly origins: Readonly<Record<string, LocalizedText | Named>>;
   readonly variables: Readonly<Record<string, VariableDefinition>>;
+  readonly links: readonly LinkDefinition[];
+  readonly workingHours: WorkingHours | undefined;
   readonly actions: Readonly<
     Record<string, { readonly label: LocalizedText; readonly personOnly: boolean }>
   >;
@@ -162,10 +207,17 @@ export function firstName({ name, email }: Pick<IncidentRecord, "name" | "email"
   return isShouted ? first.charAt(0) + first.slice(1).toLowerCase() : first;
 }
 
-/** `name`, the first name of the person, and `step`, where they are in the process. */
+/**
+ * `name`, the first name of the person; `step`, where they are in the process; and `sender`,
+ * who writes.
+ */
 export const defaultVariables = {
   name: { label: { en: "First name", es: "Nombre" }, value: firstName },
-  step: { label: { en: "Step", es: "Paso" }, value: (_incident, step) => step },
+  step: { label: { en: "Step", es: "Paso" }, value: (_incident, { step }) => step },
+  sender: {
+    label: { en: "Who writes", es: "Quien escribe" },
+    value: (_incident, { sender }) => sender,
+  },
 } as const satisfies Record<string, VariableDefinition>;
 
 const isPlatformAdmin = (user: QuickbenUser) => user.roles?.includes("platform-admin") === true;
@@ -186,6 +238,9 @@ export function resolveOptions(options: SupportOptions): SupportState {
   const channels = byId(options.channels ?? [emailChannel()], "channels");
   const canUse = options.canUse ?? isPlatformAdmin;
   const data = options.data ?? {};
+  if (options.workingHours && !areValid(options.workingHours)) {
+    throw new ConfigError("support: workingHours needs days from 1 to 7 and `from` before `to`");
+  }
   const codes = new Set<string>();
   for (const { id, causes = [] } of options.processes) {
     for (const { code, requiredData = [] } of causes) {
@@ -207,6 +262,8 @@ export function resolveOptions(options: SupportOptions): SupportState {
     facts: options.facts ?? {},
     origins: options.origins ?? {},
     variables: options.variables ?? defaultVariables,
+    links: options.links ?? [],
+    workingHours: options.workingHours,
     actions: {
       ...Object.fromEntries(
         [...channels.values()].map(({ id, label }) => [id, { label, personOnly: false }]),
@@ -245,6 +302,13 @@ export function stateOf(qb: Quickben): SupportState {
 export function timeZoneOf(qb: Quickben): string {
   const { timeZone } = qb.config.admin;
   return isTimeZone(timeZone) ? (timeZone ?? "UTC") : "UTC";
+}
+
+/** Counts the time of the deadlines. */
+export function clockOf(qb: Quickben): Clock {
+  const { workingHours } = stateOf(qb);
+  const timeZone = timeZoneOf(qb);
+  return (now, ms) => dueAfter(now, ms, workingHours, timeZone);
 }
 
 /** The declared facts that have a value. */

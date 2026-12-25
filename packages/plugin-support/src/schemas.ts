@@ -2,6 +2,7 @@
 import { z } from "zod";
 
 import { messageDocument } from "./document";
+import { supportIcons } from "./options";
 import {
   actionStates,
   actorKinds,
@@ -14,6 +15,7 @@ import {
 } from "./records";
 
 const localized = z.union([z.string(), z.record(z.string(), z.string())]);
+const named = z.object({ label: localized, icon: z.enum(supportIcons).nullable() });
 const facts = z.record(z.string(), z.string().nullish());
 const id = z.string().min(1).max(100);
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -25,6 +27,13 @@ const minutes = z
   .min(1)
   .max(60 * 24 * 90);
 
+const savedReply = z.object({
+  id: z.string(),
+  name: z.string(),
+  subject: z.string(),
+  body: messageDocument,
+});
+
 const severity = z.enum(severities);
 const resolver = z.enum(resolvers);
 const deadlineKind = z.enum(deadlineKinds);
@@ -34,7 +43,12 @@ export const okOutput = z.object({ ok: z.literal(true) });
 export const createdOutput = z.object({ id: z.string() });
 
 export const optionsOutput = z.object({
-  user: z.object({ id: z.string(), name: z.string(), canManage: z.boolean() }),
+  user: z.object({
+    id: z.string(),
+    name: z.string(),
+    email: z.string().nullable(),
+    canManage: z.boolean(),
+  }),
   processes: z.array(
     z.object({
       id: z.string(),
@@ -56,13 +70,17 @@ export const optionsOutput = z.object({
     z.object({
       key: z.string(),
       label: localized,
-      values: z.record(z.string(), localized),
+      values: z.record(z.string(), named),
       card: z.boolean(),
       filter: z.boolean(),
     }),
   ),
-  origins: z.record(z.string(), localized),
+  origins: z.record(z.string(), named),
   variables: z.array(z.object({ key: z.string(), label: localized })),
+  /** Places the buttons of the emails can open. */
+  links: z.array(z.object({ label: localized, url: z.string() })),
+  /** Minutes of a day of support, or `null` when it never closes. */
+  workday: z.number().nullable(),
   channels: z.array(
     z.object({
       id: z.string(),
@@ -100,6 +118,12 @@ const cardFields = {
   email: z.string().nullable(),
   origin: z.string().nullable(),
   facts,
+  /** Keys of the facts support has to see. */
+  warnings: z.array(z.string()),
+  /** The last message did not arrive. */
+  undelivered: z.boolean(),
+  /** It closed because the person got through. */
+  closedAlone: z.boolean(),
   assignee: z.object({ id: z.string(), name: z.string().nullable() }).nullable(),
   deadline: z.object({ kind: deadlineKind, dueAt: z.string(), overdue: z.boolean() }).nullable(),
   openedAt: z.string(),
@@ -136,6 +160,7 @@ const draftFields = {
   channel: key,
   subject: z.string().max(200).optional(),
   body: messageDocument,
+  reply: id.nullish(),
 };
 
 export const incidentOutput = z.object({
@@ -144,8 +169,7 @@ export const incidentOutput = z.object({
     code: z.string(),
     explanation: z.string().nullable(),
     knownSolution: z.string().nullable(),
-    replySubject: z.string().nullable(),
-    replyBody: messageDocument.nullable(),
+    replies: z.array(savedReply),
   }),
   detectedCause: z.object({ id: z.string(), title: z.string() }).nullable(),
   phone: z.string().nullable(),
@@ -217,7 +241,26 @@ export const incidentOutput = z.object({
   ),
   variables: z.record(z.string(), z.string()),
   /** What the user was writing. */
-  draft: z.object({ ...draftFields, subject: z.string(), savedAt: z.string() }).nullable(),
+  draft: z
+    .object({
+      ...draftFields,
+      subject: z.string(),
+      reply: z.string().nullable(),
+      savedAt: z.string(),
+    })
+    .nullable(),
+  /** The last message, when it did not arrive. */
+  failed: z
+    .object({
+      channel: z.string(),
+      subject: z.string(),
+      body: messageDocument,
+      reply: z.string().nullable(),
+      requests: z.array(z.string()),
+      recipient: z.string().nullable(),
+      error: z.string().nullable(),
+    })
+    .nullable(),
 });
 
 export const newIncidentInput = z.object({
@@ -242,6 +285,10 @@ export const handOffInput = z.object({
   name: z.string().trim().max(120).optional(),
   note: text(5000),
 });
+export const contactInput = z
+  .object({ email: text(200), phone: text(40) })
+  .partial()
+  .refine(({ email, phone }) => email ?? phone, "Give an email or a phone");
 export const draftInput = z.object(draftFields);
 
 const reply = {
@@ -249,10 +296,18 @@ const reply = {
   subject: z.string().trim().max(200).optional(),
   body: messageDocument,
   requests: z.array(key).max(20).optional(),
+  reply: id.optional(),
 };
 const incidentIds = z.array(id).min(1).max(1000);
 export const replyInput = z.object({ ...reply, requestKey });
-export const previewInput = z.object({ ...reply, incidents: incidentIds });
+export const previewInput = z.object({
+  ...reply,
+  incidents: incidentIds,
+  /** Whose message to show. Default: the first one who gets it. */
+  sample: id.optional(),
+});
+export const testInput = z.object({ ...reply, incident: id });
+export const testOutput = z.object({ to: z.string(), error: z.string().nullable() });
 export const groupReplyInput = z.object({
   ...reply,
   incidents: incidentIds,
@@ -309,8 +364,12 @@ const causeFields = {
   requiredData: z.array(key).max(20).optional(),
   resolver: resolver.optional(),
   resolverName: optionalText(120),
-  replySubject: optionalText(200),
-  replyBody: messageDocument.nullish(),
+  replies: z
+    .array(
+      z.object({ id: id.optional(), name: text(80), subject: text(200), body: messageDocument }),
+    )
+    .max(30)
+    .optional(),
   knownSolution: optionalText(5000),
 };
 export const causeInput = z.object({ ...causeFields, process: key });
@@ -331,22 +390,33 @@ export const causeOutput = z.object({
   requiredData: z.array(z.string()),
   resolver,
   resolverName: z.string().nullable(),
-  replySubject: z.string().nullable(),
-  replyBody: messageDocument.nullable(),
+  replies: z.array(savedReply),
   knownSolution: z.string().nullable(),
   unclassified: z.boolean(),
   counts: z.object({
     open: z.number(),
+    /** Open, and nobody wrote to the person yet. */
+    unanswered: z.number(),
     recent: z.number(),
     previous: z.number(),
     medianMinutes: z.number().nullable(),
     reviewed: z.number(),
     matched: z.number(),
   }),
-  /** The anonymous facts most recent incidents share. `share` is from 0 to 1. */
-  main: z.object({ facts, share: z.number() }).nullable(),
+  /** Cases of each of the last 30 days, today last. */
+  days: z.array(z.object({ date: z.string(), count: z.number() })),
+  /** The anonymous facts of the last 30 days, most frequent first. */
+  places: z.array(z.object({ facts, count: z.number() })),
 });
 export const causesOutput = z.object({ causes: z.array(causeOutput) });
+export const causeDetailOutput = causeOutput.extend({
+  /** With how many people got each one. */
+  replies: z.array(savedReply.extend({ uses: z.number() })),
+  /** What closed its cases, most frequent first. */
+  solutions: z.array(z.object({ text: z.string(), count: z.number() })),
+  /** Codes of the causes merged into this one. */
+  codes: z.array(z.string()),
+});
 
 export const permissionsOutput = z.object({
   processes: z.array(
@@ -378,5 +448,7 @@ export type RelatedIncident = IncidentDetail["otherIncidents"][number];
 export type ReplyPreview = z.infer<typeof previewOutput>;
 export type GroupResult = z.infer<typeof groupReplyOutput>;
 export type CauseInfo = z.infer<typeof causeOutput>;
+export type CauseDetail = z.infer<typeof causeDetailOutput>;
+export type SavedReplyInfo = z.infer<typeof savedReply>;
 export type CauseFields = z.infer<typeof causeInput>;
 export type PersonMatches = z.infer<typeof peopleOutput>["people"];

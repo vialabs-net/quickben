@@ -34,7 +34,7 @@ export async function ensureCatalog(qb: Quickben, state: SupportState): Promise<
   const known = new Set(
     (await all<CauseRecord>(qb, CAUSES, { select: ["code"] })).map(({ code }) => code),
   );
-  for (const { reply, requiredData = [], ...cause } of seedsOf(state)) {
+  for (const { replies = [], requiredData = [], ...cause } of seedsOf(state)) {
     if (known.has(cause.code)) continue;
     try {
       await qb.create(
@@ -42,7 +42,12 @@ export async function ensureCatalog(qb: Quickben, state: SupportState): Promise<
         {
           ...cause,
           requiredData: [...requiredData],
-          replyBody: reply ? textToDocument(reply) : null,
+          replies: replies.map(({ name, subject, text }, index) => ({
+            id: `${cause.code}-${String(index + 1)}`,
+            name,
+            subject,
+            body: textToDocument(text),
+          })),
         },
         system,
       );

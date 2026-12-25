@@ -2,12 +2,14 @@ import { ConflictError } from "@quickben/core";
 
 import { CAUSES, EVENTS, INCIDENTS } from "./collections";
 import { meetDeadlines, nextDueAt, startDeadlines } from "./deadlines";
+import { clockOf } from "./options";
 import { iso } from "./time";
 
 import type { DetectedDatum, PastStep, Subject } from "./process";
 import type {
   Actor,
   CauseRecord,
+  Contact,
   DatumMap,
   EventRecord,
   EventType,
@@ -184,11 +186,11 @@ export async function causeOf(qb: Quickben, id: string): Promise<CauseRecord | n
   return null;
 }
 
-export const personFields = (subject: Subject) => ({
+export const personFields = (subject: Subject, contact: Contact | null = null) => ({
   person: subject.person ?? null,
   name: subject.name ?? null,
-  email: subject.email ?? null,
-  phone: subject.phone ?? null,
+  email: contact?.email ?? subject.email ?? null,
+  phone: contact?.phone ?? subject.phone ?? null,
 });
 
 /** What an incident takes from its cause. */
@@ -215,7 +217,7 @@ export async function openIncident(qb: Quickben, input: OpenInput): Promise<Chan
     limit: 1,
     select: ["number"],
   });
-  const deadlines = startDeadlines(cause, now);
+  const deadlines = startDeadlines(cause, now, clockOf(qb));
   const doc = await qb.create(
     INCIDENTS,
     {
@@ -268,7 +270,8 @@ export function reopenIncident(
       resolvedBy: null,
       resolution: null,
       reopened: reopened + 1,
-      deadlines: startDeadlines(cause, now),
+      undelivered: false,
+      deadlines: startDeadlines(cause, now, clockOf(change.qb)),
     })
     .log(actor, "reopened", { data: { reason }, at: now });
 }

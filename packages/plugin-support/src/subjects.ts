@@ -12,7 +12,7 @@ import {
   SYSTEM,
 } from "./store";
 
-import type { ActionRecord, EventRecord, IncidentRecord } from "./records";
+import type { ActionRecord, EventRecord, IncidentRecord, Resolution } from "./records";
 import type { Change } from "./store";
 import type { Quickben } from "@quickben/core";
 
@@ -66,6 +66,26 @@ export async function moveSubject(qb: Quickben, from: string, to: string): Promi
   return incidents.length;
 }
 
+/** How it closed. The text stays only when others closed the same way: then it names nobody. */
+async function anonymousResolution(
+  { qb, incident }: Change,
+  resolution: Resolution | null,
+): Promise<Resolution> {
+  if (!resolution) return { type: "erased" };
+  const { type, text } = resolution;
+  if (!text) return { type };
+  const closed = await all<IncidentRecord>(qb, INCIDENTS, {
+    where: { cause: { eq: incident.cause }, id: { ne: incident.id }, status: { eq: "resolved" } },
+    select: ["resolution", "person"],
+  });
+  const isShared = closed.some(
+    (other) =>
+      other.resolution?.text === text &&
+      (other.person === null || other.person !== incident.person),
+  );
+  return isShared ? { type, text } : { type };
+}
+
 /**
  * Erase what support knows about a person: their name and contact, the context, the data, the
  * notes and messages, and the history. The incidents stay with their cause, their dates and
@@ -94,6 +114,7 @@ export async function eraseSubject(qb: Quickben, id: string): Promise<number> {
         name: null,
         email: null,
         phone: null,
+        contact: null,
         summary: null,
         facts: keep(facts),
         openedFacts: keep(openedFacts),
@@ -102,8 +123,7 @@ export async function eraseSubject(qb: Quickben, id: string): Promise<number> {
         openKey: null,
         detectionKey: null,
         signalKey: null,
-        // Without the text, which is free.
-        resolution: { type: wasClosed ? resolution.type : "erased" },
+        resolution: await anonymousResolution(change, wasClosed ? resolution : null),
       });
       change.log(SYSTEM, "erased");
       await change.save();
