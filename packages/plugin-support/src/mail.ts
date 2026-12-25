@@ -11,7 +11,7 @@ import type { Email } from "postal-mime";
 /** Longer texts lose their middle. An answer with all its earlier messages is shorter. */
 const MAX_TEXT = 50_000;
 /** Characters of the text parts, before they are turned into text. */
-const MAX_SOURCE = 2_000_000;
+const MAX_SOURCE = 1_000_000;
 /** The parser takes time for each line. 30 MB of files have fewer than 500,000. */
 const MAX_LINES = 600_000;
 /** Bytes of an email that is not read whole. */
@@ -57,7 +57,7 @@ interface Internals {
 /** Read an email with its HTML as text, and cut the huge parts before they are converted. */
 async function parse(raw: Uint8Array | string): Promise<{ email: Email; isCut: boolean }> {
   // Each level of emails inside emails is read again.
-  const parser = new PostalMime({ maxRfc822NestingDepth: 3 }) as PostalMime & Internals;
+  const parser = new PostalMime({ maxRfc822NestingDepth: 1 }) as PostalMime & Internals;
   const render = parser.renderTextContent.bind(parser);
   let left = MAX_SOURCE;
   let isCut = false;

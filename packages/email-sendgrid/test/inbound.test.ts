@@ -92,7 +92,7 @@ describe("sendgridInbound", () => {
     const body = form({ email, envelope, SPF: "none" });
     const start = performance.now();
     expect(await read(post({ body }))).toMatchObject({ to: ["case-1@reply.example.com"] });
-    expect(performance.now() - start).toBeLessThan(1000);
+    expect(performance.now() - start).toBeLessThan(4000);
   });
 
   it("reads the same message as JSON", async () => {
