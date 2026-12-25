@@ -79,8 +79,8 @@ export function SupportConsole({ apiUrl, basePath, send = sendWithFetch }: Suppo
     setNotice({ ...next, id: crypto.randomUUID() });
   };
   const [cache] = useState(() => new Map());
-  const outbox = useOutboxState((error) => {
-    notify({ text: errorText(error), tone: "bad" });
+  const outbox = useOutboxState((error, isLost) => {
+    notify({ text: isLost ? t("outbox.lost") : errorText(error), tone: "bad" });
   });
   const api = useMemo(() => ({ url: apiUrl.replace(/\/$/, ""), send }), [apiUrl, send]);
   const value = { api, basePath: basePath.replace(/\/$/, ""), notify, outbox };

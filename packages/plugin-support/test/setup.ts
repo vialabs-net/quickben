@@ -214,6 +214,10 @@ export function options(shop: Shop, overrides: Partial<SupportOptions> = {}): Su
   };
 }
 
+export const PNG = Uint8Array.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52,
+]);
+
 export const images = { publicUrl: "https://shop.example/api/", files: getFiles };
 
 export interface SetupOptions {
@@ -265,6 +269,19 @@ export function refusing(address: string, retryable = false) {
         : outbox.send(mail),
   };
   return { email, outbox, refused };
+}
+
+/** A database that stops after `left` more transactions. */
+export function breakable(db: DatabaseAdapter = memoryAdapter()) {
+  const limit = { left: Infinity };
+  const transaction: DatabaseAdapter["transaction"] = async (work) => {
+    limit.left -= 1;
+    if (limit.left < 0) throw new Error("The database is down");
+    return db.transaction(work);
+  };
+  const get = (target: DatabaseAdapter, name: string): unknown =>
+    name === "transaction" ? transaction : Reflect.get(target, name);
+  return { limit, db: new Proxy(db, { get }) };
 }
 
 export const sentTo = ({ messages }: MemoryEmail) =>

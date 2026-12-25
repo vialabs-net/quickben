@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleCheck,
+  CircleHelp,
   Clock,
   Lock,
   Mail,
@@ -21,7 +22,7 @@ import { isEmptyDocument } from "../message";
 import { useBoard, useCause } from "./api";
 import { isOpen, risingOf, sortCards } from "./board";
 import { CauseState } from "./cause-page";
-import { Outcome, ReplyMenu, Sheet } from "./composer";
+import { Lost, Outcome, ReplyMenu, Sheet } from "./composer";
 import { calling, Go, useGo, useNow, useOptions, useRoute, useSupport, useText } from "./context";
 import { ContactDialog, DatumDialog, GroupDialog, useExclusionText } from "./dialogs";
 import { firstName, personName, tallyOf } from "./format";
@@ -62,15 +63,33 @@ interface PersonState {
   readonly isBad?: boolean;
 }
 
-function stateOf(t: SupportText, { result, sending }: Delivery, id: string): PersonState {
-  if (!result && sending?.includes(id)) return { icon: Send, text: t("outbox.leaving") };
-  return result?.failed.some(({ incident }) => incident === id)
-    ? { icon: MailX, text: t("event.notSent"), isBad: true }
-    : { icon: Check, text: t("group.done") };
+type State = GroupResult["people"][number]["state"];
+
+/** What is known of a person. Nothing while their message leaves. */
+const outcomeOf = ({ result, before, sending }: Delivery, id: string): State | undefined =>
+  (result ?? (sending?.includes(id) ? undefined : before?.result))?.people.find(
+    ({ incident }) => incident === id,
+  )?.state;
+
+function stateOf(t: SupportText, delivery: Delivery, id: string): PersonState {
+  const unknown = { icon: CircleHelp, text: t("group.isUnknown") };
+  const failed = { icon: MailX, text: t("event.notSent"), isBad: true };
+  const states: Record<State, PersonState> = {
+    sent: { icon: Check, text: t("group.done") },
+    pending: { icon: Clock, text: t("group.isPending") },
+    left_out: failed,
+    failed,
+    unknown,
+  };
+  const state = outcomeOf(delivery, id);
+  if (state) return states[state];
+  return delivery.again && !delivery.isSending
+    ? unknown
+    : { icon: Send, text: t("outbox.leaving") };
 }
 
 function GroupOutcome({
-  delivery: { ids, sending = ids, isSending = false, result },
+  delivery: { ids, sending = ids, isSending = false, result, again },
   canRetry,
   onUndo,
   onRetry,
@@ -83,6 +102,7 @@ function GroupOutcome({
   onLeave: () => void;
 }>) {
   const { i18n, t } = useText();
+  if (!result && again && !isSending) return <Lost onContinue={again} />;
   if (!result) {
     return (
       <Outcome
@@ -94,26 +114,37 @@ function GroupOutcome({
       </Outcome>
     );
   }
-  const { sent, pending, failed } = result;
-  const isBad = failed.length > 0;
-  const total = t("group.sent", { count: sent });
+  const count = (...states: State[]) =>
+    result.people.filter(({ state }) => states.includes(state)).length;
+  const failed = count("failed", "left_out");
+  const unknown = count("unknown");
+  const pending = count("pending");
+  const isBad = failed > 0;
+  const icon = unknown + pending > 0 ? CircleHelp : CircleCheck;
+  const total = t("group.sent", { count: count("sent") });
   const texts = [
     isBad && t("group.retryHint"),
+    unknown > 0 && t("group.unknown", { count: unknown }),
     pending > 0 && t("group.pending", { count: pending }),
-    !isBad && pending === 0 && t("group.after"),
-  ];
+  ].filter(Boolean);
   return (
     <Outcome
-      icon={isBad ? MailX : CircleCheck}
+      icon={isBad ? MailX : icon}
       tone={isBad ? "bad" : null}
-      title={isBad ? i18n.list([total, t("group.failed", { count: failed.length })]) : total}
-      text={texts.filter(Boolean).join(" ")}
+      title={isBad ? i18n.list([total, t("group.failed", { count: failed })]) : total}
+      text={texts.join(" ") || t("group.after")}
     >
       <ActionButton onClick={onLeave}>{t("action.back", { name: t("board.title") })}</ActionButton>
-      {isBad && (
-        <ActionButton look="primary" disabled={!canRetry} onClick={onRetry}>
-          {t("group.retry")}
+      {pending > 0 ? (
+        <ActionButton look="primary" onClick={again}>
+          {t("outbox.continue")}
         </ActionButton>
+      ) : (
+        isBad && (
+          <ActionButton look="primary" disabled={!canRetry} onClick={onRetry}>
+            {t("group.retry")}
+          </ActionButton>
+        )
       )}
     </Outcome>
   );
@@ -151,7 +182,7 @@ function Person({
   const isBad = state ? state.isBad : exclusion?.reason === "bounced";
   const Icon = state?.icon;
   const note = () => {
-    if (state) return state.text;
+    if (state && !(state.isBad && exclusion?.reason === "resolved")) return state.text;
     if (exclusion && (isMarked || !isFree)) return reasonOf(exclusion);
     if (status === "waiting") return t("group.written");
     if (status === "new" || status === "resolved") return "";
@@ -371,8 +402,8 @@ function Group({
   const recipients = (preview?.recipients ?? []).filter(({ id }) => marked.has(id));
   const isReady = !isBusy && recipients.length > 0 && isComplete(written);
 
-  /** `before` already got it, when it is sent again to the ones that failed. */
-  const deliver = (incidents: readonly string[], before = 0) => {
+  /** To these people. When it is sent again, the others keep what happened with them. */
+  const deliver = (incidents: readonly string[]) => {
     setPart("people");
     outbox.deliver(
       key,
@@ -384,11 +415,13 @@ function Group({
           batch,
           confirmedRecipients: incidents.length,
         });
-        return { ...sent, sent: sent.sent + before };
+        const others = result?.people.filter(({ incident }) => !incidents.includes(incident));
+        return { ...sent, people: [...(others ?? []), ...sent.people] };
       },
     );
   };
-  const again = (result?.failed ?? [])
+  const again = (result?.people ?? [])
+    .filter(({ state }) => state === "failed" || state === "left_out")
     .map(({ incident }) => incident)
     .filter((id) => preview?.recipients.some((person) => person.id === id));
 
@@ -433,9 +466,7 @@ function Group({
                 delivery={delivery}
                 canRetry={again.length > 0}
                 onUndo={calling(outbox.undo, key)}
-                onRetry={() => {
-                  deliver(again, result?.sent);
-                }}
+                onRetry={calling(deliver, again)}
                 onLeave={() => {
                   outbox.drop(key);
                   go("");

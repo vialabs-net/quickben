@@ -6,7 +6,7 @@ import { decide } from "../src/detection";
 import { causeByCode, eventsIn, incidentsIn, onlyIncident, typesIn } from "./read";
 import { actor, ago, options, setup, Shop, withIncident } from "./setup";
 
-import type { Signal } from "../src";
+import type { Detector, Signal } from "../src";
 
 describe("decide", () => {
   const now = new Date("2026-05-31T12:00:00Z");
@@ -182,6 +182,17 @@ describe("a run", () => {
       { process: "unknown", failed: 1, error: 'The catalog has no cause "NOPE"' },
       { process: "orders", opened: 1 },
     ]);
+  });
+
+  it("asks the other detectors of a process when one fails", async () => {
+    const shop = new Shop();
+    const [orders] = options(shop).processes;
+    const failing = () => Promise.reject(new Error("no database"));
+    const process = { ...orders!, detect: [failing, orders!.detect].flat() as Detector[] };
+    const { qb } = await setup({ shop, support: { processes: [process] } });
+    shop.order("u1", "rejected");
+    const { detection } = await runSupport(qb);
+    expect(detection).toMatchObject([{ opened: 1, failed: 1, error: "no database" }]);
   });
 
   it("records each deadline that passed once", async () => {

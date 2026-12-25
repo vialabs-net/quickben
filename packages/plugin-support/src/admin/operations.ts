@@ -13,7 +13,7 @@ import type { OutgoingMessage } from "./outbox";
 
 export type CaseRef = Pick<Card, "id" | "name" | "status" | "assignee">;
 
-const SENT = { batch: "", sent: 1, failed: [], pending: 0 };
+const SENT = { batch: "", people: [] };
 
 /** What support does with a case from the board and from its page. */
 export function useCaseOperations() {
@@ -100,7 +100,8 @@ export function useCaseOperations() {
       const path = `${paths.incident(id)}/replies`;
       const { state } = await send<{ state: string }>("POST", path, { ...message, requestKey });
       if (state === "sent") {
-        await after?.();
+        // It left: an error in the next step does not bring the text back.
+        if (after) await act(after);
         return SENT;
       }
       notify({ text: t(state === "failed" ? "notice.notSent" : "notice.unknown"), tone: "bad" });

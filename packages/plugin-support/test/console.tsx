@@ -54,12 +54,14 @@ export async function openConsole({
   fill(app.shop);
   await runSupport(app.qb);
   await before?.(app);
-  const network = { isDown: false, calls: [] as string[] };
+  /** `isLosing`: the server does what it is asked, but its answer does not arrive. */
+  const network = { isDown: false, isLosing: false, calls: [] as string[] };
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     network.calls.push(`${init.method ?? "GET"} ${url}`);
     if (network.isDown) throw new TypeError("Failed to fetch");
     const request = new Request(`http://localhost${url}`, init);
     const response = await handleEndpointRequest(app.config, request, { user: ana });
+    if (network.isLosing && url.endsWith("/replies")) return new Response(null, { status: 502 });
     return response ?? new Response(null, { status: 404 });
   });
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });

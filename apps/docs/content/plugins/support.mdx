@@ -182,7 +182,7 @@ For anything else, `detect` takes a function that returns observations, or a lis
 | `relatedLink`  | shows the id               | Link to the record of a case. `null` hides the record.                                                                          |
 | `canUse`       | role `platform-admin`      | Who works in support.                                                                                                           |
 | `images`       | off                        | Upload images for the emails. See below.                                                                                        |
-| `onChange`     | none                       | Called after each change a person makes, for your audit log.                                                                    |
+| `onChange`     | none                       | Called after each change a person makes, for your audit log. An error is logged: the change is already done.                    |
 
 | Fact option | Purpose                                                                                                    |
 | ----------- | ---------------------------------------------------------------------------------------------------------- |
@@ -238,9 +238,11 @@ export const sms = defineChannel({
 });
 ```
 
-Return `{ status: "failed", error }` when the provider refuses the message. Add `retryable: true` when the same message can leave later. Without it, the address is wrong: a group leaves that person out until staff corrects it. Throw only when you do not know whether it left: the plugin then asks staff to check it and does not send it again.
+Return `{ status: "failed", error }` when the provider refuses the message. Add `retryable: true` when the same message can leave later. Without it, the address is wrong: a group leaves that person out until staff corrects it. Throw only when you do not know whether it left: the plugin shows it as not confirmed and does not send it again.
 
-Every message needs the action of a person. A message to a group goes to at most 200 people and needs the number that person confirmed. If the number changed, the request fails.
+Every message needs the action of a person. A message to a group goes to at most 200 people and needs the number that person confirmed. If the number changed, the request fails. A person whose case was solved in the meantime does not get it. If the server stops half way, the same request writes only to the people who are left.
+
+Nobody can close a case while a message to that person is leaving.
 
 ## Screens
 
@@ -300,7 +302,9 @@ Peers: `@quickben/admin`, `@dnd-kit/core` and `@tiptap/*`. `@tiptap/extension-dr
 
 ## People who leave
 
-| Helper                      | What it does                                                                                             |
-| --------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `eraseSubject(qb, id)`      | Deletes names, addresses, notes, messages and data of a person. The figures of each cause stay the same. |
-| `moveSubject(qb, from, to)` | Moves the cases of a person to another id, for apps that merge accounts.                                 |
+| Helper                      | What it does                                                                                                           |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `eraseSubject(qb, id)`      | Deletes names, addresses, notes, messages, their images and data of a person. The figures of each cause stay the same. |
+| `moveSubject(qb, from, to)` | Moves the cases of a person to another id, for apps that merge accounts.                                               |
+
+Call them after your own transaction commits. A run that already read the person can open a case just after the erasure: erase again at the end of each run the people your app no longer has. An image that another person also got, or that a saved reply uses, is kept.

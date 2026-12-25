@@ -1,6 +1,6 @@
 import { ConflictError } from "@quickben/core";
 
-import { CAUSES, EVENTS, INCIDENTS } from "./collections";
+import { ACTIONS, CAUSES, EVENTS, INCIDENTS } from "./collections";
 import {
   isMoreUrgent,
   meetDeadlines,
@@ -10,7 +10,7 @@ import {
   startDeadlines,
 } from "./deadlines";
 import { clockOf, stateOf } from "./options";
-import { iso } from "./time";
+import { before, iso, minutes } from "./time";
 
 import type { DetectedDatum, PastStep, Severity, Subject } from "./process";
 import type {
@@ -121,6 +121,9 @@ export class Change {
     if ("status" in this.patch || "deadlines" in this.patch) {
       this.set({ dueAt: nextDueAt(status, deadlines) });
     }
+    // The erasure of a person deletes events, so their keys are not enough.
+    const { revision: stored } = await lock(this.qb, id);
+    if (stored !== revision) throw new ConflictError("The incident changed");
     if (this.events.length > 0) {
       // Without events the revision is not written: it could put back an older one.
       const next = { ...this.patch, revision: revision + 1 };
@@ -159,11 +162,12 @@ export class Change {
   }
 }
 
+/** Lock an incident until the transaction ends, and read it. */
+export const lock = async (qb: Quickben, id: string): Promise<IncidentRecord> =>
+  (await qb.update(INCIDENTS, id, {}, system)) as unknown as IncidentRecord;
+
 export async function loadChange(qb: Quickben, id: string): Promise<Change> {
-  return new Change(
-    qb,
-    (await qb.findById(INCIDENTS, id, {}, system)) as unknown as IncidentRecord,
-  );
+  return new Change(qb, await lock(qb, id));
 }
 
 /** Change one incident in its own transaction. Throws `NotFoundError` when it does not exist. */
@@ -178,6 +182,16 @@ export async function changeIncident<T>(
     await change.save();
     return result;
   });
+}
+
+/** Longest a message takes to leave. After it, nobody knows what happened. */
+export const LEAVING_MS = minutes(15);
+
+/** Whether a message of this incident is on its way out: until then nobody closes it. */
+export async function isLeaving(qb: Quickben, id: string, now: Date): Promise<boolean> {
+  const since = iso(before(now, LEAVING_MS));
+  const where = { incident: { eq: id }, state: { eq: "sending" }, startedAt: { gt: since } };
+  return (await first(qb, ACTIONS, where)) !== null;
 }
 
 export async function causeOf(qb: Quickben, id: string): Promise<CauseRecord | null> {

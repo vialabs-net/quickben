@@ -164,6 +164,10 @@ interface AnyNode {
 const namesIn = ({ type, attrs, content = [] }: AnyNode): string[] =>
   type === "variable" && attrs && "name" in attrs ? [String(attrs.name)] : content.flatMap(namesIn);
 
+/** Whether a variable is typed by hand or broken: it would arrive as `{{name}}`. */
+export const hasLooseVariable = (subject: string, { content }: MessageDocument): boolean =>
+  JSON.stringify([...inlineOf(subject), ...content]).includes("{{");
+
 export const variablesOf = (subject: string, { content }: MessageDocument): string[] => [
   ...new Set([...inlineOf(subject), ...content].flatMap(namesIn)),
 ];

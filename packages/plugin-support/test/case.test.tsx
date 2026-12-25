@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   assignIncident,
@@ -188,6 +188,42 @@ describe("the page of a case", () => {
     await seen("Sent to Ada");
     expect(outbox.messages).toMatchObject([{ to: [{ address: "ada@new.example" }] }]);
     expect((await read()).status).toBe("waiting");
+  });
+
+  it("never writes twice when the answer of the server is lost", async () => {
+    const { network, outbox, read } = await openCase();
+    await editorOf();
+    network.isLosing = true;
+    click("button", "Send email");
+    await leave();
+    await screen.findByRole("button", { name: "Continue" });
+    expect(screen.queryByRole("button", { name: "Send email" })).toBeNull();
+    click("button", "Resolve");
+    const dialog = await screen.findByRole("dialog", { name: "Resolve the case" });
+    await within(dialog).findByText(/is on its way out/);
+    click("button", "Cancel", dialog);
+    network.isLosing = false;
+    click("button", "Continue");
+    await seen("Sent to Ada");
+    expect(outbox.messages).toHaveLength(1);
+    expect((await read()).status).toBe("waiting");
+  });
+
+  it("does not offer to send again a message that nobody can confirm", async () => {
+    const error = vi.spyOn(console, "error").mockReturnValue();
+    const email = { name: "down", send: () => Promise.reject(new Error("Socket closed")) };
+    await openCase({ email });
+    await editorOf();
+    click("button", "Send email");
+    await leave();
+    await seen("There is no confirmation that it was sent");
+    await within(history()).findByText(/^Not confirmed/);
+    for (const name of ["Send email", "Edit the message"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+    click("button", "Write another");
+    expect((await editorOf()).getText()).toBe("");
+    error.mockRestore();
   });
 
   it("asks for an address when there is none", async () => {
@@ -394,6 +430,26 @@ describe("the page of a case", () => {
     await leave();
     await seen("The case is resolved.");
     expect((await read()).status).toBe("resolved");
+    expect(outbox.messages).toHaveLength(1);
+  });
+
+  it("does not bring the message back when it left and the case could not be resolved", async () => {
+    const { outbox } = await openCase({
+      support: { closing: { subject: "It is solved", text: "You can go on." } },
+      send: (url, init) =>
+        url.endsWith("/resolve")
+          ? Promise.resolve(new Response(null, { status: 409 }))
+          : fetch(url, init),
+    });
+    await editorOf();
+    click("button", "Resolve");
+    const dialog = await screen.findByRole("dialog", { name: "Resolve the case" });
+    type("Tell it in one sentence", "They used another card");
+    fireEvent.click(await within(dialog).findByLabelText("Tell them by email"));
+    click("button", "Resolve and tell them", dialog);
+    await leave();
+    await seen("Sent to Ada");
+    await seen("It could not be done. Try again.");
     expect(outbox.messages).toHaveLength(1);
   });
 

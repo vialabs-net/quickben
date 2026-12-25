@@ -71,6 +71,9 @@ export const supportMessages = defineMessages("support", {
     "action.undo": "Undo",
     "outbox.leaving": "Leaving…",
     "outbox.canUndo": "You can undo it before it leaves.",
+    "outbox.lost": "The server did not answer",
+    "outbox.lostHint": "The message may have left. If you continue, nobody gets it twice.",
+    "outbox.continue": "Continue",
     "text.quote": "“{text}”",
     "board.title": "Support",
     "board.all": "All",
@@ -195,11 +198,14 @@ export const supportMessages = defineMessages("support", {
     "group.failed": { one: "{count} was not sent", other: "{count} were not sent" },
     "group.retry": "Try again",
     "group.retryHint": "The others do not get it again.",
-    "group.pending": {
+    "group.unknown": {
       one: "{count} has no confirmation from the email service. Check it before writing again.",
       other:
         "{count} have no confirmation from the email service. Check them before writing again.",
     },
+    "group.pending": { one: "{count} has not left yet.", other: "{count} have not left yet." },
+    "group.isPending": "Not sent yet",
+    "group.isUnknown": "Not confirmed",
     "group.after": "The cases wait for an answer and come back to the list if there is none.",
     "group.empty": "Nobody has this cause now",
     "group.emptyHint": "When it happens again, you can write to everyone from here.",
@@ -396,6 +402,7 @@ export const supportMessages = defineMessages("support", {
     "event.erased": "deleted the data of the person.",
     "event.notSent": "Not sent",
     "event.notSentAt": "Not sent, {time}",
+    "event.unconfirmedAt": "Not confirmed, {time}",
     "event.unknownError": "The service did not say why",
     "event.redirected": "It went to {address}, because of the test setup",
     "event.note": "Internal note, {time}",
@@ -436,6 +443,8 @@ export const supportMessages = defineMessages("support", {
     "composer.failed": "{channel}: it was not sent",
     "composer.failedHint": "Correct the address and send the same text again.",
     "composer.edit": "Edit the message",
+    "composer.unknown": "There is no confirmation that it was sent",
+    "composer.unknownHint": "It may have arrived. Check with the person before writing again.",
     "composer.theirs": "{name} has this case. If you reply, it is signed with your name.",
     "composer.take": "Take the case",
     "composer.noPhone": "We do not have their phone",
@@ -536,8 +545,13 @@ export const supportMessages = defineMessages("support", {
     "error.not_waiting": "The case is not waiting for an answer.",
     "error.empty_message": "The message is empty.",
     "error.no_subject": "The subject is missing.",
+    "error.loose_variable":
+      "A variable between double braces is badly written. In the text, insert it with “/”.",
     "error.too_many": "At most {limit} people at a time.",
     "error.recipients_changed": "The list of people changed. Review it again.",
+    "error.request_changed":
+      "Another text was already sent with this request. Look at the history before writing again.",
+    "error.sending": "A message of this case is on its way out. Resolve it when it leaves.",
   },
   es: {
     "nav.group": "Trabajo",
@@ -607,6 +621,9 @@ export const supportMessages = defineMessages("support", {
     "action.undo": "Deshacer",
     "outbox.leaving": "Saliendo…",
     "outbox.canUndo": "Puedes deshacerlo antes de que salga.",
+    "outbox.lost": "El servidor no respondió",
+    "outbox.lostHint": "Puede que el mensaje haya salido. Si continúas, nadie lo recibe dos veces.",
+    "outbox.continue": "Continuar",
     "text.quote": "«{text}»",
     "board.title": "Soporte",
     "board.all": "General",
@@ -728,11 +745,14 @@ export const supportMessages = defineMessages("support", {
     "group.failed": { one: "{count} no salió", other: "{count} no salieron" },
     "group.retry": "Reintentar",
     "group.retryHint": "Al reintentar, los demás no se repiten.",
-    "group.pending": {
+    "group.unknown": {
       one: "{count} no tiene confirmación del servicio de correo. Revísalo antes de escribir otra vez.",
       other:
         "{count} no tienen confirmación del servicio de correo. Revísalos antes de escribir otra vez.",
     },
+    "group.pending": { one: "Falta {count} por salir.", other: "Faltan {count} por salir." },
+    "group.isPending": "Falta por salir",
+    "group.isUnknown": "Sin confirmación",
     "group.after": "Los casos quedan esperando respuesta y vuelven a la lista si no llega.",
     "group.empty": "Nadie tiene esta causa ahora",
     "group.emptyHint": "Cuando vuelva a pasar, desde aquí puedes escribir a todas las personas.",
@@ -932,6 +952,7 @@ export const supportMessages = defineMessages("support", {
     "event.erased": "eliminó los datos de la persona.",
     "event.notSent": "No salió",
     "event.notSentAt": "No salió, {time}",
+    "event.unconfirmedAt": "Sin confirmación, {time}",
     "event.unknownError": "El servicio no dijo por qué",
     "event.redirected": "Llegó a {address}, por el modo de prueba",
     "event.note": "Nota interna, {time}",
@@ -972,6 +993,9 @@ export const supportMessages = defineMessages("support", {
     "composer.failed": "{channel}: no salió",
     "composer.failedHint": "Corrige la dirección y sale de nuevo con el mismo texto.",
     "composer.edit": "Editar el mensaje",
+    "composer.unknown": "No hay confirmación de que haya salido",
+    "composer.unknownHint":
+      "Puede haberle llegado. Confírmalo con la persona antes de escribir otra vez.",
     "composer.theirs": "{name} atiende este caso. Si respondes, sale con tu nombre.",
     "composer.take": "Tomar el caso",
     "composer.noPhone": "No tenemos su teléfono",
@@ -1073,8 +1097,13 @@ export const supportMessages = defineMessages("support", {
     "error.not_waiting": "El caso no está esperando respuesta.",
     "error.empty_message": "El mensaje está vacío.",
     "error.no_subject": "Falta el asunto.",
+    "error.loose_variable":
+      "Hay una variable mal escrita entre llaves dobles. En el texto, insértala con «/».",
     "error.too_many": "Como máximo {limit} personas a la vez.",
     "error.recipients_changed": "La lista de personas cambió. Revísala otra vez.",
+    "error.request_changed":
+      "Con esta solicitud ya salió otro texto. Revisa el historial antes de escribir otra vez.",
+    "error.sending": "Un mensaje de este caso está saliendo. Resuélvelo cuando termine de salir.",
   },
 });
 

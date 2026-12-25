@@ -3,12 +3,13 @@ import { drizzleAdapter as pglite } from "@quickben/db-drizzle/pglite";
 import { drizzleAdapter as postgres } from "@quickben/db-drizzle/postgres";
 import { memoryAdapter } from "@quickben/db-memory";
 import pg from "pg";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 import {
   addNote,
   closeIncident,
   createIncident,
+  eraseSubject,
   mergeCauses,
   runSupport,
   sendGroupReply,
@@ -16,11 +17,16 @@ import {
   setSeverity,
   textToDocument,
 } from "../src";
+import { EVENTS } from "../src/collections";
+import { saveDraft } from "../src/replies";
+import { all } from "../src/store";
 
 import { actionsIn, causeByCode, eventsIn, incidentsIn, onlyIncident, typesIn } from "./read";
-import { actor, second, setup } from "./setup";
+import { actor, breakable, second, sentTo, setup } from "./setup";
 
-import type { DatabaseAdapter } from "@quickben/core";
+import type { EventRecord } from "../src";
+import type { SetupOptions } from "./setup";
+import type { DatabaseAdapter, EmailAdapter } from "@quickben/core";
 
 const url = process.env.QUICKBEN_TEST_POSTGRES_URL;
 const schema = "support_test";
@@ -55,11 +61,14 @@ const message = {
 const times = <T>(count: number, work: (index: number) => Promise<T>) =>
   Promise.all(Array.from({ length: count }, (_, index) => work(index)));
 
-describe.each(adapters)("at the same time on %s", (_name, connect) => {
-  const start = async () => {
-    const db = await connect();
-    opened.push(db);
-    return setup({ db });
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+describe.each(adapters)("at the same time on %s", (name, connect) => {
+  const start = async (options: SetupOptions = {}) => {
+    const connected = await connect();
+    opened.push(connected);
+    const { db, limit } = breakable(connected);
+    return { ...(await setup({ ...options, db })), limit };
   };
 
   it("runs open one incident for each person", async () => {
@@ -145,6 +154,92 @@ describe.each(adapters)("at the same time on %s", (_name, connect) => {
     expect(addresses).toHaveLength(7);
     expect(new Set(addresses).size).toBe(7);
   });
+
+  it("a group request that stops half way reaches the rest when it is repeated", async () => {
+    const { qb, shop, outbox, limit } = await start();
+    const error = vi.spyOn(console, "error").mockReturnValue();
+    for (let index = 0; index < 7; index += 1) shop.order(`u${String(index)}`, "rejected");
+    await runSupport(qb);
+    const ids = (await incidentsIn(qb)).map(({ id }) => id);
+    const group = { ...message, batch: "batch-001", confirmedRecipients: 7 };
+    limit.left = 3;
+    await sendGroupReply(qb, ids, group, actor).catch(() => null);
+    limit.left = Infinity;
+    const { people } = await sendGroupReply(qb, ids, group, actor);
+    expect(new Set(sentTo(outbox)).size).toBe(7);
+    expect(outbox.messages).toHaveLength(7);
+    expect(people).toHaveLength(7);
+    expect(new Set(people.map(({ state }) => state))).toEqual(new Set(["sent", "unknown"]));
+    error.mockRestore();
+  });
+
+  it("nobody closes a case while its message leaves", async () => {
+    const email: EmailAdapter = {
+      name: "slow",
+      send: async () => {
+        await wait(60);
+        return { status: "sent", provider: "slow", id: "1" };
+      },
+    };
+    const { qb, shop } = await start({ email });
+    for (let index = 0; index < 8; index += 1) shop.order(`u${String(index)}`, "rejected");
+    await runSupport(qb);
+    for (const [index, { id }] of (await incidentsIn(qb)).entries()) {
+      await Promise.allSettled([
+        sendReply(qb, id, message, "request-1", actor),
+        wait(index * 5).then(() => closeIncident(qb, id, "Done", second)),
+      ]);
+      const where = { incident: { eq: id }, type: { in: ["sending", "sent", "resolved"] } };
+      const events = await all<EventRecord>(qb, EVENTS, { where, sort: "key" });
+      const order = events.map(({ type }) => type).join();
+      expect(order).toMatch(/^(resolved,)?sending,sent(,resolved)?$/);
+    }
+  });
+
+  it.skipIf(name === "memory")("a run brings back nobody who is being erased", async () => {
+    const { qb, shop } = await start();
+    for (let index = 0; index < 8; index += 1) {
+      const user = `u${String(index)}`;
+      shop.order(user, "rejected");
+      await runSupport(qb);
+      const { id } = (await incidentsIn(qb)).at(-1)!;
+      shop.person(user, { city: "Shelbyville" });
+      await Promise.all([
+        runSupport(qb),
+        addNote(qb, id, "Third call", actor).catch(() => null),
+        eraseSubject(qb, user),
+      ]);
+      shop.orders.length = 0;
+      const erased = (await incidentsIn(qb)).find((incident) => incident.id === id);
+      expect(erased).toMatchObject({ person: null, name: null, email: null });
+      expect(erased?.facts).toEqual({ platform: "ios" });
+    }
+  });
+
+  // In memory a transaction does not wait for another one.
+  it.skipIf(name === "memory")(
+    "nothing is left of a person erased while support writes",
+    async () => {
+      const { qb, shop } = await start();
+      const body = textToDocument("They live in Springfield");
+      for (let index = 0; index < 8; index += 1) {
+        const user = `u${String(index)}`;
+        shop.order(user, "rejected");
+        await runSupport(qb);
+        shop.orders.length = 0;
+        const { id } = (await incidentsIn(qb)).at(-1)!;
+        await Promise.allSettled([
+          saveDraft(qb, id, { channel: "note", body }, actor),
+          eraseSubject(qb, user),
+          saveDraft(qb, id, { channel: "note", body }, second),
+          addNote(qb, id, "They live in Springfield", actor),
+          sendReply(qb, id, { ...message, body }, "request-1", actor),
+        ]);
+        expect(await actionsIn(qb)).toEqual([]);
+        expect(await typesIn(qb, id)).toEqual(["erased"]);
+      }
+    },
+  );
 
   it("a merge and a run leave no incident in the merged cause", async () => {
     const { qb, shop } = await start();

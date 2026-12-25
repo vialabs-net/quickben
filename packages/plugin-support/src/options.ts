@@ -196,7 +196,7 @@ export interface SupportOptions {
     readonly publicUrl: string;
     readonly files: (qb: Quickben) => FileLibrary;
   };
-  /** Called after each change a person makes through the endpoints. */
+  /** Called after each change a person makes through the endpoints. An error is logged. */
   readonly onChange?: (change: SupportChange, qb: Quickben) => void | Promise<void>;
 }
 

@@ -4,16 +4,8 @@ import { z } from "zod";
 import { reviews } from "./deadlines";
 import { messageDocument } from "./document";
 import { supportIcons } from "./options";
-import {
-  actionStates,
-  actorKinds,
-  deadlineKinds,
-  eventTypes,
-  resolvers,
-  severities,
-  statuses,
-} from "./records";
-import { exclusions } from "./replies";
+import { actorKinds, deadlineKinds, eventTypes, resolvers, severities, statuses } from "./records";
+import { exclusions, groupOutcomes, outcomes } from "./replies";
 
 const maybe = z.string().nullable();
 const option = z.object({ id: z.string(), name: z.string() });
@@ -242,6 +234,7 @@ export const incidentOutput = z.object({
       recipient: maybe,
       error: maybe,
       bounced: z.boolean(),
+      unknown: z.boolean(),
     })
     .nullable(),
 });
@@ -301,7 +294,7 @@ export const groupReplyInput = z.object({
 
 export const replyOutput = z.object({
   id: z.string(),
-  state: z.enum(actionStates),
+  state: z.enum(outcomes),
   error: maybe,
 });
 export const previewOutput = z.object({
@@ -314,9 +307,7 @@ export const previewOutput = z.object({
 });
 export const groupReplyOutput = z.object({
   batch: z.string(),
-  sent: z.number(),
-  failed: z.array(z.object({ incident: z.string(), error: maybe })),
-  pending: z.number(),
+  people: z.array(z.object({ incident: z.string(), state: z.enum(groupOutcomes), error: maybe })),
 });
 
 export const peopleQuery = z.object({ search: z.string().max(120).default("") });

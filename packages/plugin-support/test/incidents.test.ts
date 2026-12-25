@@ -17,6 +17,8 @@ import {
   setSeverity,
   setStatus,
 } from "../src";
+import { INCIDENTS } from "../src/collections";
+import { system } from "../src/store";
 
 import { causeByCode, eventsIn, incidentsIn, onlyIncident, typesIn } from "./read";
 import { actor, ago, second, setup, withIncident } from "./setup";
@@ -270,6 +272,25 @@ describe("what the screens read", () => {
     const later = await readBoard(qb, new Date(Date.now() + 48 * 3_600_000));
     expect(later.incidents).toHaveLength(2);
     expect(later.incidents[0]?.deadline).toMatchObject({ overdue: true });
+  });
+
+  it("shows what is due first when there are more cases than it can show", async () => {
+    const { qb } = await withIncident();
+    const { number: first, process, cause } = await onlyIncident(qb);
+    const now = Date.now();
+    for (let index = 1; index <= 1000; index += 1) {
+      const dueAt = new Date(now + index * 3_600_000).toISOString();
+      const openedAt = new Date(now + index).toISOString();
+      const deadlines = { solution: { dueAt } };
+      const subject = `user:x${String(index)}`;
+      const number = first + index;
+      await qb.create(INCIDENTS, { number, process, cause, subject, openedAt, deadlines }, system);
+    }
+    const { total, incidents } = await readBoard(qb);
+    expect([total, incidents.length]).toEqual([1001, 1000]);
+    const numbers = new Set(incidents.map(({ number }) => number));
+    expect(numbers.has(first)).toBe(true);
+    expect(numbers.has(first + 1000)).toBe(false);
   });
 
   it("shows everything about one incident", async () => {

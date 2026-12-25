@@ -1,7 +1,10 @@
 import { NotFoundError, sniffMime, ValidationError } from "@quickben/core";
 
+import { ACTIONS, CAUSES } from "./collections";
 import { stateOf } from "./options";
+import { all } from "./store";
 
+import type { ActionRecord, CauseRecord } from "./records";
 import type { Quickben } from "@quickben/core";
 
 export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
@@ -24,6 +27,26 @@ export async function saveImage(qb: Quickben, bytes: Uint8Array): Promise<{ url:
   }
   const { id } = await library.put({ kind: KIND, bytes, mime });
   return { url: `${publicUrl}/support/images/${id}` };
+}
+
+const imagesIn = (content: unknown): string[] =>
+  Array.from(JSON.stringify(content).matchAll(/\/support\/images\/([\w-]+)/g), ([, id = ""]) => id);
+
+/** Delete the images of the messages of an incident that no other message or saved reply has. */
+export async function eraseImages(qb: Quickben, incident: string): Promise<void> {
+  if (!stateOf(qb).images) return;
+  const own = await all<ActionRecord>(qb, ACTIONS, { where: { incident: { eq: incident } } });
+  const images = new Set(imagesIn(own.map(({ content }) => content.body ?? null)));
+  if (images.size === 0) return;
+  const [others, causes] = await Promise.all([
+    all<ActionRecord>(qb, ACTIONS, { where: { incident: { ne: incident } }, select: ["content"] }),
+    all<CauseRecord>(qb, CAUSES, { select: ["replies"] }),
+  ]);
+  const used = new Set(imagesIn([others.map(({ content }) => content.body ?? null), causes]));
+  const { library } = imagesOf(qb);
+  for (const id of images) {
+    if (!used.has(id) && (await library.info(id))?.kind === KIND) await library.delete(id);
+  }
 }
 
 /** Anyone with the address of an image can read it: mail clients send no session. */

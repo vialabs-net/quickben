@@ -5,6 +5,7 @@ import {
   ChevronDown,
   CircleAlert,
   CircleCheck,
+  CircleHelp,
   Cloud,
   Command,
   CornerDownLeft,
@@ -187,6 +188,18 @@ export function Outcome({
   );
 }
 
+/** The server did not answer. Going on asks with the same request, so nobody gets it twice. */
+export function Lost({ onContinue }: Readonly<{ onContinue: () => void }>) {
+  const { t } = useText();
+  return (
+    <Outcome icon={CircleHelp} title={t("outbox.lost")} text={t("outbox.lostHint")}>
+      <ActionButton look="primary" onClick={onContinue}>
+        {t("outbox.continue")}
+      </ActionButton>
+    </Outcome>
+  );
+}
+
 /** A box of plain text. It keeps what is typed: a message has no spaces at the end. */
 function PlainBox({
   initial,
@@ -244,6 +257,12 @@ function LastMessage({
   const delivery = deliveries[incident.id];
   const { failed, id, status } = incident;
   const person = firstName(incident.name) || personName(incident);
+  const writeAnother = () => {
+    drop(id);
+    message.setRewriting(true);
+    message.clear();
+  };
+  if (delivery?.again && !delivery.result) return <Lost onContinue={delivery.again} />;
   if (delivery && !delivery.result) {
     return (
       <Outcome icon={Send} title={t("outbox.leaving")} text={t("outbox.canUndo")}>
@@ -265,14 +284,7 @@ function LastMessage({
         text={status === "resolved" ? t("composer.closed") : text}
       >
         {review && <ReviewMenu incident={incident} />}
-        <ActionButton
-          onClick={() => {
-            drop(id);
-            message.clear();
-          }}
-        >
-          {t("composer.another")}
-        </ActionButton>
+        <ActionButton onClick={writeAnother}>{t("composer.another")}</ActionButton>
         {onNext && (
           <ActionButton look="primary" icon={ArrowRight} onClick={onNext}>
             {t("case.next")}
@@ -283,6 +295,15 @@ function LastMessage({
   }
   const channel = channels.find((entry) => entry.id === failed?.channel);
   if (!failed || !channel) return null;
+  if (failed.unknown) {
+    return (
+      <Outcome icon={CircleHelp} title={t("composer.unknown")} text={t("composer.unknownHint")}>
+        <ActionButton look="ghost" onClick={writeAnother}>
+          {t("composer.another")}
+        </ActionButton>
+      </Outcome>
+    );
+  }
   const { subject, body, reply } = failed;
   const isEmail = channel.format === "email";
   return (

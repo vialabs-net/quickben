@@ -3,6 +3,7 @@
 import {
   ArrowRight,
   Check,
+  CircleHelp,
   ClockAlert,
   Footprints,
   Lock,
@@ -37,10 +38,14 @@ function Message({ event }: Readonly<{ event: IncidentEvent }>) {
   const { i18n, t } = useText();
   const [isOpen, setOpen] = useState(false);
   const { data, body, actorName, at } = event;
-  const isFailed = event.type === "send_failed";
+  const isUnknown = data.unknown === true;
+  const isFailed = event.type === "send_failed" && !isUnknown;
   const text = body ?? "";
   const time = clock(i18n, at);
-  const state = isFailed ? t("event.notSentAt", { time }) : time;
+  const [Icon, state] = ((): [LucideIcon, string] => {
+    if (isUnknown) return [CircleHelp, t("event.unconfirmedAt", { time })];
+    return isFailed ? [MailX, t("event.notSentAt", { time })] : [Check, time];
+  })();
   const problem = isText(data.error) ? data.error : t("event.unknownError");
   return (
     <li className="qbs-event-card">
@@ -50,7 +55,7 @@ function Message({ event }: Readonly<{ event: IncidentEvent }>) {
           <span className="qbs-mail-top">
             <b>{isText(data.subject) ? data.subject : t("composer.body")}</b>
             <span className="qbs-mail-state">
-              {isFailed ? <MailX {...line(14)} /> : <Check {...line(13)} />}
+              <Icon {...line(14)} />
               {state}
             </span>
           </span>

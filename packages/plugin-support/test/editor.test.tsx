@@ -6,7 +6,7 @@ import { toMessage } from "../src/admin/editor-content";
 
 import { choose, click, editorOf, openConsole, seen, type } from "./console";
 import { causeByCode } from "./read";
-import { images } from "./setup";
+import { images, PNG } from "./setup";
 
 import type { OpenOptions } from "./console";
 import type { Editor } from "@tiptap/core";
@@ -111,11 +111,8 @@ describe("the editor of a message", () => {
     });
     await seen("Use an image of up to 5 MB");
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
-    const bytes = Uint8Array.from([
-      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52,
-    ]);
     fireEvent.change(input, {
-      target: { files: [new File([bytes], "a.png", { type: "image/png" })] },
+      target: { files: [new File([PNG], "a.png", { type: "image/png" })] },
     });
     await waitFor(() => {
       expect(types(editor)).toContain("image");

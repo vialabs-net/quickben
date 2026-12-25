@@ -1,3 +1,4 @@
+import { handleEndpointRequest } from "@quickben/core/http";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -22,8 +23,9 @@ import {
 import { saveDraft } from "../src/replies";
 
 import { actionsIn, causeByCode, eventsIn, incidentsIn, onlyIncident } from "./read";
-import { actor, hour, setup, withIncident } from "./setup";
+import { actor, ana, hour, images, PNG, setup, withIncident } from "./setup";
 
+import type { MessageDocument } from "../src";
 import type { Quickben } from "@quickben/core";
 
 const cause = {
@@ -181,6 +183,28 @@ describe("a person", () => {
     expect(open.map(({ subject }) => subject)).toEqual(["user:u3", "user:u10"]);
   });
 
+  it("keeps an open case when the other person only has it solved", async () => {
+    const { qb, shop } = await setup();
+    const order = shop.order("u1", "rejected");
+    shop.order("u2", "rejected");
+    await runSupport(qb);
+    const [, solved] = await incidentsIn(qb);
+    await closeIncident(qb, solved!.id, "Paid", actor);
+    await moveSubject(qb, "u1", "u2");
+    expect(await incidentsIn(qb)).toMatchObject([
+      { status: "new", person: "u2", subject: "user:u2" },
+      { status: "resolved", person: "u2", resolution: { text: "Paid" } },
+    ]);
+    // The open one follows what the detector sees now.
+    shop.orders.length = 0;
+    shop.orders.push({ ...order, user: "u2", status: "shipped" });
+    await runSupport(qb);
+    expect(await incidentsIn(qb)).toMatchObject([
+      { status: "resolved", resolution: { type: "done" } },
+      { resolution: { text: "Paid" } },
+    ]);
+  });
+
   it("is erased from every field, and the figures of the cause stay", async () => {
     const { qb, shop, outbox } = await setup();
     const secret = "Zoe Secret";
@@ -224,6 +248,52 @@ describe("a person", () => {
     expect(await readIncident(qb, id, actor)).toMatchObject({ name: null, events: [{}] });
     await runSupport(qb);
     expect(await incidentsIn(qb)).toHaveLength(2);
+  });
+
+  it("takes the images of their emails, but not the ones that others also got", async () => {
+    const { qb, config, shop } = await setup({ support: { images } });
+    for (const user of ["u1", "u2"]) shop.order(user, "rejected");
+    await runSupport(qb);
+    const [own, other] = await incidentsIn(qb);
+    const upload = async () => {
+      const request = new Request("http://shop.example/api/support/images", {
+        method: "POST",
+        headers: { "content-type": "image/png" },
+        body: PNG,
+      });
+      const response = await handleEndpointRequest(config, request, { user: ana });
+      return ((await response?.json()) as { url: string }).url;
+    };
+    const [alone, shared, saved] = [await upload(), await upload(), await upload()];
+    const withImages = (...urls: string[]) => ({
+      ...message,
+      body: {
+        type: "doc",
+        content: urls.map((src) => ({ type: "image", attrs: { src, alt: "Steps" } })),
+      } as MessageDocument,
+    });
+    await sendReply(qb, own!.id, withImages(alone, shared, saved), "request-1", actor);
+    await sendReply(qb, other!.id, withImages(shared), "request-1", actor);
+    const { id, replies } = await causeByCode(qb, "ORD-REJECTED");
+    await updateCause(qb, id, { replies: [{ ...replies[0]!, body: withImages(saved).body }] });
+    await eraseSubject(qb, "u1");
+    const read = async (url: string) => {
+      const request = new Request(url.replace("https", "http"));
+      return (await handleEndpointRequest(config, request, { user: null }))?.status;
+    };
+    expect(await read(alone)).toBe(404);
+    expect(await read(shared)).toBe(200);
+    expect(await read(saved)).toBe(200);
+  });
+
+  it("keeps nothing that is written after", async () => {
+    const { qb, id } = await withIncident();
+    await eraseSubject(qb, "u1");
+    const refused = { reason: "erased" };
+    await expect(addNote(qb, id, "They live here", actor)).rejects.toMatchObject(refused);
+    await expect(saveDraft(qb, id, message, actor)).rejects.toMatchObject(refused);
+    await expect(sendReply(qb, id, message, "request-1", actor)).rejects.toMatchObject(refused);
+    expect(await actionsIn(qb)).toEqual([]);
   });
 
   it("closes their open incident without counting it as solved", async () => {

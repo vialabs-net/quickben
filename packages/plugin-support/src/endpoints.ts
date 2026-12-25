@@ -3,6 +3,7 @@ import { readBytes } from "@quickben/core/http";
 
 import { readBoard, readIncident, readOptions, userEmail, userName } from "./board";
 import { createCause, listCauses, mergeCauses, readCause, updateCause } from "./causes";
+import { report } from "./errors";
 import { IMAGE_MAX_BYTES, readImage, saveImage } from "./images";
 import {
   addNote,
@@ -20,6 +21,7 @@ import {
 } from "./incidents";
 import {
   clearDraft,
+  outcomeOf,
   previewReply,
   readDraft,
   saveDraft,
@@ -62,7 +64,13 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
     operation: string,
     target: string | null,
   ) => {
-    if (ctx.user) await state.onChange?.({ operation, target, user: ctx.user, req: ctx.req }, qb);
+    if (!ctx.user) return;
+    try {
+      await state.onChange?.({ operation, target, user: ctx.user, req: ctx.req }, qb);
+    } catch (error) {
+      // It is done: an error would make the person do it again.
+      report(`onChange failed after ${operation}`, error);
+    }
   };
 
   /** An endpoint that changes one record and answers `{ ok: true }`. */
@@ -281,7 +289,7 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
         const actor = await staff(call);
         const sent = await sendReply(call.qb, params.id, message, requestKey, actor);
         await changed(call, "support.reply.send", params.id);
-        return { id: sent.id, state: sent.state, error: sent.error };
+        return { id: sent.id, state: outcomeOf(sent), error: sent.error };
       },
     }),
     defineEndpoint({
@@ -321,7 +329,7 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
       operationId: "support.reply.group",
       summary: "Write the same message to the people of several incidents",
       description:
-        "`confirmedRecipients` is the number of people the user was shown: when it is another one now, nothing is sent. Repeating the same `batch` finishes it.",
+        "`confirmedRecipients` is the number of people the user was shown: when it is another one now, nothing is sent. Repeating the same `batch` writes only to the people it did not reach yet.",
       input: { body: schemas.groupReplyInput },
       output: schemas.groupReplyOutput,
       handler: async (call) => {

@@ -9,6 +9,7 @@ import {
   Change,
   detectionKeyOf,
   first,
+  isLeaving,
   logPast,
   openIncident,
   openKeyOf,
@@ -221,6 +222,8 @@ async function apply(qb: Quickben, target: Target, causeId: string | null): Prom
   });
   if (holder && isAway(holder, target)) return letGo(qb, holder, signal);
   const decision = decide(holder, signal, now);
+  // The next run closes it.
+  if (holder && decision === "close" && (await isLeaving(qb, holder.id, now))) return "nothing";
   const cause = await causeFor(qb, signal, causeId);
   const change = holder && new Change(qb, holder);
   if (decision === "replace") await change?.set({ detectionKey: null }).save();
@@ -292,8 +295,17 @@ export async function detectProcess(
   const causes = await all<CauseRecord>(qb, CAUSES, { where: { process: { eq: process.id } } });
   const causeIds = new Map(causes.map(({ id, code }) => [code, id]));
 
+  const fail = (error: unknown) => {
+    result.failed += 1;
+    result.error = messageOf(error);
+  };
   for (const detect of detectorsOf(process)) {
-    const observations = await detect({ now, open, qb });
+    let observations: readonly Observation[] = [];
+    try {
+      observations = await detect({ now, open, qb });
+    } catch (error) {
+      fail(error);
+    }
     result.observed += observations.length;
     for (const observation of observations) {
       const target = { process, observation, facts: cleanFacts(state, observation.facts), now };
@@ -304,8 +316,7 @@ export async function detectProcess(
       try {
         count(result, await atomic(qb, (tx) => apply(tx, target, causeId)));
       } catch (error) {
-        result.failed += 1;
-        result.error = messageOf(error);
+        fail(error);
       }
     }
   }

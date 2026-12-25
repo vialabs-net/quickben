@@ -14,9 +14,17 @@ export type RefusalReason =
   | "no_recipient"
   | "empty_message"
   | "no_subject"
+  | "loose_variable"
   | "no_group"
   | "too_many"
-  | "recipients_changed";
+  | "recipients_changed"
+  | "request_changed"
+  | "sending";
+
+/** Log a failure that must not reach the person: what they asked for is already done. */
+export const report = (message: string, error: unknown): void => {
+  console.error(`[quickben] support: ${message}`, error);
+};
 
 /** The operation is valid but not in the current state. */
 export class SupportError extends QuickbenError {

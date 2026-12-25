@@ -1,18 +1,14 @@
 import { handleEndpointRequest } from "@quickben/core/http";
 import { generateOpenApi } from "@quickben/openapi";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { textToDocument, updateCause } from "../src";
+import { runSupport, textToDocument, updateCause } from "../src";
 
 import { causeByCode, onlyIncident } from "./read";
-import { ana, images, outsider, setup } from "./setup";
+import { ana, images, outsider, PNG, setup } from "./setup";
 
 import type { SupportChange, SupportOptions } from "../src";
 import type { QuickbenUser } from "@quickben/core";
-
-const PNG = Uint8Array.from([
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52,
-]);
 
 async function api(support: Partial<SupportOptions> = {}) {
   const changes: SupportChange[] = [];
@@ -136,6 +132,28 @@ describe("the API", () => {
       ["support.incident.reopen", id],
     ]);
     expect(changes[0]?.user).toEqual(ana);
+  });
+
+  it("answers that a message left even when the app fails to keep a trace", async () => {
+    const error = vi.spyOn(console, "error").mockReturnValue();
+    const { qb, shop, call, outbox } = await api({
+      onChange: () => Promise.reject(new Error("The audit log is down")),
+    });
+    shop.order("u1", "rejected");
+    await runSupport(qb);
+    const { id } = await onlyIncident(qb);
+    const reply = { channel: "email", subject: "Hi", body };
+    const one = { ...reply, requestKey: "request-1" };
+    const sent = await call("POST", `/support/incidents/${id}/replies`, one);
+    expect(sent).toMatchObject({ status: 200, data: { state: "sent" } });
+    const group = { ...reply, batch: "batch-001", incidents: [id], confirmedRecipients: 1 };
+    const all = await call("POST", "/support/replies", group);
+    expect(all).toMatchObject({ status: 200, data: { people: [{ state: "sent" }] } });
+    const other = { ...one, subject: "Another subject" };
+    expect((await call("POST", `/support/incidents/${id}/replies`, other)).status).toBe(409);
+    expect(outbox.messages).toHaveLength(2);
+    expect(error).toHaveBeenCalledTimes(2);
+    error.mockRestore();
   });
 
   it("edits the catalog and says what the screens need", async () => {

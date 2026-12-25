@@ -22,9 +22,22 @@ export interface Delivery {
   readonly sending?: readonly string[];
   readonly isSending?: boolean;
   readonly result?: GroupResult;
+  /** Ask again with the same request, which never repeats a message. It is here after an answer. */
+  readonly again?: () => void;
   /** The one that left before for the same case or group. */
   readonly before: Delivery | undefined;
 }
+
+/**
+ * Whether nothing left. After an attempt without an answer only the plugin knows it, and then it
+ * says the reason.
+ */
+const isRefused = (error: unknown, isFirst: boolean): boolean =>
+  error instanceof ApiError &&
+  error.status >= 400 &&
+  error.status < 500 &&
+  ![408, 429].includes(error.status) &&
+  (isFirst || error.reason !== null);
 
 type Deliveries = Readonly<Record<string, Delivery>>;
 
@@ -37,11 +50,9 @@ const changed = (current: Deliveries, key: string, delivery?: Delivery | null): 
  * The messages on their way out, by case or group. They leave after {@link GRACE}, also when the
  * person goes to another screen of the console.
  */
-export function useOutboxState(onError: (error: unknown) => void) {
+export function useOutboxState(onError: (error: unknown, isLost: boolean) => void) {
   const [deliveries, setDeliveries] = useState<Deliveries>({});
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  // Kept until the server answers: sending again after a lost answer does not repeat the message.
-  const requests = useRef(new Map<string, string>());
   const isLeaving = Object.values(deliveries).some(({ result }) => !result);
   useEffect(() => {
     if (!isLeaving) return;
@@ -73,26 +84,26 @@ export function useOutboxState(onError: (error: unknown) => void) {
     next: Pick<Delivery, "ids" | "message" | "sending">,
     work: (request: string) => Promise<GroupResult | null>,
   ) => {
-    const request = requests.current.get(key) ?? crypto.randomUUID();
-    requests.current.set(key, request);
+    const request = crypto.randomUUID();
     const before = deliveries[key]?.result && deliveries[key];
     const delivery = { ...next, before };
     put(key, delivery);
-    const send = async () => {
+    const send = async (isFirst: boolean) => {
+      const again = () => void send(false);
       put(key, { ...delivery, isSending: true });
       try {
         const result = await work(request);
-        requests.current.delete(key);
-        put(key, result && { ...delivery, result });
+        put(key, result && { ...delivery, result, again });
       } catch (error) {
-        if (error instanceof ApiError && error.status > 0) requests.current.delete(key);
-        goBack(key);
-        onError(error);
+        const isLost = !isRefused(error, isFirst);
+        if (isLost) put(key, { ...delivery, again });
+        else goBack(key);
+        onError(error, isLost);
       }
     };
     timers.current.set(
       key,
-      setTimeout(() => void send(), GRACE),
+      setTimeout(() => void send(true), GRACE),
     );
   };
   return { deliveries, deliver, undo, drop };

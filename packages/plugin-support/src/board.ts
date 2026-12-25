@@ -17,6 +17,8 @@ import type { Board, IncidentDetail, SupportOptionsData } from "./schemas";
 import type { LocalizedText, Quickben, QuickbenUser } from "@quickben/core";
 
 const BOARD_LIMIT = 1000;
+/** After every date: first the open ones, then the resolved ones. */
+const LAST = { open: "9", resolved: "99" };
 const RELATED_LIMIT = 10;
 
 export async function userName(qb: Quickben, user: QuickbenUser): Promise<string> {
@@ -138,7 +140,10 @@ function cardOf(
   };
 }
 
-/** Open incidents of every process and the ones resolved today. The screens filter and sort them. */
+/**
+ * Open incidents of every process and the ones resolved today, at most 1000: the ones due first.
+ * The screens filter and sort them.
+ */
 export async function readBoard(qb: Quickben, now = new Date()): Promise<Board> {
   const state = stateOf(qb);
   const timeZone = timeZoneOf(qb);
@@ -147,11 +152,23 @@ export async function readBoard(qb: Quickben, now = new Date()): Promise<Board> 
     process: { in: [...state.processes.keys()] },
     or: [{ status: { ne: "resolved" } }, { resolvedAt: { gte: today ?? now.toISOString() } }],
   };
-  const [incidents, causes, total] = await Promise.all([
-    all<IncidentRecord>(qb, INCIDENTS, { where, sort: "-openedAt", limit: BOARD_LIMIT }),
+  const [every, causes] = await Promise.all([
+    all<IncidentRecord>(qb, INCIDENTS, { where, select: ["status", "deadlines"] }),
     all<CauseRecord>(qb, CAUSES, { select: ["title", "unclassified"] }),
-    qb.count(INCIDENTS, { where }, system),
   ]);
+  const urgent = every
+    .map(({ id, status, deadlines }) => ({
+      id,
+      dueAt:
+        currentDeadline(status, deadlines, now)?.dueAt ??
+        LAST[status === "resolved" ? "resolved" : "open"],
+    }))
+    .toSorted((a, b) => a.dueAt.localeCompare(b.dueAt))
+    .slice(0, BOARD_LIMIT);
+  const incidents = await all<IncidentRecord>(qb, INCIDENTS, {
+    where: { id: { in: urgent.map(({ id }) => id) } },
+    sort: "-openedAt",
+  });
   const causeById = new Map(causes.map((cause) => [cause.id, cause]));
   return {
     incidents: incidents.map((incident) => ({
@@ -160,7 +177,7 @@ export async function readBoard(qb: Quickben, now = new Date()): Promise<Board> 
         (term) => typeof term === "string",
       ),
     })),
-    total,
+    total: every.length,
   };
 }
 

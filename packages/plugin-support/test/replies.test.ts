@@ -11,18 +11,20 @@ import {
   setContact,
   textToDocument,
 } from "../src";
-import { ACTIONS } from "../src/collections";
 import { clearDraft, saveDraft } from "../src/replies";
-import { system } from "../src/store";
 
 import { actionsIn, eventsIn, incidentsIn, onlyIncident, typesIn } from "./read";
-import { actor, refusing, second, sentTo, setup, withIncident } from "./setup";
+import { actor, breakable, refusing, second, sentTo, setup, withIncident } from "./setup";
 
+import type { Block, MessageDocument } from "../src/document";
 import type { SetupOptions } from "./setup";
 import type { EmailAdapter } from "@quickben/core";
 
 const body = textToDocument("Hi {{name}}, about your {{step}}");
 const message = { channel: "email", subject: "Your {{step}}", body };
+
+const typed: Block = { type: "paragraph", content: [{ type: "text", text: "Hi {{name}}" }] };
+const withBlock = (block: Block): MessageDocument => ({ type: "doc", content: [block] });
 
 describe("a reply", () => {
   it("leaves once, meets the first deadline and waits for the person", async () => {
@@ -114,35 +116,74 @@ describe("a reply", () => {
       },
     };
     const { qb, id } = await withIncident({ email });
-    await expect(sendReply(qb, id, message, "request-1", actor)).rejects.toThrow("connection");
-    expect(await sendReply(qb, id, message, "request-1", actor)).toMatchObject({
-      state: "sending",
-    });
-    await runSupport(qb, new Date(Date.now() + 16 * 60_000));
-    expect(await sendReply(qb, id, message, "request-1", actor)).toMatchObject({
-      state: "failed",
-    });
+    const send = () => sendReply(qb, id, message, "request-1", actor);
+    for (let index = 0; index < 2; index += 1) {
+      expect(await send()).toMatchObject({ state: "failed", content: { unknown: true } });
+    }
     expect(calls).toBe(1);
     expect((await eventsIn(qb)).at(-1)).toMatchObject({
       type: "send_failed",
       data: { unknown: true },
     });
+    expect(await readIncident(qb, id, actor)).toMatchObject({
+      status: "new",
+      undelivered: null,
+      failed: { unknown: true, error: null },
+    });
   });
 
-  it("expires when it was approved and did not leave in time", async () => {
-    const { qb, id, outbox } = await withIncident();
-    const { id: action } = await sendReply(qb, id, message, "request-1", actor);
-    await qb.update(
-      ACTIONS,
-      action,
-      { state: "approved", expiresAt: new Date(Date.now() - 1000).toISOString() },
-      system,
-    );
-    await runSupport(qb);
+  it("is settled by a later run when its outcome could not be saved", async () => {
+    const { db, limit } = breakable();
+    const { qb, id, outbox } = await withIncident({ db });
+    limit.left = 1;
     expect(await sendReply(qb, id, message, "request-1", actor)).toMatchObject({
-      state: "expired",
+      state: "sending",
+    });
+    limit.left = Infinity;
+    expect((await readIncident(qb, id, actor)).failed).toMatchObject({ unknown: true });
+    await expect(closeIncident(qb, id, "Done", actor)).rejects.toMatchObject({ reason: "sending" });
+    const later = new Date(Date.now() + 16 * 60_000);
+    expect(await runSupport(qb, later)).toMatchObject({ staleActions: 1 });
+    expect(await actionsIn(qb)).toMatchObject([{ state: "failed", content: { unknown: true } }]);
+    expect(outbox.messages).toHaveLength(1);
+  });
+
+  it("is refused when its request already has another text", async () => {
+    const { qb, id, outbox } = await withIncident();
+    await sendReply(qb, id, message, "request-1", actor);
+    const other = { ...message, body: textToDocument("Another text") };
+    await expect(sendReply(qb, id, other, "request-1", actor)).rejects.toMatchObject({
+      reason: "request_changed",
+      status: 409,
     });
     expect(outbox.messages).toHaveLength(1);
+  });
+
+  it("keeps its case open until it leaves", async () => {
+    let arrive = (): void => undefined;
+    const leaving = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    const email: EmailAdapter = {
+      name: "slow",
+      send: async () => {
+        await leaving;
+        return { status: "sent", provider: "slow", id: "1" };
+      },
+    };
+    const { qb, id, shop } = await withIncident({ email });
+    const sent = sendReply(qb, id, message, "request-1", actor);
+    await expect.poll(async () => (await actionsIn(qb)).length).toBe(1);
+    await expect(closeIncident(qb, id, "Done", second)).rejects.toMatchObject({
+      reason: "sending",
+    });
+    shop.orders[0]!.status = "shipped";
+    await runSupport(qb);
+    expect(await onlyIncident(qb)).toMatchObject({ status: "new" });
+    arrive();
+    await sent;
+    await runSupport(qb);
+    expect(await onlyIncident(qb)).toMatchObject({ status: "resolved", reopened: 0 });
   });
 
   it("goes through the channels of the app, in plain text", async () => {
@@ -160,6 +201,18 @@ describe("a reply", () => {
     ["no_subject", { ...message, subject: " " }],
     ["no_recipient", { channel: "sms", body }],
     ["incomplete", { ...message, body: textToDocument("Your receipt {{receipt}}") }],
+    ["loose_variable", { ...message, subject: "Hi {{first name}}" }],
+    ["loose_variable", { ...message, body: withBlock(typed) }],
+    [
+      "loose_variable",
+      {
+        ...message,
+        body: withBlock({
+          type: "button",
+          attrs: { label: "{{name}}", href: "https://example.com" },
+        }),
+      },
+    ],
   ])("is refused with %s", async (reason, reply) => {
     const { qb, id } = await withIncident();
     await expect(sendReply(qb, id, reply, "request-1", actor)).rejects.toMatchObject({ reason });
@@ -218,10 +271,43 @@ describe("a message to a group", () => {
       details: { recipients: 2 },
     });
     expect(outbox.messages).toHaveLength(0);
-    expect(await send(2)).toEqual({ batch: "batch-001", sent: 2, failed: [], pending: 0 });
+    const states = ({ people }: { people: { state: string }[] }) =>
+      people.map(({ state }) => state).toSorted((a, b) => a.localeCompare(b));
+    const all = ["left_out", "left_out", "left_out", "sent", "sent"];
+    expect(states(await send(2))).toEqual(all);
     // The incidents wait now, and the batch is still the same.
-    expect(await send(2)).toMatchObject({ sent: 2 });
+    expect(states(await send(2))).toEqual(all);
     expect(outbox.messages).toHaveLength(2);
+    const fewer = { ...message, batch: "batch-001", confirmedRecipients: 1 };
+    await expect(sendGroupReply(qb, ids.slice(1), fewer, actor)).rejects.toMatchObject({
+      reason: "request_changed",
+    });
+  });
+
+  it("does not go to who got it solved after the count", async () => {
+    const outbox: string[] = [];
+    let solve: (() => Promise<void>) | null = null;
+    const email: EmailAdapter = {
+      name: "slow",
+      send: async ({ to }) => {
+        outbox.push(String(to));
+        await solve?.();
+        solve = null;
+        return { status: "sent", provider: "slow", id: "1" };
+      },
+    };
+    const { qb, shop } = await setup({ email });
+    for (let index = 0; index < 6; index += 1) shop.order(`u${String(index)}`, "rejected");
+    await runSupport(qb);
+    const incidents = await incidentsIn(qb);
+    const last = incidents.at(-1)!;
+    solve = () => closeIncident(qb, last.id, "Done", second);
+    const ids = incidents.map(({ id }) => id);
+    const group = { ...message, batch: "batch-001", confirmedRecipients: 6 };
+    const { people } = await sendGroupReply(qb, ids, group, actor);
+    expect(outbox).toHaveLength(5);
+    expect(people.find(({ incident }) => incident === last.id)?.state).toBe("left_out");
+    expect((await incidentsIn(qb)).at(-1)).toMatchObject({ status: "resolved", reopened: 0 });
   });
 
   it("has a limit and needs a channel for groups", async () => {
@@ -250,11 +336,13 @@ describe("a message to a group", () => {
     const { email, outbox, refused } = refusing("u4@example.com", true);
     const { qb, ids } = await group({ email });
     const first = { ...message, batch: "batch-001", confirmedRecipients: 2 };
-    const { failed } = await sendGroupReply(qb, ids, first, actor);
+    const { people } = await sendGroupReply(qb, ids, first, actor);
     refused.clear();
     const retry = { ...message, batch: "batch-002", confirmedRecipients: 1 };
-    const left = failed.map(({ incident }) => incident);
-    expect(await sendGroupReply(qb, left, retry, actor)).toMatchObject({ sent: 1, failed: [] });
+    const left = people.flatMap(({ incident, state }) => (state === "failed" ? [incident] : []));
+    expect(await sendGroupReply(qb, left, retry, actor)).toMatchObject({
+      people: [{ state: "sent" }],
+    });
     expect(sentTo(outbox)).toEqual(["u1@example.com", "u4@example.com"]);
   });
 });

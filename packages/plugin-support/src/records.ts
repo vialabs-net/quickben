@@ -200,6 +200,10 @@ export interface ActionContent {
   readonly redirectedTo?: string;
   /** The provider refused the address. */
   readonly bounced?: boolean;
+  /** Nobody knows whether it left. */
+  readonly unknown?: boolean;
+  /** Hash of the request, to refuse its key with another message. */
+  readonly request?: string;
 }
 
 export interface ActionRecord extends System {

@@ -15,6 +15,7 @@ import {
   changeIncident,
   first,
   isErased,
+  isLeaving,
   openIncident,
   openKeyOf,
   reopenIncident,
@@ -40,6 +41,12 @@ export function processOf(qb: Quickben, id: string): SupportProcess {
 function assertOpen({ incident }: Change): void {
   if (incident.status === "resolved") {
     throw new SupportError("resolved", "The incident is closed. Reopen it first");
+  }
+}
+
+export function assertKnown(incident: IncidentRecord): void {
+  if (isErased(incident)) {
+    throw new SupportError("erased", "The person of this incident was erased");
   }
 }
 
@@ -224,6 +231,7 @@ export async function addNote(
   actor: StaffActor,
 ): Promise<void> {
   await changeIncident(qb, id, (change) => {
+    assertKnown(change.incident);
     change.log(actor, "note", { body });
   });
 }
@@ -260,9 +268,13 @@ export async function closeIncident(
   reason: string,
   actor: StaffActor,
 ): Promise<void> {
-  await changeIncident(qb, id, (change) => {
+  await changeIncident(qb, id, async (change) => {
     assertOpen(change);
-    resolveIncident(change, actor, { type: "staff", text: reason }, new Date());
+    const now = new Date();
+    if (await isLeaving(change.qb, id, now)) {
+      throw new SupportError("sending", "A message of this incident is on its way out");
+    }
+    resolveIncident(change, actor, { type: "staff", text: reason }, now);
   });
 }
 
@@ -282,9 +294,7 @@ export async function openAgain(
 
 /** Refuses a closed incident that cannot open again. Returns its cause. */
 export async function assertReopens({ qb, incident }: Change): Promise<CauseRecord> {
-  if (isErased(incident)) {
-    throw new SupportError("erased", "The person of this incident was erased");
-  }
+  assertKnown(incident);
   const cause = await causeOf(qb, incident.cause);
   if (!cause) throw new NotFoundError("The cause of the incident does not exist");
   await refuseSecond(qb, incident, cause.id);

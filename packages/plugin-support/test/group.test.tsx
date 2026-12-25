@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   closeIncident,
@@ -14,7 +14,7 @@ import {
 
 import { choose, click, leave, openConsole, press, seen, threePeople, type } from "./console";
 import { causeByCode, incidentsIn } from "./read";
-import { actor, ago, hour, refusing, sentTo } from "./setup";
+import { actor, ago, breakable, hour, refusing, sentTo } from "./setup";
 
 import type { IncidentRecord } from "../src";
 import type { OpenOptions } from "./console";
@@ -174,6 +174,42 @@ describe("the message for a group", () => {
     await leave();
     await seen("3 emails sent");
     expect(sentTo(outbox)).toEqual(["ada@example.com", "grace@example.com", "hedy@new.example"]);
+  });
+
+  it("shows who is left when the server stops half way, and goes on with them", async () => {
+    const error = vi.spyOn(console, "error").mockReturnValue();
+    const { db, limit } = breakable();
+    const { outbox } = await openGroup({ db });
+    await within(await screen.findByRole("list")).findByText("Without an email");
+    await sendTo(3);
+    const dialog = await screen.findByRole("dialog", { name: "Send 3 emails?" });
+    click("button", "Send 3 emails", dialog);
+    await seen("Sending 3 emails…");
+    limit.left = 1;
+    await leave();
+    await seen("0 emails sent");
+    expect(within(side()).getAllByText("Not sent yet")).toHaveLength(2);
+    expect(within(side()).getAllByText("Not confirmed")).toHaveLength(1);
+    expect(within(side()).queryByText("Sent")).toBeNull();
+    limit.left = Infinity;
+    click("button", "Continue");
+    await seen("2 emails sent");
+    expect(within(side()).getAllByText("Not confirmed")).toHaveLength(1);
+    expect(sentTo(outbox)).toEqual(["ada@example.com", "grace@example.com", "hedy@example.com"]);
+    error.mockRestore();
+  });
+
+  it("goes on with the same request when the answer is lost", async () => {
+    const { network, outbox } = await openGroup();
+    await within(await screen.findByRole("list")).findByText("Without an email");
+    network.isLosing = true;
+    await confirm(3);
+    await screen.findByRole("button", { name: "Continue" });
+    expect(within(side()).queryByText("Sent")).toBeNull();
+    network.isLosing = false;
+    click("button", "Continue");
+    await seen("3 emails sent");
+    expect(outbox.messages).toHaveLength(3);
   });
 
   it("is for the people seen when it was opened", async () => {

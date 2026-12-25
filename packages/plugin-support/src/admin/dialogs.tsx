@@ -52,6 +52,8 @@ export function ResolveDialog({
   // By default, only to who asked for help or already got a message.
   const isWaiting = incident && (incident.detectedCause === null || isAnswered(incident));
   const tells = goodbye !== null && (isTelling ?? isWaiting === true);
+  const delivery = outbox.deliveries[card.id];
+  const isLeaving = delivery !== undefined && !delivery.result;
   const path = paths.incident(card.id);
   const person = firstName(card.name) || t("case.anonymous");
   const resolve = async () => {
@@ -90,10 +92,11 @@ export function ResolveDialog({
       title={t("resolve.title")}
       sub={card.name}
       action={t(tells ? "resolve.andTell" : "action.resolve")}
-      disabled={cause === null || reason === ""}
+      disabled={cause === null || reason === "" || isLeaving}
       onSubmit={submit}
       onClose={onClose}
     >
+      {isLeaving && <p className="qbs-hint">{t("error.sending")}</p>}
       <Field label={t("filter.cause")} group>
         <CauseInput
           process={card.process}
@@ -305,7 +308,8 @@ export function ContactDialog({
   const [email, setEmail] = useState(current ?? "");
   const value = email.trim();
   const isAgain = channels.some(
-    ({ id: channel, format }) => channel === failed?.channel && format === "email",
+    ({ id: channel, format }) =>
+      channel === failed?.channel && !failed.unknown && format === "email",
   );
   const submit = async () => {
     await send("PUT", `${paths.incident(id)}/contact`, { email: value });

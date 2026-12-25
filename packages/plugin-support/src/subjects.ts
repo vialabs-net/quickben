@@ -1,4 +1,5 @@
 import { ACTIONS, EVENTS, INCIDENTS } from "./collections";
+import { eraseImages } from "./images";
 import { stateOf } from "./options";
 import {
   all,
@@ -23,16 +24,13 @@ const replaceId = (key: string, from: string, to: string): string =>
     .map((part) => (part === from ? to : part))
     .join("");
 
-async function rivalOf(
+async function holderOf(
   { qb, incident }: Change,
-  keys: Pick<IncidentRecord, "openKey" | "detectionKey">,
-) {
-  for (const field of ["openKey", "detectionKey"] as const) {
-    const key = keys[field];
-    const other = key && (await first<IncidentRecord>(qb, INCIDENTS, { [field]: { eq: key } }));
-    if (other && other.id !== incident.id) return other;
-  }
-  return null;
+  field: "openKey" | "detectionKey",
+  key: string | null,
+): Promise<IncidentRecord | null> {
+  const holder = key && (await first<IncidentRecord>(qb, INCIDENTS, { [field]: { eq: key } }));
+  return holder && holder.id !== incident.id ? holder : null;
 }
 
 /**
@@ -50,17 +48,24 @@ export async function moveSubject(qb: Quickben, from: string, to: string): Promi
       const { incident } = change;
       const move = (key: string | null) => (key === null ? null : replaceId(key, from, to));
       const keys = { openKey: move(incident.openKey), detectionKey: move(incident.detectionKey) };
-      const rival = await rivalOf(change, keys);
       change.set({ subject: replaceId(incident.subject, from, to), person: to });
-      if (!rival) {
-        change.set(keys);
+      const follower = await holderOf(change, "detectionKey", keys.detectionKey);
+      if (incident.status === "resolved") {
+        change.set(follower ? { detectionKey: null } : keys);
         return;
       }
-      change.set({ detectionKey: null });
-      if (incident.status !== "resolved") {
-        const resolution = { type: "duplicate", number: rival.number } as const;
+      const rival = await holderOf(change, "openKey", keys.openKey);
+      const open = rival ?? (follower?.status === "resolved" ? null : follower);
+      if (open) {
+        change.set({ detectionKey: null });
+        const resolution = { type: "duplicate", number: open.number } as const;
         resolveIncident(change, SYSTEM, resolution, new Date());
+        return;
       }
+      if (follower) {
+        await change.qb.update(INCIDENTS, follower.id, { detectionKey: null }, system);
+      }
+      change.set(keys);
     });
   }
   return incidents.length;
@@ -88,8 +93,9 @@ async function anonymousResolution(
 
 /**
  * Erase what support knows about a person: their name and contact, the context, the data, the
- * notes and messages, and the history. The incidents stay with their cause, their dates and
- * the facts marked `anonymous`, so the figures of each cause do not change.
+ * notes, the messages with the images that nothing else has, and the history. The incidents stay
+ * with their cause, their dates and the facts marked `anonymous`, so the figures of each cause do
+ * not change.
  *
  * `id` is the one of `subject.person` or `subject.key`. Erase the person in the app first: a
  * detector that still sees them opens new incidents. Returns how many incidents it erased.
@@ -101,6 +107,7 @@ export async function eraseSubject(qb: Quickben, id: string): Promise<number> {
     sort: "number",
   });
   for (const { id: incident } of incidents) {
+    await eraseImages(qb, incident);
     await atomic(qb, async (tx) => {
       const change = await loadChange(tx, incident);
       const { status, facts, openedFacts, resolution } = change.incident;
