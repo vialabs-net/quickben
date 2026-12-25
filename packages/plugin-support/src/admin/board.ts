@@ -1,6 +1,7 @@
 /** What the board shows for a query, without anything of the browser. */
 import { plainText } from "./search";
 
+import type { Level } from "../options";
 import type { Card, CauseInfo, SupportOptionsData } from "../schemas";
 
 export const scopes = ["open", "mine", "free", "overdue", "resolved"] as const;
@@ -26,15 +27,17 @@ export const isSystem = (processes: SupportOptionsData["processes"], process: st
   processes.some(({ id, system }) => id === process && system);
 const FILTER = "f.";
 
-const isScope = (value: string | null): value is Scope =>
-  scopes.some((scope) => scope === (value ?? ""));
+/** What is overdue and who has it, for all the team, is for the leads. */
+export const scopesFor = (level: Level): Scope[] =>
+  scopes.filter((scope) => level === "lead" || scope !== "overdue");
 
-export function parseQuery(params: URLSearchParams): BoardQuery {
-  const scope = params.get("scope");
-  const names = [...new Set(params.keys())].filter((name) => name.startsWith(FILTER));
+export function parseQuery(params: URLSearchParams, level: Level): BoardQuery {
+  const names = [...new Set(params.keys())].filter(
+    (name) => name.startsWith(FILTER) && (level === "lead" || name !== `${FILTER}assignee`),
+  );
   return {
     process: params.get("process") ?? ALL,
-    scope: isScope(scope) ? scope : "open",
+    scope: scopesFor(level).find((scope) => scope === params.get("scope")) ?? "open",
     view: params.get("view") === "list" ? "list" : "board",
     search: params.get("q") ?? "",
     filters: Object.fromEntries(
@@ -74,10 +77,13 @@ export function filterValue(card: Card, name: string): string {
   return card.facts[name] ?? NONE;
 }
 
-export const filterNames = ({ facts }: Pick<SupportOptionsData, "facts">): string[] => [
+export const filterNames = ({
+  facts,
+  user,
+}: Pick<SupportOptionsData, "facts" | "user">): string[] => [
   "origin",
   ...facts.filter(({ filter }) => filter).map(({ key }) => key),
-  "assignee",
+  ...(user.level === "lead" ? ["assignee"] : []),
   "cause",
 ];
 

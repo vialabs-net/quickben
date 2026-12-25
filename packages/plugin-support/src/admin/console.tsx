@@ -11,7 +11,7 @@ import { useOptionsData } from "./api";
 import { BoardPage } from "./board-page";
 import { CausePage } from "./cause-page";
 import { CausesPage } from "./causes-page";
-import { OptionsContext, SupportContext, useRoute, useText } from "./context";
+import { OptionsContext, SupportContext, useIsLead, useRoute, useText } from "./context";
 import { GroupPage } from "./group-page";
 import { IncidentPage } from "./incident-page";
 import { GRACE, useOutboxState } from "./outbox";
@@ -39,14 +39,15 @@ const sendWithFetch: Send = (url, init) => fetch(url, init);
 
 function Page() {
   const [section, id, part, reply] = useRoute().segments;
+  const isLead = useIsLead();
   if (section === "incidents" && id) return <IncidentPage key={id} id={id} />;
-  if (section === "causes" && id && part === "replies" && reply) {
+  if (isLead && section === "causes" && id && part === "replies" && reply) {
     return <ReplyPage cause={id} reply={reply} />;
   }
   if (section === "causes" && id) return <CausePage key={id} id={id} />;
   if (section === "causes") return <CausesPage />;
   if (section === "unclassified") return <UnclassifiedPage />;
-  if (section === "group") return <GroupPage />;
+  if (isLead && section === "group") return <GroupPage />;
   return <BoardPage />;
 }
 

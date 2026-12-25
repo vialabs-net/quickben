@@ -356,19 +356,20 @@
     gap: 4px;
   }
   .qbs-title-row h1 {
+    flex-shrink: 0;
     font-size: 22px;
   }
   .qbs-title-row h1:not(.qbs-alone)::after {
-    height: 14px;
-    margin-inline: 10px 2px;
+    display: none;
   }
   .qbs-title-row :is(.qbs-scope, .qbs-overdue) {
     gap: 4px;
     height: 44px;
     padding-inline: 5px;
+    overflow: hidden;
   }
   .qbs-title-row .qbs-btn {
-    width: 44px;
+    width: 40px;
     height: 44px;
     padding: 0;
   }

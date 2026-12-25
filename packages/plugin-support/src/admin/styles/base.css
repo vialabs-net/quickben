@@ -207,7 +207,7 @@ main:has(> .qbs) {
 }
 :is(
   .qbs-row,
-  .qbs-replies a,
+  .qbs-replies a[href],
   .qbs-ideas > button,
   .qbs-unclassified > ul button,
   .qbs-group-people li:has(> button),

@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { useBoard, useCause } from "./api";
 import { isOpen, isSystem, sortCards } from "./board";
-import { calling, Go, useGo, useNow, useOptions, useText } from "./context";
+import { calling, Go, useGo, useIsLead, useNow, useOptions, useText } from "./context";
 import { CauseDialog, MergeDialog } from "./dialogs";
 import { capital, personName, placesOf, term, typical } from "./format";
 import { line, PlaceIcon, StatusIcon } from "./icons";
@@ -114,6 +114,7 @@ const Hollow = ({ children }: Readonly<{ children: string }>) => (
 function CauseBody({ cause }: Readonly<{ cause: CauseDetail }>) {
   const { i18n, t } = useText();
   const options = useOptions();
+  const isLead = useIsLead();
   const now = useNow();
   const { data: board } = useBoard();
   const { counts, knownSolution, replies, solutions } = cause;
@@ -165,25 +166,27 @@ function CauseBody({ cause }: Readonly<{ cause: CauseDetail }>) {
         <section>
           <h2>
             {t("cause.replies")}
-            <Go to={`/causes/${cause.id}/replies/new`} className="qbs-link qbs-end">
-              {t("action.add")}
-            </Go>
+            {isLead && (
+              <Go to={`/causes/${cause.id}/replies/new`} className="qbs-link qbs-end">
+                {t("action.add")}
+              </Go>
+            )}
           </h2>
           {replies.length > 0 ? (
             <ul className="qbs-replies">
               {replies.map(({ id, name, subject, uses }) => (
                 <li key={id}>
-                  <Go to={`/causes/${cause.id}/replies/${id}`}>
+                  <Go to={isLead ? `/causes/${cause.id}/replies/${id}` : null}>
                     <b>{name}</b>
                     <span className="qbs-cut">{subject}</span>
                     <span className="qbs-num">{t("cause.uses", { count: uses })}</span>
-                    <ChevronRight {...line(15)} />
+                    {isLead && <ChevronRight {...line(15)} />}
                   </Go>
                 </li>
               ))}
             </ul>
           ) : (
-            <Hollow>{t("cause.noReplies")}</Hollow>
+            <Hollow>{t(isLead ? "cause.noReplies" : "causes.noReply")}</Hollow>
           )}
         </section>
         <div className="qbs-halves">
@@ -291,6 +294,7 @@ export function CauseState({ status }: Readonly<{ status?: number }>) {
 export function CausePage({ id }: Readonly<{ id: string }>) {
   const { t } = useText();
   const { processes } = useOptions();
+  const isLead = useIsLead();
   const go = useGo();
   const path = useCausePath();
   const { data: cause, error } = useCause(id);
@@ -304,7 +308,7 @@ export function CausePage({ id }: Readonly<{ id: string }>) {
         <div className="qbs-title qbs-title-cause">
           <h1>{cause.title}</h1>
           {cause.explanation && <p className="qbs-what">{cause.explanation}</p>}
-          {!cause.unclassified && (
+          {isLead && !cause.unclassified && (
             <>
               <ActionButton look="ghost" icon={Merge} onClick={calling(setOpened, "merge")}>
                 {t("merge.open")}

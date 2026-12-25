@@ -23,6 +23,7 @@ import {
   calling,
   Go,
   useGo,
+  useIsLead,
   useNow,
   useOptions,
   usePreference,
@@ -117,6 +118,7 @@ function CauseLine({
   const { i18n, t } = useText();
   const { detector } = useOptions();
   const { set } = useCaseOperations();
+  const isLead = useIsLead();
   const { cause, sameCause, detectedCause, events } = incident;
   const canChange = isOpen(incident);
   const choose = (id: string) => void set(incident.id, "cause", id);
@@ -161,7 +163,7 @@ function CauseLine({
           onCreate={onCreate}
         />
       )}
-      {sameCause.count > 0 && !cause.unclassified && (
+      {isLead && sameCause.count > 0 && !cause.unclassified && (
         <Go to={`/group?cause=${cause.id}`} className="qbs-others">
           <UsersRound {...line(15)} />
           {t("case.others", { count: sameCause.count })}
@@ -175,7 +177,7 @@ function CauseLine({
 function useQueue(id: string) {
   const { user } = useOptions();
   const go = useGo();
-  const query = parseQuery(useRoute().params);
+  const query = parseQuery(useRoute().params, user.level);
   const [sort] = usePreference("sort", sorts);
   const cards = useBoard().data?.incidents ?? [];
   const queue = sortCards(visibleCards(cards, query, user.id), sort).filter(

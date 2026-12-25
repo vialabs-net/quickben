@@ -38,9 +38,9 @@ const orders = defineProcess({
   }),
 });
 
-support({ processes: [orders], brand: { name: "Acme" }, staff: () => findStaff() });
+support({ processes: [orders], brand: { name: "Acme" }, team: () => findTeam() });
 
-// In a job that runs every few minutes. It writes to nobody.
+// In a job that runs every few minutes. It never writes to the people of the cases.
 await runSupport(qb);
 ```
 
@@ -52,7 +52,7 @@ await runSupport(qb);
 | `support-causes`    | The catalog: title, deadlines, data the case needs, suggested replies, known solution.              |
 | `support-events`    | The history of each case.                                                                           |
 | `support-actions`   | Messages sent, and drafts of each person of support. Each request has a key and leaves once.        |
-| Endpoints           | `/support/*`, for the users `canUse` accepts. They are in the OpenAPI document.                     |
+| Endpoints           | `/support/*`, for the people of `team`, by their level. They are in the OpenAPI document.           |
 | Helpers             | `runSupport`, `createIncident`, `sendReply`, `mergeCauses`, `moveSubject`, `eraseSubject` and more. |
 
 ## Entry points

@@ -1,3 +1,4 @@
+import type { Level } from "./options";
 import type { Facts, Related, Resolver, Severity } from "./process";
 import type { MessageDocument } from "@quickben/plugin-templates/email";
 
@@ -31,6 +32,7 @@ export interface StaffActor extends Actor {
   readonly kind: "staff";
   readonly id: string;
   readonly name: string;
+  readonly level: Level;
 }
 
 /** `response`: the person wrote back. */
@@ -43,6 +45,8 @@ export interface Deadline {
   readonly startedAt?: string;
   readonly metAt?: string;
   readonly missedAt?: string;
+  /** Who still has to know that it passed, by id, and since when an email to them is leaving. */
+  readonly tell?: Readonly<Record<string, string | null>>;
 }
 export type Deadlines = Readonly<Partial<Record<DeadlineKind, Deadline>>>;
 

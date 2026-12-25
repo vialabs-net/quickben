@@ -1,69 +1,24 @@
 import { ConflictError, NotFoundError, UnauthorizedError } from "@quickben/core";
-import { handleEndpointRequest } from "@quickben/core/http";
 import { generateOpenApi } from "@quickben/openapi";
 import { getFiles } from "@quickben/plugin-files";
 import { describe, expect, it, vi } from "vitest";
 
 import { runSupport, textToDocument, updateCause } from "../src";
 
+import { api, routesOf } from "./client";
 import { mailTo } from "./mail";
 import { causeByCode, eventsIn, onlyIncident, typesIn } from "./read";
-import { ana, heif, images, inbox, outsider, PNG, setup } from "./setup";
+import { ana, heif, images, inbox, leo, outsider, PNG } from "./setup";
 
-import type { SupportChange, SupportOptions } from "../src";
 import type { ReceivedData } from "../src/records";
-import type { InboundEmail, QuickbenUser } from "@quickben/core";
-
-async function api(support: Partial<SupportOptions> = {}) {
-  const changes: SupportChange[] = [];
-  const app = await setup({
-    support: {
-      onChange: (change) => {
-        changes.push(change);
-      },
-      ...support,
-    },
-  });
-  const call = async (
-    method: string,
-    path: string,
-    body?: unknown,
-    user: QuickbenUser | null = ana,
-  ) => {
-    const isBytes = body instanceof Uint8Array;
-    const request = new Request(`http://shop.example/api${path}`, {
-      method,
-      ...(body === undefined
-        ? {}
-        : { body: isBytes ? Uint8Array.from(body) : JSON.stringify(body) }),
-      headers: { "content-type": isBytes ? "image/png" : "application/json" },
-    });
-    const response = await handleEndpointRequest(app.config, request, { user });
-    if (!response) throw new Error(`No endpoint for ${method} ${path}`);
-    const type = response.headers.get("content-type") ?? "";
-    const data = type.includes("json") ? ((await response.json()) as unknown) : null;
-    return { status: response.status, data: data as Record<string, never>, response };
-  };
-  return { ...app, call, changes };
-}
+import type { InboundEmail } from "@quickben/core";
 
 const body = textToDocument("Hi {{name}}");
 
 describe("the API", () => {
   it("is for support only, all of it", async () => {
     const { config, call } = await api({ inbox });
-    const document = generateOpenApi(config);
-    const routes = Object.entries(document.paths).flatMap(([path, item]) =>
-      path.startsWith("/support/")
-        ? Object.keys(item)
-            .filter((method) => ["get", "post", "put", "patch", "delete"].includes(method))
-            .map((method) => ({ method: method.toUpperCase(), path }))
-        : [],
-    );
-    expect(routes.length).toBeGreaterThan(20);
-    for (const { method, path } of routes) {
-      if (path === "/support/images/{id}" || path === "/support/inbound") continue;
-      const url = path.replaceAll(/\{\w+\}/g, "x");
+    for (const { method, path, url } of routesOf(config)) {
       const send = method === "GET" ? undefined : {};
       expect((await call(method, url, send, null)).status, `${method} ${path}`).toBe(401);
       expect((await call(method, url, send, outsider)).status, `${method} ${path}`).toBe(403);
@@ -299,8 +254,7 @@ describe("the API", () => {
     const test = await call("POST", "/support/replies/test", reply);
     expect(test.data).toEqual({ to: "ana@shop.example", error: null });
     expect(outbox.messages[0]?.to).toMatchObject([{ address: "ana@shop.example" }]);
-    const noEmail = { id: "leo", roles: ["support"] };
-    expect((await call("POST", "/support/replies/test", reply, noEmail)).status).toBe(400);
+    expect((await call("POST", "/support/replies/test", reply, leo)).status).toBe(400);
   });
 
   it("refuses a message with nodes it does not know, or without a request key", async () => {

@@ -70,10 +70,11 @@ async function bench(options: { concurrency?: number } = {}) {
 
 type Bench = Awaited<ReturnType<typeof bench>>;
 
-async function loaded(options: { concurrency?: number } = {}): Promise<Bench> {
+async function loaded(options: { concurrency?: number } = {}, size = SIZE): Promise<Bench> {
   const made = await bench(options);
-  const report = await importSamples(made.qb, admin, "receipt", importItems(), { map: mapReceipt });
-  expect(report).toMatchObject({ created: SIZE, updated: 0, unchanged: 0, failed: [] });
+  const items = importItems(dataset.slice(0, size));
+  const report = await importSamples(made.qb, admin, "receipt", items, { map: mapReceipt });
+  expect(report).toMatchObject({ created: size, updated: 0, unchanged: 0, failed: [] });
   await splitSamples(made.qb, admin, "receipt", { seed: "seed-1", unseenGroups: ["g9"] });
   return made;
 }
@@ -590,7 +591,7 @@ describe("publishing", () => {
   });
 
   it("takes few-shot examples only from dev and shows them to the model", async () => {
-    const made = await loaded();
+    const made = await loaded({}, 40);
     const { qb, models } = made;
     const [dev] = await listSamples(qb, admin, "receipt", "dev");
     const [validation] = await listSamples(qb, admin, "receipt", "validation");

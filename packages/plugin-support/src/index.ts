@@ -23,7 +23,7 @@ export {
 } from "./incidents";
 export { createCause, listCauses, mergeCauses, readCause, updateCause } from "./causes";
 export { previewReply, sendGroupReply, sendReply, sendTest } from "./replies";
-export { readBoard, readIncident } from "./board";
+export { readBoard, readIncident, readTeam } from "./board";
 export { SupportError } from "./errors";
 export {
   documentToText,
@@ -38,15 +38,17 @@ export type {
   DatumDefinition,
   FactDefinition,
   Inbox,
+  Level,
   LinkDefinition,
   Named,
+  OverdueEmails,
   People,
   PersonLine,
   PersonMatch,
-  StaffMember,
   SupportChange,
   SupportIcon,
   SupportOptions,
+  TeamMember,
   VariableContext,
   VariableDefinition,
   Warning,
@@ -105,4 +107,4 @@ export type {
   StaffActor,
   Status,
 } from "./records";
-export type { Board, IncidentDetail } from "./schemas";
+export type { Board, IncidentDetail, TeamLoad } from "./schemas";

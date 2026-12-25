@@ -4,7 +4,14 @@ import useSWR, { useSWRConfig } from "swr";
 
 import { useSupport } from "./context";
 
-import type { Board, CauseDetail, CauseInfo, IncidentDetail, SupportOptionsData } from "../schemas";
+import type {
+  Board,
+  CauseDetail,
+  CauseInfo,
+  IncidentDetail,
+  SupportOptionsData,
+  TeamLoad,
+} from "../schemas";
 
 export class ApiError extends Error {
   constructor(
@@ -80,6 +87,7 @@ export async function download(api: Api, path: string, name: string): Promise<vo
 export const paths = {
   options: "/support/options",
   board: "/support/board",
+  team: "/support/team",
   causes: "/support/causes",
   cause: (id: string) => `/support/causes/${encodeURIComponent(id)}`,
   incident: (id: string) => `/support/incidents/${encodeURIComponent(id)}`,
@@ -100,6 +108,7 @@ function useRead<T>(path: string | null, refreshInterval = 0) {
 const SECONDS = 1000;
 export const useOptionsData = () => useRead<SupportOptionsData>(paths.options);
 export const useBoard = () => useRead<Board>(paths.board, 30 * SECONDS);
+export const useTeam = () => useRead<TeamLoad>(paths.team);
 export const useIncident = (id: string | null) =>
   useRead<IncidentDetail>(id === null ? null : paths.incident(id), 20 * SECONDS);
 export const useCauses = () => useRead<{ causes: CauseInfo[] }>(paths.causes);

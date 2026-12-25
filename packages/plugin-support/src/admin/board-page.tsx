@@ -20,13 +20,14 @@ import {
   Tags,
   TrendingUp,
   Ungroup,
+  UsersRound,
   X,
 } from "lucide-react";
 import { useState } from "react";
 
 import { statuses } from "../records";
 
-import { useBoard, useCauses } from "./api";
+import { useBoard, useCauses, useTeam } from "./api";
 import {
   ALL,
   filterNames,
@@ -38,7 +39,7 @@ import {
   NONE,
   parseQuery,
   risingOf,
-  scopes,
+  scopesFor,
   sortCards,
   sorts,
   tilesOf,
@@ -50,6 +51,7 @@ import {
   calling,
   Go,
   useGo,
+  useIsLead,
   useNow,
   useOptions,
   usePreference,
@@ -65,7 +67,6 @@ import {
   Avatar,
   buttonLook,
   CardPlace,
-  classes,
   DueText,
   Empty,
   Failed,
@@ -279,11 +280,11 @@ function GroupMenu({
 
 function useFilterNames(cards: readonly Card[]) {
   const { i18n, t } = useText();
-  const { facts, origins, staff } = useOptions();
+  const { facts, origins, team } = useOptions();
   const causes = new Map(cards.map(({ cause }) => [cause.id, cause.title]));
   const people = new Map([
     ...cards.flatMap(({ assignee }) => (assignee ? [[assignee.id, assignee.name ?? ""]] : [])),
-    ...staff.map(({ id, name }) => [id, name]),
+    ...team.map(({ id, name }) => [id, name]),
   ] as [string, string][]);
   const filterName = (name: string) => {
     if (name === "origin" || name === "assignee" || name === "cause") return t(`filter.${name}`);
@@ -392,6 +393,29 @@ function FilterMenu(props: FilterProps) {
   );
 }
 
+function TeamOptions({ onChoose }: Readonly<{ onChoose: (assignee: string) => void }>) {
+  const { t } = useText();
+  const { data, error } = useTeam();
+  return (
+    <>
+      {!data && <p className="qbs-menu-none">{t(error ? "board.failed" : "board.loading")}</p>}
+      {data?.people.map(({ id, name, open, overdue }) => (
+        <MenuItem
+          key={id}
+          icon={<Avatar name={id === null ? null : (name ?? "")} />}
+          sub={t("team.open", { count: open })}
+          note={
+            overdue > 0 && <span data-tone="bad">{t("board.overdue", { count: overdue })}</span>
+          }
+          onSelect={calling(onChoose, id ?? NONE)}
+        >
+          {id === null ? t("assignee.none") : name}
+        </MenuItem>
+      ))}
+    </>
+  );
+}
+
 function CaseList({
   cards,
   now,
@@ -467,7 +491,8 @@ export function BoardPage() {
   const { user, processes, detector } = useOptions();
   const go = useGo();
   const now = useNow();
-  const query = parseQuery(useRoute().params);
+  const isLead = useIsLead();
+  const query = parseQuery(useRoute().params, user.level);
   const [search, setSearch] = useState(query.search);
   const [sort, setSort] = usePreference("sort", sorts);
   const [columnsBy, setColumnsBy] = usePreference("columns", ["step", "status"]);
@@ -478,7 +503,7 @@ export function BoardPage() {
   const [isFolded, setFolded] = useState(false);
   const { data, error, isLoading, mutate } = useBoard();
   const causes = useCauses().data?.causes ?? [];
-  const { move } = useCaseOperations();
+  const { move, mayRelease } = useCaseOperations();
 
   const typed = { ...query, search };
   const change = (next: Partial<BoardQuery>) => {
@@ -505,7 +530,7 @@ export function BoardPage() {
 
   const column = (id: string, title: string, own: readonly Card[], description = ""): Column => {
     const tiles = tilesOf(own, {
-      group: ({ process }) => grouping === "on" && !isSystem(processes, process),
+      group: ({ process }) => isLead && grouping === "on" && !isSystem(processes, process),
       apart,
     });
     return {
@@ -596,7 +621,7 @@ export function BoardPage() {
             }
           >
             <MenuOptions
-              options={scopes}
+              options={scopesFor(user.level)}
               value={query.scope}
               nameOf={(scope) => t(`scope.${scope}`)}
               onChange={(scope) => {
@@ -604,7 +629,7 @@ export function BoardPage() {
               }}
             />
           </Menu>
-          {overdue > 0 && query.scope !== "overdue" && (
+          {isLead && overdue > 0 && query.scope !== "overdue" && (
             <button
               type="button"
               className="qbs-overdue"
@@ -616,7 +641,32 @@ export function BoardPage() {
               <span className="qbs-short">{overdue}</span>
             </button>
           )}
-          <Go to="/causes" className={classes(buttonLook("secondary"), "qbs-end")}>
+          <span className="qbs-end" />
+          {isLead && (
+            <Menu
+              label={t("team.title")}
+              className={buttonLook("secondary")}
+              align="end"
+              button={
+                <>
+                  <UsersRound {...line(15)} />
+                  <span>{t("team.title")}</span>
+                </>
+              }
+            >
+              <TeamOptions
+                onChoose={(assignee) => {
+                  change({
+                    process: ALL,
+                    scope: "open",
+                    search: "",
+                    filters: { assignee: [assignee] },
+                  });
+                }}
+              />
+            </Menu>
+          )}
+          <Go to="/causes" className={buttonLook("secondary")}>
             <Tags {...line(15)} />
             <span>{t("causes.title")}</span>
           </Go>
@@ -682,7 +732,7 @@ export function BoardPage() {
                 nameOf={(kind) => t(`sort.${kind}`)}
                 onChange={setSort}
               />
-              {query.view === "board" && (
+              {isLead && query.view === "board" && (
                 <>
                   <hr />
                   <MenuSwitch
@@ -764,7 +814,9 @@ export function BoardPage() {
                 ? t("group.name", { cause: card.cause.title, count: others.length + 1 })
                 : `${personName(card)}. ${causeText(t, card)}`
             }
-            canMove={({ item }) => !item.isGroup && !byStep}
+            canMove={({ item, to }) =>
+              !item.isGroup && !byStep && (to !== "new" || mayRelease(item.cards[0]))
+            }
             onMove={({ item, to }) => {
               const status = statuses.find((candidate) => candidate === to);
               if (status) moveTo(item.cards[0], status);

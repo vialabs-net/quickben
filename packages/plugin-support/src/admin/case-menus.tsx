@@ -4,7 +4,7 @@ import { Menu, MenuItem } from "@quickben/plugin-templates/email/editor";
 
 import { statuses } from "../records";
 
-import { useOptions, useText } from "./context";
+import { useIsLead, useOptions, useText } from "./context";
 import { moment } from "./format";
 import { StatusIcon } from "./icons";
 import { useCaseOperations } from "./operations";
@@ -19,7 +19,11 @@ export function StatusItems({
   onMove,
 }: Readonly<{ card: CaseRef; onMove: (status: Status) => void }>) {
   const { t } = useText();
-  return statuses.map((status) => (
+  const { mayRelease } = useCaseOperations();
+  const offered = statuses.filter(
+    (status) => status !== "new" || status === card.status || mayRelease(card),
+  );
+  return offered.map((status) => (
     <MenuItem
       key={status}
       icon={<StatusIcon status={status} size={15} />}
@@ -35,14 +39,16 @@ export function StatusItems({
 
 export function AssigneeItems({ card }: Readonly<{ card: CaseRef }>) {
   const { t } = useText();
-  const { staff, user } = useOptions();
-  const { assign } = useCaseOperations();
+  const { team, user } = useOptions();
+  const { assign, mayRelease } = useCaseOperations();
+  const isLead = useIsLead();
   const isMe = (id: string) => id === user.id;
   const people = [
-    ...staff
+    ...team
+      .filter(({ id }) => isLead || isMe(id) || id === card.assignee?.id)
       .toSorted((a, b) => Number(isMe(b.id)) - Number(isMe(a.id)))
       .map(({ id, name }) => ({ id, name, label: isMe(id) ? t("action.take") : name })),
-    { id: null, name: null, label: t("assignee.none") },
+    ...(mayRelease(card) ? [{ id: null, name: null, label: t("assignee.none") }] : []),
   ];
   return people.map(({ id, name, label }) => {
     const isCurrent = id === (card.assignee?.id ?? null);
