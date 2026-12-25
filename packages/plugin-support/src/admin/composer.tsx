@@ -273,10 +273,13 @@ function LastMessage({
     );
   }
   if (delivery) {
-    const review = incident.deadlines.find(({ kind }) => kind === "review")?.dueAt;
-    const text = review
-      ? t("composer.comesBack", { when: moment(i18n, review, new Date()) })
-      : t("composer.waits");
+    const review = incident.deadlines.find(({ kind, metAt }) => kind === "review" && !metAt)?.dueAt;
+    const text = (() => {
+      if (incident.wroteAt) return t("composer.wroteBack", { person });
+      return review
+        ? t("composer.comesBack", { when: moment(i18n, review, new Date()) })
+        : t("composer.waits");
+    })();
     return (
       <Outcome
         icon={CircleCheck}
@@ -420,7 +423,7 @@ function MessageBox({
     if (problem !== null) return;
     message.flush();
     message.setRewriting(false);
-    deliver(incident.id, outgoing);
+    deliver(incident.id, { ...outgoing, wroteAt: incident.wroteAt });
   };
   const progress = (): { icon: LucideIcon; text: string; tone?: "bad" } => {
     if (problem !== null && !isBlankBody) {

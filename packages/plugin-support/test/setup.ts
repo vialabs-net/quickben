@@ -34,6 +34,8 @@ export interface Shopper {
   readonly phone: string | null;
   readonly platform?: string;
   readonly city?: string;
+  /** Who has this account now, when it is another person. */
+  readonly owner?: string;
 }
 
 /** The data of the app. Tests change it and run support again. */
@@ -68,8 +70,8 @@ export class Shop {
       ids.flatMap((id) => {
         const person = this.people.get(id);
         if (!person) return [];
-        const { name, email, phone, platform, city } = person;
-        const subject = { key: `user:${id}`, person: id, origin: "app", name, email, phone };
+        const { name, email, phone, platform, city, owner = id } = person;
+        const subject = { key: `user:${id}`, person: owner, origin: "app", name, email, phone };
         return [[id, { subject, facts: { platform, city } }] as const];
       }),
     );
@@ -218,7 +220,22 @@ export const PNG = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52,
 ]);
 
+/** The start of an iPhone photo, or of another file of the same family. */
+export const heif = (brand = "heic") =>
+  Uint8Array.from([0, 0, 0, 0x18, ...new TextEncoder().encode(`ftyp${brand}`), 0, 0, 0, 0]);
+
 export const images = { publicUrl: "https://shop.example/api/", files: getFiles };
+
+export const TEAM = "team@shop.example";
+
+/** The provider of these tests already gives the email. */
+export const inbox = {
+  domain: "reply.example.com",
+  name: "Acme support",
+  forwardTo: `The team <${TEAM}>`,
+  read: () => Promise.reject(new Error("Not in this test")),
+  files: getFiles,
+} satisfies SupportOptions["inbox"];
 
 export interface SetupOptions {
   readonly db?: DatabaseAdapter;
@@ -230,6 +247,7 @@ export interface SetupOptions {
 export async function setup(input: SetupOptions = {}) {
   const shop = input.shop ?? new Shop();
   const outbox = memoryEmail({ from: "Acme <support@example.com>" });
+  const stored = memoryStorage();
   const config = defineConfig({
     db: input.db ?? memoryAdapter(),
     collections: [],
@@ -238,13 +256,13 @@ export async function setup(input: SetupOptions = {}) {
     plugins: [
       support(options(shop, input.support)),
       files({
-        stores: { main: { storage: memoryStorage() } },
-        rules: { "support-image": { store: "main" } },
+        stores: { main: { storage: stored } },
+        rules: { "support-image": { store: "main" }, "support-attachment": { store: "main" } },
       }),
     ],
   });
   const qb = await createQuickben(config);
-  return { qb, config, shop, outbox };
+  return { qb, config, shop, outbox, stored };
 }
 
 /** A shop with one case: the payment of `u1` was rejected. */
@@ -271,13 +289,35 @@ export function refusing(address: string, retryable = false) {
   return { email, outbox, refused };
 }
 
-/** A database that stops after `left` more transactions. */
+/**
+ * A database that stops after `left` more transactions, and does `beforeWrite` once, inside the
+ * next transaction that writes.
+ */
 export function breakable(db: DatabaseAdapter = memoryAdapter()) {
-  const limit = { left: Infinity };
+  const limit = { left: Infinity, beforeWrite: null as (() => Promise<unknown>) | null };
+  const update =
+    (tx: DatabaseAdapter): DatabaseAdapter["update"] =>
+    async (...input) => {
+      const { beforeWrite } = limit;
+      limit.beforeWrite = null;
+      await beforeWrite?.();
+      return tx.update(...input);
+    };
+  const inside =
+    (tx: DatabaseAdapter): DatabaseAdapter["transaction"] =>
+    (work) =>
+      tx.transaction((nested) => work(watched(nested)));
+  const watched = (tx: DatabaseAdapter): DatabaseAdapter =>
+    new Proxy(tx, {
+      get: (target, name): unknown => {
+        if (name === "update") return update(target);
+        return name === "transaction" ? inside(target) : Reflect.get(target, name);
+      },
+    });
   const transaction: DatabaseAdapter["transaction"] = async (work) => {
     limit.left -= 1;
     if (limit.left < 0) throw new Error("The database is down");
-    return db.transaction(work);
+    return inside(db)(work);
   };
   const get = (target: DatabaseAdapter, name: string): unknown =>
     name === "transaction" ? transaction : Reflect.get(target, name);

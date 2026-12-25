@@ -1,14 +1,18 @@
+import { ConflictError, NotFoundError, UnauthorizedError } from "@quickben/core";
 import { handleEndpointRequest } from "@quickben/core/http";
 import { generateOpenApi } from "@quickben/openapi";
+import { getFiles } from "@quickben/plugin-files";
 import { describe, expect, it, vi } from "vitest";
 
 import { runSupport, textToDocument, updateCause } from "../src";
 
-import { causeByCode, onlyIncident } from "./read";
-import { ana, images, outsider, PNG, setup } from "./setup";
+import { mailTo } from "./mail";
+import { causeByCode, eventsIn, onlyIncident, typesIn } from "./read";
+import { ana, heif, images, inbox, outsider, PNG, setup } from "./setup";
 
 import type { SupportChange, SupportOptions } from "../src";
-import type { QuickbenUser } from "@quickben/core";
+import type { ReceivedData } from "../src/records";
+import type { InboundEmail, QuickbenUser } from "@quickben/core";
 
 async function api(support: Partial<SupportOptions> = {}) {
   const changes: SupportChange[] = [];
@@ -47,7 +51,7 @@ const body = textToDocument("Hi {{name}}");
 
 describe("the API", () => {
   it("is for support only, all of it", async () => {
-    const { config, call } = await api();
+    const { config, call } = await api({ inbox });
     const document = generateOpenApi(config);
     const routes = Object.entries(document.paths).flatMap(([path, item]) =>
       path.startsWith("/support/")
@@ -58,12 +62,86 @@ describe("the API", () => {
     );
     expect(routes.length).toBeGreaterThan(20);
     for (const { method, path } of routes) {
-      if (path === "/support/images/{id}") continue;
+      if (path === "/support/images/{id}" || path === "/support/inbound") continue;
       const url = path.replaceAll(/\{\w+\}/g, "x");
       const send = method === "GET" ? undefined : {};
       expect((await call(method, url, send, null)).status, `${method} ${path}`).toBe(401);
       expect((await call(method, url, send, outsider)).status, `${method} ${path}`).toBe(403);
     }
+  });
+
+  it("receives emails from the provider, and gives their files to support only", async () => {
+    const read = vi.fn<(req: Request) => Promise<InboundEmail>>();
+    const { qb, shop, call, outbox } = await api({ inbox: { ...inbox, read } });
+    shop.order("u1", "rejected");
+    await runSupport(qb);
+    const { id } = await onlyIncident(qb);
+    const reply = { channel: "email", subject: "Hi", body, requestKey: "request-1" };
+    await call("POST", `/support/incidents/${id}/replies`, reply);
+    const receive = () => call("POST", "/support/inbound", {}, null);
+
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const secret = "What Ada wrote";
+    const cause = Object.assign(new Error(secret), { code: "22P02", detail: secret });
+    for (const error of [
+      new UnauthorizedError("The signature is not valid"),
+      new ConflictError(secret),
+      new NotFoundError(secret),
+      new Error(`Failed query, params: ${secret}`, { cause }),
+    ]) {
+      read.mockRejectedValueOnce(error);
+      const { status, data } = await receive();
+      expect(status).toBe(503);
+      expect(JSON.stringify(data)).not.toContain(secret);
+    }
+    const said = "[quickben] support: an email was not received:";
+    expect(spy.mock.calls).toEqual([
+      [`${said} UnauthorizedError UNAUTHORIZED`],
+      [`${said} ConflictError CONFLICT`],
+      [`${said} NotFoundError NOT_FOUND`],
+      [`${said} Error Error 22P02`],
+    ]);
+    spy.mockRestore();
+    expect(await typesIn(qb)).not.toContain("received");
+
+    const name = 'a "photo" ñ.png';
+    const address = outbox.messages[0]?.replyTo[0]?.address ?? "";
+    const photo = { name: "IMG_0001.HEIC", bytes: heif() };
+    const sent = [{ name, bytes: PNG, type: "text/html" }, photo];
+    read.mockResolvedValue(mailTo(address, { files: sent }));
+    expect(await receive()).toMatchObject({ status: 200, data: { result: "saved" } });
+    expect(await receive()).toMatchObject({ status: 200, data: { result: "repeated" } });
+
+    const [event] = (await eventsIn(qb)).filter(({ type }) => type === "received");
+    const { files } = event?.data as unknown as ReceivedData;
+    const path = `/support/incidents/${id}/files/${files[0]?.file ?? ""}`;
+    const { status, response } = await call("GET", path);
+    expect(status).toBe(200);
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(PNG);
+    expect(Object.fromEntries(response.headers)).toMatchObject({
+      "content-type": "image/png",
+      "content-disposition": "attachment; filename*=UTF-8''a%20%22photo%22%20%C3%B1.png",
+      "x-content-type-options": "nosniff",
+      "cache-control": "private, no-store",
+    });
+    const heic = await call("GET", path.replace(files[0]?.file ?? "", files[1]?.file ?? ""));
+    expect(new Uint8Array(await heic.response.arrayBuffer())).toEqual(photo.bytes);
+    expect(Object.fromEntries(heic.response.headers)).toMatchObject({
+      "content-type": "image/heic",
+      "content-disposition": "attachment; filename*=UTF-8''IMG_0001.HEIC",
+      "x-content-type-options": "nosniff",
+    });
+    expect((await call("GET", path, undefined, null)).status).toBe(401);
+    expect((await call("GET", path, undefined, outsider)).status).toBe(403);
+    // Not the files of another case, nor the ones that no email brought.
+    expect((await call("GET", path.replace(id, "other"))).status).toBe(404);
+    const { id: loose } = await getFiles(qb).put({ kind: "support-attachment", name, bytes: PNG });
+    expect((await call("GET", `/support/incidents/${id}/files/${loose}`)).status).toBe(404);
+  });
+
+  it("does not receive emails without the option `inbox`", async () => {
+    const { config } = await api();
+    expect(Object.keys(generateOpenApi(config).paths)).not.toContain("/support/inbound");
   });
 
   it("takes an incident from the first call to the reply", async () => {
@@ -251,6 +329,7 @@ describe("the API", () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(PNG);
     const page = new TextEncoder().encode("<svg onload=alert(1)>");
     expect((await call("POST", "/support/images", page)).status).toBe(400);
+    expect((await call("POST", "/support/images", heif())).status).toBe(400);
     expect((await call("GET", "/support/images/nothing", undefined, null)).status).toBe(404);
   });
 

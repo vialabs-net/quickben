@@ -62,6 +62,18 @@ export interface EmailAdapter {
   send(message: EmailMessage): Promise<EmailResult>;
 }
 
+/** An email that a provider delivers to the app. */
+export interface InboundEmail {
+  /** The whole message, in MIME format. */
+  readonly raw: Uint8Array;
+  /** Who the sending server says it is from. Empty in a bounce. */
+  readonly from: string;
+  /** The addresses it was delivered to. */
+  readonly to: readonly string[];
+  /** The domains that SPF or DKIM confirm. */
+  readonly confirmedDomains: readonly string[];
+}
+
 /** An address split in its parts. `text` is the trimmed input. */
 export interface ParsedEmailAddress {
   readonly address: string;

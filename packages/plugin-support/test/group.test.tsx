@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   closeIncident,
   defaultVariables,
+  receiveEmail,
   runSupport,
   saveDatum,
   sendReply,
@@ -13,8 +14,9 @@ import {
 } from "../src";
 
 import { choose, click, leave, openConsole, press, seen, threePeople, type } from "./console";
+import { mailTo } from "./mail";
 import { causeByCode, incidentsIn } from "./read";
-import { actor, ago, breakable, hour, refusing, sentTo } from "./setup";
+import { actor, ago, breakable, hour, inbox, refusing, sentTo } from "./setup";
 
 import type { IncidentRecord } from "../src";
 import type { OpenOptions } from "./console";
@@ -244,6 +246,20 @@ describe("the message for a group", () => {
     await seen("Already written to");
     expect(box(/^Ada Lovelace/).checked).toBe(false);
     expect(box(/^Hedy Lamarr/).checked).toBe(true);
+  });
+
+  it("leaves out who wrote and waits for an answer", async () => {
+    await openGroup({
+      support: { inbox },
+      before: async ({ qb, outbox }) => {
+        const [ada] = await incidentsIn(qb);
+        const message = { channel: "email", subject: "Hello", body: textToDocument("Hello") };
+        if (ada) await sendReply(qb, ada.id, message, "r1", actor);
+        await receiveEmail(qb, mailTo(outbox.messages[0]?.replyTo[0]?.address ?? ""));
+      },
+    });
+    await seen("Wrote and waits for an answer");
+    expect(box(/^Ada Lovelace/).disabled).toBe(true);
   });
 
   it("says when nobody is left", async () => {

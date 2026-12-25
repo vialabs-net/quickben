@@ -1,9 +1,5 @@
 /** Requests and runs at the same time, on every kind of database. */
-import { drizzleAdapter as pglite } from "@quickben/db-drizzle/pglite";
-import { drizzleAdapter as postgres } from "@quickben/db-drizzle/postgres";
-import { memoryAdapter } from "@quickben/db-memory";
-import pg from "pg";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   addNote,
@@ -21,37 +17,15 @@ import { EVENTS } from "../src/collections";
 import { saveDraft } from "../src/replies";
 import { all } from "../src/store";
 
+import { databases } from "./databases";
 import { actionsIn, causeByCode, eventsIn, incidentsIn, onlyIncident, typesIn } from "./read";
 import { actor, breakable, second, sentTo, setup } from "./setup";
 
 import type { EventRecord } from "../src";
 import type { SetupOptions } from "./setup";
-import type { DatabaseAdapter, EmailAdapter } from "@quickben/core";
+import type { EmailAdapter } from "@quickben/core";
 
-const url = process.env.QUICKBEN_TEST_POSTGRES_URL;
-const schema = "support_test";
-const pool = url ? new pg.Pool({ connectionString: url }) : null;
-const opened: DatabaseAdapter[] = [];
-
-afterAll(async () => {
-  for (const db of opened) await db.close?.();
-  await pool?.query(`drop schema if exists "${schema}" cascade`);
-  await pool?.end();
-});
-
-const adapters: [string, () => Promise<DatabaseAdapter>][] = [
-  ["memory", () => Promise.resolve(memoryAdapter())],
-  ["pglite", () => Promise.resolve(pglite({ push: true }))],
-];
-if (url && pool) {
-  adapters.push([
-    "postgres",
-    async () => {
-      await pool.query(`drop schema if exists "${schema}" cascade`);
-      return postgres({ url, schema, push: true });
-    },
-  ]);
-}
+const adapters = databases("support_test");
 
 const message = {
   channel: "email",
@@ -65,9 +39,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe.each(adapters)("at the same time on %s", (name, connect) => {
   const start = async (options: SetupOptions = {}) => {
-    const connected = await connect();
-    opened.push(connected);
-    const { db, limit } = breakable(connected);
+    const { db, limit } = breakable(await connect());
     return { ...(await setup({ ...options, db })), limit };
   };
 

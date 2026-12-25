@@ -11,6 +11,8 @@ export interface OutgoingMessage {
   /** Empty in text channels. */
   readonly html: string;
   readonly text: string;
+  /** Where the answer goes: into the incident, with the option `inbox`. */
+  readonly replyTo?: string;
   /** The same for a repeated request: pass it to the provider when it takes one. */
   readonly idempotencyKey: string;
   readonly incident: IncidentRecord;
@@ -110,7 +112,7 @@ export function emailChannel(options: EmailChannelOptions = {}): Channel {
       const address = cleanEmail(email);
       return address ? { available: true, address } : { available: false, reason: noEmail };
     },
-    async send({ to, subject, html, text, idempotencyKey, qb }) {
+    async send({ to, subject, html, text, idempotencyKey, qb, replyTo = options.replyTo }) {
       const adapter = adapterOf(qb);
       if (!adapter) return { status: "failed", error: "Email is not set up", retryable: true };
       const result = await adapter.send({
@@ -119,7 +121,7 @@ export function emailChannel(options: EmailChannelOptions = {}): Channel {
         html,
         text,
         idempotencyKey,
-        ...(options.replyTo ? { replyTo: options.replyTo } : {}),
+        ...(replyTo ? { replyTo } : {}),
       });
       if (result.status === "sent") return { status: "sent", id: result.id };
       const retryable = result.status === "not_configured" || result.retryable;

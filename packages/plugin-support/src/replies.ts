@@ -6,10 +6,11 @@
 import { localize, NotFoundError, sha256Hex } from "@quickben/core";
 
 import { ACTIONS, INCIDENTS } from "./collections";
-import { meetDeadlines, startReview } from "./deadlines";
+import { meetDeadlines, startReview, wroteAfter } from "./deadlines";
 import { renderEmail } from "./email";
 import { report, SupportError } from "./errors";
-import { assertKnown, assertReopens, invalid, takeIfFree } from "./incidents";
+import { giveReplyCode, replyToOf } from "./inbox";
+import { assertKnown, assertRead, assertReopens, invalid, takeIfFree } from "./incidents";
 import {
   documentToText,
   hasLooseVariable,
@@ -56,6 +57,8 @@ export interface Reply {
   readonly requests?: readonly string[];
   /** Id of the saved reply it started from, to count its uses. */
   readonly reply?: string | null;
+  /** The last message of the person that the screen showed. With a newer one it is not sent. */
+  readonly wroteAt?: string | null;
 }
 
 function channelOf(qb: Quickben, id: string): Channel {
@@ -177,6 +180,7 @@ async function record(
       if (batch) throw new SupportError("resolved", "The incident is closed");
       await assertReopens(change);
     }
+    if (batch || reply.wroteAt !== undefined) assertRead(change, reply.wroteAt);
     const missing = missingIn(qb, change.incident, reply);
     if (missing.length > 0) {
       throw new SupportError("incomplete", `No value for ${missing.join(", ")}`, { missing });
@@ -188,6 +192,7 @@ async function record(
         text: reachable.reason,
       });
     }
+    if (channel.format === "email") giveReplyCode(change);
     const content = contentFor(qb, change.incident, reply, channel, actor.name);
     const doc = await tx.create(
       ACTIONS,
@@ -230,7 +235,7 @@ async function openForReply(change: Change, actor: StaffActor, now: Date): Promi
 
 function waitForAnswer(
   change: Change,
-  { requests = [], reply }: ActionRecord["content"],
+  { content: { requests = [], reply }, startedAt }: ActionRecord,
   actor: StaffActor,
   now: Date,
 ): void {
@@ -241,10 +246,16 @@ function waitForAnswer(
     key,
     { ...incident.data[key], requestedAt: iso(now) },
   ]);
-  const met = meetDeadlines(incident.deadlines, now, ["firstResponse"]);
+  // They wrote again while this message was leaving.
+  const isBehind = wroteAfter(incident.deadlines, startedAt);
+  const met = meetDeadlines(incident.deadlines, now, [
+    "firstResponse",
+    ...(isBehind ? [] : ["response" as const]),
+  ]);
   change.set({
-    status: "waiting",
-    deadlines: startReview(met, now, clockOf(qb)),
+    ...(isBehind
+      ? { deadlines: met }
+      : { status: "waiting", deadlines: startReview(met, now, clockOf(qb)) }),
     data: { ...incident.data, ...Object.fromEntries(asked) },
     ...takeIfFree(change, actor),
   });
@@ -310,7 +321,7 @@ async function saveResult(
     data: { ...messageData(action), ...redirect, ...(error ? { error, bounced } : {}) },
     at: now,
   });
-  if (isSent) waitForAnswer(change, content, actor, now);
+  if (isSent) waitForAnswer(change, action, actor, now);
   return saved as unknown as ActionRecord;
 }
 
@@ -349,6 +360,7 @@ async function send(
       incident,
       user: { id: actor.id },
       qb,
+      ...replyToOf(qb, incident),
     });
   } catch (error) {
     report(`no answer for the message ${action.id}`, error);
@@ -382,7 +394,14 @@ export async function sendReply(
   return send(qb, id, reply, actor, { key: `${id}:${requestKey}`, hash });
 }
 
-export const exclusions = ["resolved", "unreachable", "bounced", "incomplete", "repeated"] as const;
+export const exclusions = [
+  "resolved",
+  "wrote",
+  "unreachable",
+  "bounced",
+  "incomplete",
+  "repeated",
+] as const;
 export type Exclusion = (typeof exclusions)[number];
 
 async function bouncedIn(qb: Quickben, addresses: readonly string[]): Promise<Set<string>> {
@@ -425,6 +444,7 @@ async function groupRecipients(
     const missing = missingIn(qb, row, reply);
     const reason = ((): Exclusion | null => {
       if (row.status === "resolved") return "resolved";
+      if (wroteAfter(row.deadlines)) return "wrote";
       if (address === null) return "unreachable";
       if (bounced.has(address)) return "bounced";
       if (missing.length > 0) return "incomplete";

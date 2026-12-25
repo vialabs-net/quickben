@@ -17,7 +17,7 @@ import {
 import { fromMessage, isUnfinished, toMessage } from "../src/admin/editor-content";
 import { Callout, LinkButton } from "../src/admin/editor-nodes";
 import { eventText } from "../src/admin/event-text";
-import { dueOf, duration, term } from "../src/admin/format";
+import { dueOf, duration, excerptOf, term } from "../src/admin/format";
 import { rankCauses, similarTo } from "../src/admin/search";
 import { emailColor } from "../src/email";
 import { fillKnown, fillLine } from "../src/message";
@@ -62,6 +62,11 @@ describe("the text of the screens", () => {
     expect(
       dueOf(i18n, options, { ...resolved, resolvedAt: "2026-05-18T15:00:00Z" }, now).text,
     ).toBe("Mon, May 18");
+  });
+
+  it("shows the first sentence of an email after its greeting", () => {
+    expect(excerptOf("Hello Ada:\n\nTry again now.\n\nThe shop")).toBe("Try again now.");
+    expect(excerptOf("Yes, it is ready.\n\nThe shop")).toBe("Yes, it is ready.");
   });
 
   it("writes terms in hours and working days", () => {

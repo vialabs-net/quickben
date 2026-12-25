@@ -1,7 +1,7 @@
 import { dateInTimeZone, NotFoundError, zonedTimeToUtc } from "@quickben/core";
 
 import { CAUSES, EVENTS, INCIDENTS } from "./collections";
-import { currentDeadline, reviewAt, reviews } from "./deadlines";
+import { currentDeadline, isPending, reviewAt, reviews } from "./deadlines";
 import { emailColor } from "./email";
 import { workdayMinutes } from "./hours";
 import { textToDocument } from "./message";
@@ -130,6 +130,7 @@ function cardOf(
       return warning ? [{ key, label: warning.label, hint: warning.hint ?? null }] : [];
     }),
     undelivered: incident.undelivered,
+    wroteAt: isPending(deadlines.response) ? (deadlines.response?.startedAt ?? null) : null,
     closedAlone: incident.resolution?.type === "done",
     assignee: assignee === null ? null : { id: assignee, name: assigneeName },
     deadline: currentDeadline(status, deadlines, now),
@@ -284,6 +285,8 @@ async function personOf(qb: Quickben, incident: IncidentRecord): Promise<Inciden
 const deadlinesOf = ({ deadlines }: IncidentRecord): IncidentDetail["deadlines"] =>
   deadlineKinds.flatMap((kind) => {
     const deadline = deadlines[kind];
+    // One answer at a time: the one to their last message.
+    if (kind === "firstResponse" && deadline?.metAt && deadlines.response) return [];
     return deadline ? [{ kind, metAt: null, missedAt: null, ...deadline }] : [];
   });
 
@@ -310,7 +313,7 @@ export async function readIncident(
         : first<CauseRecord>(qb, CAUSES, { id: { eq: incident.detectedCause } }),
       all<EventRecord>(qb, EVENTS, {
         where: { incident: { eq: id }, type: { ne: "sending" } },
-        sort: "at",
+        sort: ["at", "key"],
       }),
       stepsOf(qb, incident),
       relatedOf(qb, sameCause),

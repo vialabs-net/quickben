@@ -36,6 +36,7 @@ export function ResolveDialog({
   const { closing, channels, processes } = useOptions();
   const { send, deliver } = useCaseOperations();
   const name = useId();
+  const [wroteAt] = useState(card.wroteAt);
   const [cause, setCause] = useState(card.cause.unclassified ? null : card.cause.id);
   const [choice, setChoice] = useState<string | null>(null);
   const [text, setText] = useState("");
@@ -57,7 +58,7 @@ export function ResolveDialog({
   const path = paths.incident(card.id);
   const person = firstName(card.name) || t("case.anonymous");
   const resolve = async () => {
-    await send("POST", `${path}/resolve`, { reason });
+    await send("POST", `${path}/resolve`, { reason, wroteAt });
     notify({ text: t("notice.resolved", { person }) });
   };
   const submit = async () => {
@@ -69,7 +70,7 @@ export function ResolveDialog({
       await send("PATCH", paths.cause(detail.id), { knownSolution });
     }
     if (!tells || !email) return resolve();
-    deliver(card.id, { channel: email.id, reply: null, ...goodbye }, resolve);
+    deliver(card.id, { channel: email.id, reply: null, ...goodbye, wroteAt }, resolve);
     notify({
       text: t("notice.leaving", { person }),
       undo: calling(outbox.undo, card.id),

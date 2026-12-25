@@ -12,6 +12,7 @@ export const GRACE = 6500;
 
 export interface OutgoingMessage extends Written {
   readonly requests?: readonly string[];
+  readonly wroteAt?: string | null;
 }
 
 /** A message that is leaving, or already left. */

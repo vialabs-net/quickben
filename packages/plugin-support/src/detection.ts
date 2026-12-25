@@ -1,4 +1,5 @@
 import { CAUSES, INCIDENTS } from "./collections";
+import { isPending } from "./deadlines";
 import { cleanFacts } from "./options";
 import { detectorsOf } from "./process";
 import {
@@ -7,9 +8,11 @@ import {
   atomic,
   causeOf,
   Change,
+  detach,
   detectionKeyOf,
   first,
   isLeaving,
+  joinIncident,
   logPast,
   openIncident,
   openKeyOf,
@@ -22,7 +25,7 @@ import {
 import { days, iso } from "./time";
 
 import type { SupportState } from "./options";
-import type { Facts, Observation, Problem, Signal, SupportProcess } from "./process";
+import type { Facts, Observation, Problem, Signal, Subject, SupportProcess } from "./process";
 import type { CauseRecord, IncidentRecord } from "./records";
 import type { Quickben } from "@quickben/core";
 
@@ -79,10 +82,22 @@ const problemFields = (signal: Problem, cause: CauseRecord, now: Date) => ({
 });
 
 const latest = ({ observation: { subject, signal }, facts }: Target, change: Change) => ({
-  ...personFields(subject, change.incident.contact),
+  ...personFields(subject, change.incident),
   facts,
   signalKey: signalKeyOf(signal),
 });
+
+/** The subject, e.g. a phone, is now of another person. */
+const isTaken = ({ person: before }: IncidentRecord, { person: now }: Subject): boolean =>
+  before !== null && before !== (now ?? before);
+
+/** The incident of a subject. The one of who had it before stays with that person. */
+async function incidentOf(qb: Quickben, { observation: { subject } }: Target, where: object) {
+  const found = await first<IncidentRecord>(qb, INCIDENTS, where);
+  if (!found || !isTaken(found, subject)) return found;
+  await detach(new Change(qb, found)).save();
+  return null;
+}
 
 const reasonOf = ({ reason, summary }: Problem) => reason ?? summary;
 
@@ -92,14 +107,14 @@ const reasonOf = ({ reason, summary }: Problem) => reason ?? summary;
  */
 async function claim(qb: Quickben, target: Target, cause: CauseRecord, holder: Change | null) {
   const { process, observation, now } = target;
-  const rival = await first<IncidentRecord>(qb, INCIDENTS, {
+  const rival = await incidentOf(qb, target, {
     openKey: { eq: openKeyOf(process.id, cause.id, observation.subject.key) },
   });
   if (!rival || rival.id === holder?.incident.id) return true;
   if (holder) {
     holder.set({ detectionKey: null });
     if (holder.incident.status !== "resolved") {
-      resolveIncident(holder, SYSTEM, { type: "duplicate", number: rival.number }, now);
+      await joinIncident(holder, rival, now);
     }
     await holder.save();
   }
@@ -214,16 +229,19 @@ async function causeFor(qb: Quickben, signal: Signal, id: string | null) {
   return cause;
 }
 
+/** A later run closes it, once the message leaves or the person has an answer. */
+const mustStay = async (qb: Quickben, { id, deadlines }: IncidentRecord, now: Date) =>
+  isPending(deadlines.response) || isLeaving(qb, id, now);
+
 async function apply(qb: Quickben, target: Target, causeId: string | null): Promise<Decision> {
   const { process, observation, now } = target;
   const { signal } = observation;
-  const holder = await first<IncidentRecord>(qb, INCIDENTS, {
+  const holder = await incidentOf(qb, target, {
     detectionKey: { eq: detectionKeyOf(process.id, observation.track) },
   });
   if (holder && isAway(holder, target)) return letGo(qb, holder, signal);
   const decision = decide(holder, signal, now);
-  // The next run closes it.
-  if (holder && decision === "close" && (await isLeaving(qb, holder.id, now))) return "nothing";
+  if (holder && decision === "close" && (await mustStay(qb, holder, now))) return "nothing";
   const cause = await causeFor(qb, signal, causeId);
   const change = holder && new Change(qb, holder);
   if (decision === "replace") await change?.set({ detectionKey: null }).save();
@@ -248,6 +266,7 @@ const sameFacts = (a: Facts, b: Facts) =>
 
 function changes(holder: IncidentRecord | null, target: Target): boolean {
   const { signal, subject } = target.observation;
+  if (holder && isTaken(holder, subject)) return true;
   if (holder && isAway(holder, target)) return signal.kind === "done";
   const decision = decide(holder, signal, target.now);
   if (decision !== "refresh" || !holder) return decision !== "nothing";
@@ -255,7 +274,7 @@ function changes(holder: IncidentRecord | null, target: Target): boolean {
     holder.signalKey !== signalKeyOf(signal) ||
     (signal.step !== undefined && holder.step !== signal.step) ||
     !sameFacts(holder.facts, target.facts) ||
-    Object.entries(personFields(subject, holder.contact)).some(
+    Object.entries(personFields(subject, holder)).some(
       ([field, value]) => holder[field as keyof IncidentRecord] !== value,
     )
   );

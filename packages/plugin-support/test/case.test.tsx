@@ -8,14 +8,16 @@ import {
   createIncident,
   handOff,
   readIncident,
+  receiveEmail,
   runSupport,
   sendReply,
   textToDocument,
 } from "../src";
 
 import { choose, click, editorOf, gone, leave, openConsole, press, seen, type } from "./console";
+import { mailTo } from "./mail";
 import { causeByCode, incidentsIn } from "./read";
-import { actor, ago, hour, refusing, second } from "./setup";
+import { actor, ago, hour, inbox, PNG, refusing, second } from "./setup";
 
 import type { App, OpenOptions } from "./console";
 
@@ -75,6 +77,151 @@ describe("the page of a case", () => {
     expect(within(panel()).getByRole("link", { name: "Order o1" }).getAttribute("href")).toBe(
       "/orders/o1",
     );
+  });
+
+  /** What Ada answers to the first email of support. */
+  const answered =
+    (...answers: Partial<Parameters<typeof mailTo>[1]>[]) =>
+    async ({ qb, id, outbox }: App & { id: string }) => {
+      const message = { channel: "email", subject: "Your order", body: textToDocument("Hi") };
+      await sendReply(qb, id, message, "first", actor);
+      const address = outbox.messages[0]?.replyTo[0]?.address ?? "";
+      const from = "Ada Lovelace <ada@example.com>";
+      for (const answer of answers) await receiveEmail(qb, mailTo(address, { from, ...answer }));
+    };
+
+  it("shows what the person answered as text, with its files and its notices", async () => {
+    const text = "<b>It</b> fails\n\nOn Fri, Dec 25, 2026 at 10:30 AM Acme wrote:\n> Hi";
+    const files = [
+      { name: "screen.png", bytes: PNG },
+      { name: "page.html", bytes: new TextEncoder().encode("<p>") },
+    ];
+    await openCase({
+      support: { inbox },
+      prepare: answered(
+        { text, files },
+        { text: "", from: "Bob <bob@example.org>" },
+        { text: "I am on holiday", headers: ["Auto-Submitted: auto-replied"] },
+        { text: `On Fri, Dec 25, 2026 Acme wrote:\n> Hi\n${"> an earlier line\n".repeat(5000)}` },
+      ),
+    });
+    const [first, second, third, fourth] = within(history())
+      .getAllByRole("listitem")
+      .filter(({ dataset }) => dataset.from === "person");
+    expect(first?.textContent).toContain("<b>It</b> fails");
+    expect(first?.textContent).toContain(
+      "page.html was not kept: only images and PDF files are, up to 20 for each email.",
+    );
+    expect(first?.textContent).toContain("It can include something the person wrote.");
+    expect(first?.textContent).not.toContain("Part of the email is missing");
+    expect(first?.textContent).toMatch(/Email, \d/);
+    expect(first?.textContent).not.toContain("another address");
+    expect(first?.querySelector("details")?.open).toBe(false);
+    expect(first?.querySelector("details")?.textContent).toContain("> Hi");
+    expect(second?.textContent).toContain("The email has no text");
+    expect(second?.textContent).toContain("It came from another address: bob@example.org");
+    expect(second?.textContent).toContain("It is not confirmed who sent it.");
+    expect(third?.textContent).toContain("Automatic reply: the case did not change.");
+    expect(fourth?.querySelector("details")?.open).toBe(true);
+    expect(fourth?.textContent).not.toContain("The email has no text");
+    expect(fourth?.textContent).toContain("Part of the email is missing");
+
+    const saved: string[] = [];
+    const save = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download);
+    });
+    const keep = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:x");
+    click("button", "screen.png");
+    await waitFor(() => {
+      expect(saved).toEqual(["screen.png"]);
+    });
+    expect(await (keep.mock.calls[0]?.[0] as Blob).arrayBuffer()).toEqual(PNG.buffer);
+    save.mockRestore();
+    keep.mockRestore();
+  });
+
+  it("does not resolve a case with a message that is not on the screen", async () => {
+    const app = await openCase({ support: { inbox }, prepare: answered({}) });
+    const { qb, outbox, read, reload } = app;
+    const address = outbox.messages[0]?.replyTo[0]?.address ?? "";
+    await receiveEmail(qb, mailTo(address, { text: "Something else" }));
+    const resolve = async () => {
+      click("button", "Resolve");
+      const dialog = await screen.findByRole("dialog", { name: "Resolve the case" });
+      type("Tell it in one sentence", "It works");
+      click("button", "Resolve", dialog);
+    };
+    await resolve();
+    expect(await seen("The person wrote again. Read their message first.")).toBeTruthy();
+    expect((await read()).status).toBe("in_progress");
+    click("button", "Cancel");
+    await reload();
+    await seen("Something else");
+    await resolve();
+    expect(await seen("Ada: case resolved")).toBeTruthy();
+  });
+
+  it("sends nothing before support sees the last message of the person", async () => {
+    const closing = { subject: "It is solved", text: "You can go on." };
+    const app = await openCase({ support: { inbox, closing }, prepare: answered({}) });
+    const { qb, outbox, read } = app;
+    const address = outbox.messages[0]?.replyTo[0]?.address ?? "";
+    const isRefused = async () => {
+      await leave();
+      await seen("The person wrote again. Read their message first.");
+      expect(outbox.messages).toHaveLength(1);
+      expect((await read()).status).toBe("in_progress");
+    };
+    await receiveEmail(qb, mailTo(address, { text: "Not solved" }));
+    click("button", "Resolve");
+    const dialog = await screen.findByRole("dialog", { name: "Resolve the case" });
+    type("Tell it in one sentence", "It works");
+    click("button", "Resolve and tell them", dialog);
+    await isRefused();
+    await seen("Not solved");
+
+    const editor = await editorOf();
+    act(() => {
+      editor.commands.setContent("Try again");
+    });
+    type("Subject", "Your order");
+    await receiveEmail(qb, mailTo(address, { text: "Still not solved" }));
+    click("button", "Send email");
+    await isRefused();
+    await seen("Still not solved");
+    click("button", "Send email");
+    await leave();
+    await waitFor(() => {
+      expect(outbox.messages).toHaveLength(2);
+    });
+  });
+
+  it("says when a file does not arrive", async () => {
+    const { network } = await openCase({
+      support: { inbox },
+      prepare: answered({ files: [{ name: "screen.png", bytes: PNG }] }),
+    });
+    network.isDown = true;
+    click("button", "screen.png");
+    expect(await seen("There is no connection. Try again.")).toBeTruthy();
+  });
+
+  it("says that the person wrote back while the sent email is on the screen", async () => {
+    const { qb, outbox } = await openCase({ support: { inbox } });
+    await editorOf();
+    await waitFor(() => {
+      expect(sendButton().title).toBe("");
+    });
+    click("button", "Send email");
+    await leave();
+    await seen(/^Without an answer, it is back on your list/);
+    const address = outbox.messages[0]?.replyTo[0]?.address ?? "";
+    await receiveEmail(qb, mailTo(address, { text: "It works now" }));
+    await press("button", "Confirm");
+    await seen("Ada wrote back.");
+    expect(screen.queryByRole("button", { name: /^Change when to look/ })).toBeNull();
   });
 
   it("writes the suggested reply for this person, sends it once and offers the next case", async () => {

@@ -199,9 +199,37 @@
   border-radius: 12px 12px 4px;
   background: var(--_tint-strong);
 }
-.qbs-bubble-row span {
+.qbs-bubble-row :is(span, summary) {
   color: var(--_mid);
   font-size: 11.5px;
+}
+.qbs-bubble-row[data-from="person"] {
+  justify-content: flex-start;
+  padding-inline-start: 30px;
+}
+.qbs-bubble-row[data-from="person"] > div {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  border-radius: 12px 12px 12px 4px;
+  background: var(--_paper);
+  box-shadow: 0 0 0 1px var(--_line);
+}
+.qbs-bubble-row[data-quiet="true"] p {
+  color: var(--_mid);
+}
+.qbs-bubble-row details p {
+  margin-top: 4px;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid var(--_line);
+  color: var(--_mid);
+}
+.qbs-bubble-row .qbs-link {
+  max-width: 100%;
+}
+.qbs-bubble-row .qbs-link span {
+  color: inherit;
+  font-size: inherit;
 }
 
 /* Panel */

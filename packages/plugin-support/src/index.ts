@@ -6,6 +6,7 @@ export { cleanEmail, defineChannel, emailChannel } from "./channel";
 export { defaultVariables, firstName } from "./options";
 export { runSupport } from "./run";
 export { eraseSubject, moveSubject } from "./subjects";
+export { receiveEmail } from "./inbox";
 export {
   addNote,
   assignIncident,
@@ -33,6 +34,7 @@ export type { SupportPlugin } from "./plugin";
 export type {
   DatumDefinition,
   FactDefinition,
+  Inbox,
   LinkDefinition,
   Named,
   People,
@@ -80,6 +82,7 @@ export type { WorkingHours } from "./hours";
 export type { DetectionResult } from "./detection";
 export type { SupportRun } from "./run";
 export type { CauseInput, ReplyInput } from "./causes";
+export type { Received } from "./inbox";
 export type { HandOff, NewIncident } from "./incidents";
 export type { Draft, Exclusion, GroupReply, Reply } from "./replies";
 export type { RefusalReason } from "./errors";

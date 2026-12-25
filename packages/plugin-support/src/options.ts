@@ -1,6 +1,6 @@
 import { ConfigError, isTimeZone, pluginState } from "@quickben/core";
 
-import { emailChannel } from "./channel";
+import { cleanEmail, emailChannel } from "./channel";
 import { areValid, dueAfter, workdayMinutes } from "./hours";
 import { minutes } from "./time";
 
@@ -18,7 +18,14 @@ import type {
   SupportProcess,
 } from "./process";
 import type { IncidentRecord } from "./records";
-import type { LocalizedText, Quickben, QuickbenConfig, QuickbenUser } from "@quickben/core";
+import type {
+  EmailAdapter,
+  InboundEmail,
+  LocalizedText,
+  Quickben,
+  QuickbenConfig,
+  QuickbenUser,
+} from "@quickben/core";
 import type { FileLibrary } from "@quickben/plugin-files";
 
 /** Icons an origin or the value of a fact can have. */
@@ -148,6 +155,28 @@ export interface SupportChange {
   readonly req: Request | undefined;
 }
 
+/**
+ * The mailbox of the incidents. Each one gets its own reply address, `case-<code>@<domain>`,
+ * and the provider posts what arrives there to `POST /support/inbound`.
+ */
+export interface Inbox {
+  /** Only for this: every email that arrives there comes to support, e.g. `reply.example.com`. */
+  readonly domain: string;
+  /** Name of the reply address. Default: the name of the brand. */
+  readonly name?: string;
+  /** Checks who sends the request and reads it, e.g. `sendgridInbound({ publicKey })`. */
+  readonly read: (req: Request) => Promise<InboundEmail>;
+  /** The mailbox of the team, for the emails of no incident. */
+  readonly forwardTo: string;
+  /** Sends them there. Default: the `email` adapter of the config. */
+  readonly email?: EmailAdapter;
+  /**
+   * Keeps the images and PDF files that people send, with the rule `support-attachment`. It is
+   * the `getFiles` of `@quickben/plugin-files`. Without it, only their names are kept.
+   */
+  readonly files?: (qb: Quickben) => FileLibrary;
+}
+
 /** Options of `support()`. */
 export interface SupportOptions {
   /** What support watches. Each one has a board. */
@@ -196,6 +225,8 @@ export interface SupportOptions {
     readonly publicUrl: string;
     readonly files: (qb: Quickben) => FileLibrary;
   };
+  /** Receive the answers to the emails, each one in its incident. */
+  readonly inbox?: Inbox;
   /** Called after each change a person makes through the endpoints. An error is logged. */
   readonly onChange?: (change: SupportChange, qb: Quickben) => void | Promise<void>;
 }
@@ -218,6 +249,7 @@ export interface SupportState {
   readonly relatedLink: SupportOptions["relatedLink"];
   readonly canUse: (user: QuickbenUser) => boolean;
   readonly images: SupportOptions["images"];
+  readonly inbox: Inbox | undefined;
   readonly onChange: SupportOptions["onChange"];
 }
 
@@ -262,6 +294,11 @@ function byId<T extends { readonly id: string }>(items: readonly T[], what: stri
   return map;
 }
 
+/** Mail that it forwards to its own domain would come back. */
+const isReachable = ({ domain, forwardTo }: Inbox): boolean =>
+  cleanEmail(`case@${domain}`) !== null &&
+  cleanEmail(forwardTo)?.endsWith(`@${domain.toLowerCase()}`) === false;
+
 export function resolveOptions(options: SupportOptions): SupportState {
   const data = Object.fromEntries(
     Object.entries(options.data ?? {}).map(([key, datum]) => [
@@ -271,6 +308,10 @@ export function resolveOptions(options: SupportOptions): SupportState {
   );
   if (options.workingHours && !areValid(options.workingHours)) {
     throw new ConfigError("support: workingHours needs days from 1 to 7 and `from` before `to`");
+  }
+  const { inbox } = options;
+  if (inbox && !isReachable(inbox)) {
+    throw new ConfigError("support: inbox needs a domain, and `forwardTo` outside that domain");
   }
   const codes = new Set<string>();
   for (const { id, causes = [] } of options.processes) {
@@ -301,6 +342,7 @@ export function resolveOptions(options: SupportOptions): SupportState {
     relatedLink: options.relatedLink,
     canUse: options.canUse ?? isPlatformAdmin,
     images: options.images,
+    inbox: options.inbox,
     onChange: options.onChange,
   };
 }

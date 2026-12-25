@@ -1361,9 +1361,15 @@ importers:
 
   packages/plugin-support:
     dependencies:
+      email-reply-parser:
+        specifier: ^3.0.1
+        version: 3.0.1
       lucide-react:
         specifier: ^1.95.0
         version: 1.96.0(@types/react@19.3.3)(react@19.3.1)
+      postal-mime:
+        specifier: 4.3.0
+        version: 4.3.0
       swr:
         specifier: ^2.5.1
         version: 2.5.1(react@19.3.1)
@@ -5867,6 +5873,10 @@ packages:
   elkjs@0.11.1:
     resolution: {integrity: sha512-zxxR9k+rx5ktMwT/FwyLdPCrq7xN6e4VGGHH8hA01vVYKjTFik7nHOxBnAYtrgYUB1RpAiLvA1/U2YraWxyKKg==}
 
+  email-reply-parser@3.0.1:
+    resolution: {integrity: sha512-av/gT6PqI0Q5kVUFEHIHmahUnzlgUZIfF5QW47l/Ub6O0H9KcWG2MuziwjIe4IR2Fr/E+iS/3j6zumAouCOCIA==}
+    engines: {node: '>= 22.0.0'}
+
   emoji-regex@8.0.0:
     resolution: {integrity: sha512-MSjYzcWNOA0ewAHpz0MxpYFvwg6yjy1NG3xteoqz644VCo/RPgnr1/GGt+ic3iJTzQ8Eu3TdM14SawnVUmGE6A==}
 
@@ -7246,6 +7256,10 @@ packages:
 
   points-on-path@0.2.1:
     resolution: {integrity: sha512-25ClnWWuw7JbWZcgqY/gJ4FQWadKxGWk+3kR/7kD0tCaDtPPMj7oHu2ToLaVhfpnHrZzYby2w6tUA0eOIuUg8g==}
+
+  postal-mime@4.3.0:
+    resolution: {integrity: sha512-RWFFAuKoC0VT8o13xIEwZSUO96xF3/H0Ig1rZ9hJX/RVU4BTWihTYrSR7zGbZHzIfEJPutFb6ideC7n+w3oA+A==}
+    engines: {node: '>=20'}
 
   postcss@8.5.23:
     resolution: {integrity: sha512-g50586zr4bZmwFiTlflMu8E0bDTb5I5gertgwAKmsdUlTQIhZtunzUlD1WSzwcVWPoAVpsrA6vlfCD7oXvRwgg==}
@@ -12071,6 +12085,8 @@ snapshots:
 
   elkjs@0.11.1: {}
 
+  email-reply-parser@3.0.1: {}
+
   emoji-regex@8.0.0: {}
 
   empathic@2.0.0: {}
@@ -14060,6 +14076,8 @@ snapshots:
     dependencies:
       path-data-parser: 0.1.0
       points-on-curve: 0.2.0
+
+  postal-mime@4.3.0: {}
 
   postcss@8.5.23:
     dependencies:

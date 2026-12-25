@@ -63,12 +63,28 @@ export async function request<T>(
   throw new ApiError(message ?? response.statusText, response.status, reason, details ?? {});
 }
 
+/** Save a file of the API. A link would not carry the session that `send` adds. */
+export async function download(api: Api, path: string, name: string): Promise<void> {
+  const response = await api
+    .send(`${api.url}${path}`, { method: "GET", credentials: "same-origin" })
+    .catch(() => null);
+  if (!response?.ok) throw new ApiError("The file did not arrive", response?.status ?? 0);
+  const url = URL.createObjectURL(await response.blob());
+  const link = Object.assign(document.createElement("a"), { href: url, download: name });
+  link.click();
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 60_000);
+}
+
 export const paths = {
   options: "/support/options",
   board: "/support/board",
   causes: "/support/causes",
   cause: (id: string) => `/support/causes/${encodeURIComponent(id)}`,
   incident: (id: string) => `/support/incidents/${encodeURIComponent(id)}`,
+  file: (incident: string, id: string) =>
+    `/support/incidents/${encodeURIComponent(incident)}/files/${encodeURIComponent(id)}`,
 } as const;
 
 /** Data of the API, kept fresh while the page is open. `null` reads nothing. */

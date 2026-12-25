@@ -18,6 +18,9 @@ import type {
   PreparedEmail,
 } from "@quickben/core";
 
+export { sendgridInbound } from "./inbound";
+export type { SendGridInboundOptions } from "./inbound";
+
 /** Default API root. */
 export const SENDGRID_URL = "https://api.sendgrid.com";
 /** API root of the EU region (accounts created as EU data residency). */

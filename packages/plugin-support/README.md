@@ -1,6 +1,6 @@
 # @quickben/plugin-support
 
-A support desk for [Quickben](https://quickben.vialabs.net). Your app says when a person is stuck. The plugin opens a case, shows it on a board, keeps the deadlines and sends the replies.
+A support desk for [Quickben](https://quickben.vialabs.net). Your app says when a person is stuck. The plugin opens a case, shows it on a board, keeps the deadlines, sends the replies and receives the answers.
 
 ```sh
 pnpm add @quickben/plugin-support

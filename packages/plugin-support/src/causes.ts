@@ -2,6 +2,7 @@ import { ConflictError, dateInTimeZone, NotFoundError } from "@quickben/core";
 
 import { ensureCatalog } from "./catalog";
 import { CAUSES, INCIDENTS } from "./collections";
+import { isPending } from "./deadlines";
 import { SupportError } from "./errors";
 import { invalid, processOf } from "./incidents";
 import { stateOf, timeZoneOf } from "./options";
@@ -11,8 +12,8 @@ import {
   causeOf,
   changeIncident,
   first,
+  joinIncident,
   openKeyOf,
-  resolveIncident,
   SYSTEM,
   system,
 } from "./store";
@@ -126,7 +127,7 @@ async function follow(qb: Quickben, id: string, actor: Actor): Promise<void> {
     change.set({ cause: into.id, ...(wasConfirmed ? { confirmedCause: into.id } : {}) });
     if (incident.detectedCause === from.id) change.set({ detectedCause: into.id });
     if (rival) {
-      resolveIncident(change, SYSTEM, { type: "duplicate", number: rival.number }, new Date());
+      await joinIncident(change, rival, new Date());
       return;
     }
     change.set({ openKey });
@@ -210,7 +211,10 @@ function countsOf(incidents: readonly IncidentRecord[], now: Date): CauseInfo["c
   );
   return {
     open: open.length,
-    unanswered: open.filter(({ deadlines }) => !deadlines.firstResponse?.metAt).length,
+    unanswered: open.filter(
+      ({ deadlines: { firstResponse, response } }) =>
+        isPending(firstResponse) || isPending(response),
+    ).length,
     recent: incidents.filter(({ openedAt }) => openedAt >= month).length,
     previous: incidents.filter(({ openedAt }) => openedAt >= twoMonths && openedAt < month).length,
     medianMinutes: median(times),

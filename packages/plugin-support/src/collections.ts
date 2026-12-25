@@ -77,6 +77,7 @@ export const incidents = defineCollection({
     dueAt: f.datetime({ index: true }),
     // The channel of the last message, when it did not arrive.
     undelivered: f.text(),
+    replyCode: f.text({ unique: true }),
     usedReplies: f.json({ schema: list, required: true, default: [] }),
     assignee: f.text({ index: true }),
     assigneeName: f.text(),
@@ -110,6 +111,8 @@ export const events = defineCollection({
     data: f.json({ schema: object, required: true, default: {} }),
     body: f.textarea(),
     at: f.datetime({ required: true }),
+    // The email it came from: the same one is kept once.
+    source: f.text({ unique: true }),
   },
   access: closed,
   admin: hidden,
