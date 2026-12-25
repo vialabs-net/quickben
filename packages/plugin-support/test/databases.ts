@@ -2,7 +2,7 @@ import { drizzleAdapter as pglite } from "@quickben/db-drizzle/pglite";
 import { drizzleAdapter as postgres } from "@quickben/db-drizzle/postgres";
 import { memoryAdapter } from "@quickben/db-memory";
 import pg from "pg";
-import { afterAll } from "vitest";
+import { afterAll, afterEach } from "vitest";
 
 import type { DatabaseAdapter } from "@quickben/core";
 
@@ -19,8 +19,11 @@ export function databases(schema: string): [string, () => Promise<DatabaseAdapte
     return db;
   };
   const empty = () => pool?.query(`drop schema if exists "${schema}" cascade`);
+  // The connections of all the tests are more than PostgreSQL takes.
+  afterEach(async () => {
+    for (const db of opened.splice(0)) await db.close?.();
+  });
   afterAll(async () => {
-    for (const db of opened) await db.close?.();
     await empty();
     await pool?.end();
   });
