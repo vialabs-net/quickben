@@ -41,6 +41,8 @@ export function useOptions(): SupportOptionsData {
   return value;
 }
 
+export const useIsLead = (): boolean => useOptions().user.level === "lead";
+
 export function useText() {
   const i18n = useAdminI18n();
   return { i18n, t: i18n.scope(supportMessages).t };
@@ -75,13 +77,15 @@ export function useGo() {
 const opensElsewhere = (event: MouseEvent) =>
   event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0;
 
+/** A link of the console. With `null` it goes nowhere. */
 export function Go({
   to,
   children,
   ...props
-}: Readonly<{ to: string } & AnchorHTMLAttributes<HTMLAnchorElement>>) {
+}: Readonly<{ to: string | null } & AnchorHTMLAttributes<HTMLAnchorElement>>) {
   const { basePath } = useSupport();
   const go = useGo();
+  if (to === null) return <a {...props}>{children}</a>;
   return (
     <a
       {...props}

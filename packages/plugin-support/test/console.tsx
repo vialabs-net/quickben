@@ -13,6 +13,7 @@ import { ago, ana, hour, setup } from "./setup";
 import type { IncidentRecord } from "../src";
 import type { Send } from "../src/admin/api";
 import type { SetupOptions, Shop } from "./setup";
+import type { QuickbenUser } from "@quickben/core";
 import type { Editor } from "@tiptap/core";
 
 export type App = Awaited<ReturnType<typeof setup>>;
@@ -24,6 +25,8 @@ export interface OpenOptions extends SetupOptions {
   /** What happened before the page is open. */
   readonly before?: (app: App) => Promise<unknown>;
   readonly send?: Send;
+  /** Who opens the page. Default: Ana, who leads support. */
+  readonly user?: QuickbenUser;
 }
 
 /** Ada and Grace could not pay, Linus did not finish. */
@@ -43,6 +46,7 @@ export async function openConsole({
   before,
   send,
   support,
+  user = ana,
   ...options
 }: OpenOptions = {}) {
   const order = { label: "Order", value: ({ related }: IncidentRecord) => related?.id };
@@ -60,7 +64,7 @@ export async function openConsole({
     network.calls.push(`${init.method ?? "GET"} ${url}`);
     if (network.isDown) throw new TypeError("Failed to fetch");
     const request = new Request(`http://localhost${url}`, init);
-    const response = await handleEndpointRequest(app.config, request, { user: ana });
+    const response = await handleEndpointRequest(app.config, request, { user });
     if (network.isLosing && url.endsWith("/replies")) return new Response(null, { status: 502 });
     return response ?? new Response(null, { status: 404 });
   });

@@ -1,4 +1,4 @@
-import { ConfigError, isTimeZone, pluginState } from "@quickben/core";
+import { ConfigError, ForbiddenError, isTimeZone, pluginState } from "@quickben/core";
 
 import { cleanEmail, emailChannel } from "./channel";
 import { areValid, dueAfter, workdayMinutes } from "./hours";
@@ -106,10 +106,25 @@ export interface LinkDefinition {
   readonly url: string;
 }
 
-export interface StaffMember {
+/**
+ * What a person of support can do. An `agent` works on the cases. A `lead` also assigns them to
+ * others, sees the load of the team, writes to groups and edits the catalog of causes.
+ */
+export const levels = ["agent", "lead"] as const;
+export type Level = (typeof levels)[number];
+
+export interface TeamMember {
   readonly id: string;
   readonly name: string;
   readonly email?: string | null;
+  readonly level: Level;
+}
+
+export interface OverdueEmails {
+  /** Address of the screens of support, for the links, e.g. `https://example.com/support`. */
+  readonly url: string;
+  /** Default: the `email` adapter of the config. */
+  readonly email?: EmailAdapter;
 }
 
 /** A person found by a search. */
@@ -138,10 +153,11 @@ export interface People {
    * the person never has two.
    */
   readonly load: (id: string, process: string, qb: Quickben) => Promise<SubjectWithFacts | null>;
-  /** More about the person of an incident, and the link to their page in the app. */
+  /** More about the person of an incident, and the link to their page, if `viewer` can open it. */
   readonly describe?: (
     subject: Subject,
     qb: Quickben,
+    viewer: QuickbenUser,
   ) => Promise<{ readonly href?: string; readonly lines?: readonly PersonLine[] } | null>;
 }
 
@@ -185,8 +201,10 @@ export interface SupportOptions {
   readonly brand: EmailBrand;
   /** Who finds the problems, inside a sentence. Default `the system`. */
   readonly detector?: LocalizedText;
-  /** Who can take an incident. */
-  readonly staff: (qb: Quickben) => Promise<readonly StaffMember[]>;
+  /** Who works in support, by the id of their user. It is read in each request. */
+  readonly team: (qb: Quickben) => Promise<readonly TeamMember[]>;
+  /** When a deadline passes, `runSupport` tells the leads, and the agent who has the incident. */
+  readonly overdueEmails?: OverdueEmails;
   readonly people?: People;
   /** Data an incident may need, by key: `{ phone: { en: "Phone", es: "Teléfono" } }`. */
   readonly data?: Readonly<Record<string, LocalizedText | DatumDefinition>>;
@@ -209,13 +227,12 @@ export interface SupportOptions {
   readonly terms?: Partial<Readonly<Record<Severity, Terms>>>;
   /** The email that tells a person their incident is solved. Without it, nobody is told. */
   readonly closing?: Pick<ReplySeed, "subject" | "text">;
-  /** Link to the record of an incident. `null` hides the record; without this, its id shows. */
+  /** Link to the record, if `viewer` can open it. `null` hides it; without this, its id shows. */
   readonly relatedLink?: (
     related: Related,
     qb: Quickben,
+    viewer: QuickbenUser,
   ) => { readonly href: string; readonly label: LocalizedText } | null;
-  /** Who works in support. Default: users with the role `platform-admin`. */
-  readonly canUse?: (user: QuickbenUser) => boolean;
   /**
    * Images in emails, kept by `@quickben/plugin-files` with the rule `support-image`. `files` is
    * its `getFiles`. `publicUrl` is the address of the API as people reach it, e.g.
@@ -235,7 +252,8 @@ export interface SupportState {
   readonly processes: ReadonlyMap<string, SupportProcess>;
   readonly channels: ReadonlyMap<string, Channel>;
   readonly brand: EmailBrand;
-  readonly staff: SupportOptions["staff"];
+  readonly team: SupportOptions["team"];
+  readonly overdueEmails: OverdueEmails | undefined;
   readonly people: People | undefined;
   readonly detector: LocalizedText;
   readonly data: Readonly<Record<string, DatumDefinition>>;
@@ -247,7 +265,6 @@ export interface SupportState {
   readonly terms: Readonly<Record<Severity, Terms>>;
   readonly closing: SupportOptions["closing"];
   readonly relatedLink: SupportOptions["relatedLink"];
-  readonly canUse: (user: QuickbenUser) => boolean;
   readonly images: SupportOptions["images"];
   readonly inbox: Inbox | undefined;
   readonly onChange: SupportOptions["onChange"];
@@ -274,8 +291,6 @@ export const defaultVariables = {
     value: (_incident, { sender }) => sender,
   },
 } as const satisfies Record<string, VariableDefinition>;
-
-const isPlatformAdmin = (user: QuickbenUser) => user.roles?.includes("platform-admin") === true;
 
 const HOUR = 60;
 const defaultTerms = {
@@ -328,7 +343,8 @@ export function resolveOptions(options: SupportOptions): SupportState {
     processes: byId(options.processes, "processes"),
     channels: byId(options.channels ?? [emailChannel()], "channels"),
     brand: options.brand,
-    staff: options.staff,
+    team: options.team,
+    overdueEmails: options.overdueEmails,
     people: options.people,
     detector: options.detector ?? { en: "the system", es: "el sistema" },
     data,
@@ -340,7 +356,6 @@ export function resolveOptions(options: SupportOptions): SupportState {
     terms: { ...defaultTerms, ...options.terms },
     closing: options.closing,
     relatedLink: options.relatedLink,
-    canUse: options.canUse ?? isPlatformAdmin,
     images: options.images,
     inbox: options.inbox,
     onChange: options.onChange,
@@ -357,6 +372,13 @@ export function stateOf(qb: Quickben): SupportState {
   const state = states.get(qb.config);
   if (!state) throw new ConfigError("support: add support({ … }) to `plugins`");
   return state;
+}
+
+/** The user as a person of support. Throws `ForbiddenError` when they are not one. */
+export async function memberOf(qb: Quickben, user: QuickbenUser): Promise<TeamMember> {
+  const member = (await stateOf(qb).team(qb)).find(({ id }) => id === user.id);
+  if (!member) throw new ForbiddenError("Only for the people of support");
+  return { ...member, email: user.email ?? member.email ?? null };
 }
 
 export function timeZoneOf(qb: Quickben): string {

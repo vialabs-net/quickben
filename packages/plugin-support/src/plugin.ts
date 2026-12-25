@@ -19,7 +19,7 @@ export type SupportPlugin = Plugin<
  * ```ts
  * support({
  *   brand: { name: "Acme" },
- *   staff: () => listSupportStaff(),
+ *   team: () => listSupportTeam(),
  *   processes: [orders],
  * });
  * ```

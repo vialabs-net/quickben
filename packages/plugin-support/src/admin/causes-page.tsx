@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useBoard, useCauses } from "./api";
 import { ALL, isOpen } from "./board";
 import { RisingChip } from "./board-page";
-import { calling, Go, useGo, useOptions, useText } from "./context";
+import { calling, Go, useGo, useIsLead, useOptions, useText } from "./context";
 import { CauseDialog, MergeDialog } from "./dialogs";
 import { placesOf, typical } from "./format";
 import { line, PlaceIcon } from "./icons";
@@ -122,6 +122,7 @@ type Opened = { readonly create: string } | { readonly merge: CauseInfo };
 export function CausesPage() {
   const { t } = useText();
   const go = useGo();
+  const isLead = useIsLead();
   const { data, error, mutate } = useCauses();
   const { data: board } = useBoard();
   const [process, setProcess] = useState(ALL);
@@ -151,6 +152,7 @@ export function CausesPage() {
       .flatMap(({ summary }) => (summary ? [t("text.quote", { text: summary })] : [])),
   );
   const similarOf = (cause: CauseInfo) =>
+    isLead &&
     similarTo(
       cause.title,
       named.filter(({ id, process: own }) => id !== cause.id && own === cause.process),
@@ -176,9 +178,11 @@ export function CausesPage() {
         <div className="qbs-title-row">
           <h1 className="qbs-alone">{t("causes.title")}</h1>
           <span className="qbs-end" />
-          <ActionButton look="primary" icon={Plus} onClick={calling(setOpened, { create: "" })}>
-            {t("cause.create")}
-          </ActionButton>
+          {isLead && (
+            <ActionButton look="primary" icon={Plus} onClick={calling(setOpened, { create: "" })}>
+              {t("cause.create")}
+            </ActionButton>
+          )}
         </div>
         <div className="qbs-tab-row">
           <ProcessTabs
@@ -246,9 +250,11 @@ export function CausesPage() {
             title={t(words ? "board.noResults" : "causes.none")}
             text={words ? t("causes.noMatch", { search: search.trim() }) : t("causes.noneHint")}
           >
-            <ActionButton onClick={calling(setOpened, { create: search.trim() })}>
-              {t(words ? "causes.createThis" : "cause.create")}
-            </ActionButton>
+            {isLead && (
+              <ActionButton onClick={calling(setOpened, { create: search.trim() })}>
+                {t(words ? "causes.createThis" : "cause.create")}
+              </ActionButton>
+            )}
           </Empty>
         )}
       </div>

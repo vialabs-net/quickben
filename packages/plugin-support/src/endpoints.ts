@@ -1,7 +1,13 @@
-import { defineEndpoint, reply, UnauthorizedError, ValidationError } from "@quickben/core";
+import {
+  defineEndpoint,
+  ForbiddenError,
+  reply,
+  UnauthorizedError,
+  ValidationError,
+} from "@quickben/core";
 import { HttpError, readBytes } from "@quickben/core/http";
 
-import { readBoard, readIncident, readOptions, userEmail, userName } from "./board";
+import { readBoard, readIncident, readOptions, readTeam } from "./board";
 import { createCause, listCauses, mergeCauses, readCause, updateCause } from "./causes";
 import { report } from "./errors";
 import { IMAGE_MAX_BYTES, readImage, saveImage } from "./images";
@@ -20,6 +26,7 @@ import {
   setSeverity,
   setStatus,
 } from "./incidents";
+import { memberOf } from "./options";
 import {
   clearDraft,
   outcomeOf,
@@ -32,7 +39,7 @@ import {
 } from "./replies";
 import * as schemas from "./schemas";
 
-import type { SupportState } from "./options";
+import type { Level, SupportState } from "./options";
 import type { StaffActor } from "./records";
 import type {
   AnyEndpoint,
@@ -48,17 +55,23 @@ interface Call {
   readonly user: QuickbenUser | null;
 }
 
-async function staff({ qb, user }: Call): Promise<StaffActor> {
+async function staff({ qb, user }: Call): Promise<StaffActor & { readonly email: string | null }> {
   if (!user) throw new UnauthorizedError();
-  return { kind: "staff", id: user.id, name: await userName(qb, user) };
+  const { id, name, level, email = null } = await memberOf(qb, user);
+  return { kind: "staff", id, name, level, email };
 }
 
 const ok = { ok: true } as const;
 const tags = ["support"];
 
 export function supportEndpoints(state: SupportState): AnyEndpoint[] {
-  const access = ({ user }: EndpointAccessArgs) => user !== null && state.canUse(user);
-  const base = { access, tags } as const;
+  const only =
+    (...allowed: Level[]) =>
+    async ({ user, qb }: EndpointAccessArgs) =>
+      user !== null &&
+      (await state.team(qb)).some(({ id, level }) => id === user.id && allowed.includes(level));
+  const base = { access: only("agent", "lead"), tags } as const;
+  const forLeads = { access: only("lead"), tags } as const;
 
   const changed = async (
     { qb, ctx }: { readonly qb: Quickben; readonly ctx: RequestContext },
@@ -85,10 +98,11 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
       body: z.output<S>,
       actor: StaffActor,
     ) => Promise<void>,
+    rules: typeof base = base,
   ) => {
     const [method, path] = route.split(" ") as ["PUT", string];
     return defineEndpoint({
-      ...base,
+      ...rules,
       method,
       path,
       operationId,
@@ -111,7 +125,7 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
       method: "GET",
       path: "/support/options",
       operationId: "support.options",
-      summary: "Processes, channels, staff and what the forms offer",
+      summary: "Processes, channels, the team and what the forms offer",
       output: schemas.optionsOutput,
       handler: ({ qb, user }) => {
         if (!user) throw new UnauthorizedError();
@@ -126,6 +140,15 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
       summary: "Open incidents and the ones resolved today",
       output: schemas.boardOutput,
       handler: ({ qb }) => readBoard(qb),
+    }),
+    defineEndpoint({
+      ...forLeads,
+      method: "GET",
+      path: "/support/team",
+      operationId: "support.team",
+      summary: "Open and overdue incidents of each person of the team",
+      output: schemas.teamOutput,
+      handler: ({ qb }) => readTeam(qb),
     }),
     defineEndpoint({
       ...base,
@@ -164,12 +187,15 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
       operationId: "support.incident.read",
       summary: "One incident with its history, its data and the draft of the user",
       output: schemas.incidentOutput,
-      handler: async (call) => readIncident(call.qb, call.input.params.id, await staff(call)),
+      handler: ({ qb, user, input }) => {
+        if (!user) throw new UnauthorizedError();
+        return readIncident(qb, input.params.id, user);
+      },
     }),
     edit(
       "PUT /support/incidents/:id/assignee",
       "support.incident.assign",
-      "Assign an incident, or leave it without anyone",
+      "Assign an incident, or leave it without anyone. An agent, only to themselves",
       schemas.assigneeInput,
       ({ qb, id }, { assignee }, actor) => assignIncident(qb, id, assignee, actor),
     ),
@@ -303,7 +329,9 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
       output: schemas.previewOutput,
       handler: async (call) => {
         const { incidents: ids, ...message } = call.input.body;
-        return previewReply(call.qb, ids, message, (await staff(call)).name);
+        const { name, level } = await staff(call);
+        if (ids.length > 1 && level !== "lead") throw new ForbiddenError("Only for the leads");
+        return previewReply(call.qb, ids, message, name);
       },
     }),
     defineEndpoint({
@@ -316,15 +344,14 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
       output: schemas.testOutput,
       handler: async (call) => {
         const { incident, ...message } = call.input.body;
-        const actor = await staff(call);
-        const to = call.user && (await userEmail(call.qb, call.user));
+        const { email: to, ...actor } = await staff(call);
         if (!to) throw new ValidationError([{ path: "to", message: "You have no email address" }]);
         const result = await sendTest(call.qb, incident, message, { ...actor, to });
         return { to, error: result.status === "failed" ? result.error : null };
       },
     }),
     defineEndpoint({
-      ...base,
+      ...forLeads,
       method: "POST",
       path: "/support/replies",
       operationId: "support.reply.group",
@@ -406,7 +433,7 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
       }),
     }),
     defineEndpoint({
-      ...base,
+      ...forLeads,
       method: "POST",
       path: "/support/causes",
       operationId: "support.cause.create",
@@ -435,9 +462,10 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
       "Edit a cause",
       schemas.causeUpdateInput,
       ({ qb, id }, fields) => updateCause(qb, id, fields),
+      forLeads,
     ),
     defineEndpoint({
-      ...base,
+      ...forLeads,
       method: "POST",
       path: "/support/causes/:id/merge",
       operationId: "support.cause.merge",

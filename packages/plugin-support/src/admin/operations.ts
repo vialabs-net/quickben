@@ -18,7 +18,7 @@ const SENT = { batch: "", people: [] };
 /** What support does with a case from the board and from its page. */
 export function useCaseOperations() {
   const { notify, api, outbox } = useSupport();
-  const { user, staff } = useOptions();
+  const { user, team } = useOptions();
   const { t } = useText();
   const { mutate } = useSWRConfig();
   const send = useSend();
@@ -50,6 +50,10 @@ export function useCaseOperations() {
       { revalidate: false },
     );
 
+  /** Whether the user can leave this case without anyone. */
+  const mayRelease = ({ assignee }: Pick<Card, "assignee">) =>
+    user.level === "lead" || assignee === null || assignee.id === user.id;
+
   const personOf = ({ name }: CaseRef) => firstName(name) || t("case.anonymous");
   const restore = ({ id, status, assignee, wroteAt }: CaseRef) =>
     void act(async () => {
@@ -67,16 +71,15 @@ export function useCaseOperations() {
       await put(card.id, field, value, card.wroteAt);
     });
     if (!isDone) return;
-    notify({
-      text,
-      undo: () => {
-        restore(card);
-      },
-    });
+    const undo = () => {
+      restore(card);
+    };
+    const canUndo = mayRelease(card) || (field === "status" && card.status !== "new");
+    notify({ text, ...(canUndo ? { undo } : {}) });
   };
 
   const assign = (card: CaseRef, assignee: string | null) => {
-    const name = staff.find(({ id }) => id === assignee)?.name ?? user.name;
+    const name = team.find(({ id }) => id === assignee)?.name ?? user.name;
     const person = personOf(card);
     const own = assignee === user.id ? "notice.taken" : "notice.assigned";
     return change(
@@ -121,5 +124,5 @@ export function useCaseOperations() {
   };
 
   const read = <T>(path: string) => request<T>(api, "GET", path);
-  return { assign, move, set, deliver, test, act, run, send, isBusy, read };
+  return { assign, move, mayRelease, set, deliver, test, act, run, send, isBusy, read };
 }
