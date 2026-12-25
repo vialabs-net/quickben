@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
-import { useCauses } from "./api";
+import { useBoard, useCauses } from "./api";
 import { ALL } from "./board";
 import { Go, useGo, useOptions, useText } from "./context";
 import { CauseDialog, MergeDialog } from "./dialogs";
@@ -139,6 +139,7 @@ export function CausesPage() {
   const { processes } = useOptions();
   const go = useGo();
   const { data, error, mutate } = useCauses();
+  const { data: board } = useBoard();
   const [process, setProcess] = useState(ALL);
   const [search, setSearch] = useState("");
   const [order, setOrder] = useState<Order>("open");
@@ -159,6 +160,12 @@ export function CausesPage() {
   const free = all
     .filter((cause) => cause.unclassified && inProcess(cause))
     .reduce((sum, { counts }) => sum + counts.open, 0);
+  const stories = new Set(
+    (board?.incidents ?? [])
+      .filter(({ cause, status }) => cause.unclassified && status !== "resolved")
+      .filter(({ process: own }) => process === ALL || own === process)
+      .flatMap(({ summary }) => (summary ? [t("text.quote", { text: summary })] : [])),
+  );
   const similarOf = (cause: CauseInfo) =>
     similarTo(
       cause.title,
@@ -212,7 +219,7 @@ export function CausesPage() {
         </div>
         <div className="qbs-tab-row">
           <div className="qbs-tabs" role="group" aria-label={t("board.process")}>
-            {[{ id: ALL, label: t("board.all") }, ...processes].map(({ id, label }) => (
+            {[{ id: ALL, label: t("causes.all") }, ...processes].map(({ id, label }) => (
               <button
                 key={id}
                 type="button"
@@ -249,6 +256,7 @@ export function CausesPage() {
           <div className="qbs-free">
             <CircleHelp {...line(17)} />
             <b>{t("causes.free", { count: free })}</b>
+            <span className="qbs-cut">{[...stories].join(" ")}</span>
             <span className="qbs-end" />
             <ActionButton
               small

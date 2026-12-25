@@ -94,6 +94,8 @@ export const optionsOutput = z.object({
   people: z.boolean(),
   /** Images can be uploaded. */
   images: z.boolean(),
+  /** Color of the buttons of the emails. */
+  color: z.string(),
   groupLimit: z.number(),
 });
 

@@ -19,8 +19,6 @@ import type { Card } from "../schemas";
 
 const IDEAS = 4;
 
-const quote = (text: string | null) => (text ? `“${text}”` : "");
-
 function Classify({ card, onDone }: Readonly<{ card: Card; onDone: () => void }>) {
   const { i18n, t } = useText();
   const options = useOptions();
@@ -67,7 +65,9 @@ function Classify({ card, onDone }: Readonly<{ card: Card; onDone: () => void }>
             {t("unclassified.see")}
           </Go>
         </p>
-        <blockquote>{quote(card.summary) || t("unclassified.noStory")}</blockquote>
+        <blockquote>
+          {card.summary ? t("text.quote", { text: card.summary }) : t("unclassified.noStory")}
+        </blockquote>
         <dl>
           {facts.map(({ key, label, value }) => (
             <div key={key}>
@@ -169,7 +169,7 @@ export function UnclassifiedPage() {
                     <b className="qbs-cut">{card.name ?? card.email ?? card.number}</b>
                     <DueText card={card} now={now} />
                   </span>
-                  <span>{quote(card.summary)}</span>
+                  <span>{card.summary && t("text.quote", { text: card.summary })}</span>
                   <CardPlace card={card} />
                 </button>
               </li>

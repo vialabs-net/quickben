@@ -56,6 +56,7 @@ import { ActionButton, Avatar, buttonLook, CardPlace, classes, DueText, Empty } 
 import type { Status } from "../records";
 import type { Card, ProcessInfo } from "../schemas";
 import type { BoardQuery, Flag, Tile } from "./board";
+import type { SupportText } from "./context";
 
 /** Most tiles of a column. The rest are in the list. */
 const PER_COLUMN = 20;
@@ -91,13 +92,20 @@ export function FlagChip({ flag, card }: Readonly<{ flag: Flag; card: Card }>) {
 }
 
 /** What the person said, until someone knows the cause. */
-export const causeText = ({ cause, summary }: Pick<Card, "cause" | "summary">): string =>
-  cause.unclassified && summary ? `“${summary}”` : cause.title;
+export const causeText = (
+  t: SupportText,
+  { cause, summary }: Pick<Card, "cause" | "summary">,
+): string => (cause.unclassified && summary ? t("text.quote", { text: summary }) : cause.title);
 
 const personText = ({ name, email, number }: Pick<Card, "name" | "email" | "number">): string =>
   name ?? email ?? `#${String(number)}`;
 
-function SingleTile({ card, now }: Readonly<{ card: Card; now: Date }>) {
+function SingleTile({
+  card,
+  now,
+  showStatus,
+}: Readonly<{ card: Card; now: Date; showStatus: boolean }>) {
+  const { t } = useText();
   const flags = flagsOf(card);
   return (
     <>
@@ -105,7 +113,7 @@ function SingleTile({ card, now }: Readonly<{ card: Card; now: Date }>) {
         <strong>{personText(card)}</strong>
         <DueText card={card} now={now} />
       </span>
-      <span className="qbs-tile-cause">{causeText(card)}</span>
+      <span className="qbs-tile-cause">{causeText(t, card)}</span>
       {flags.length > 0 && (
         <span className="qbs-tile-flags">
           {flags.map((flag) => (
@@ -115,9 +123,16 @@ function SingleTile({ card, now }: Readonly<{ card: Card; now: Date }>) {
       )}
       <span className="qbs-tile-foot">
         <CardPlace card={card} />
-        {(card.status !== "resolved" || card.assignee) && (
-          <Avatar name={card.assignee ? (card.assignee.name ?? "") : null} />
-        )}
+        <span className="qbs-tile-people">
+          {showStatus && card.status !== "resolved" && (
+            <span role="img" aria-label={t(`status.${card.status}`)}>
+              <StatusIcon status={card.status} size={15} />
+            </span>
+          )}
+          {(card.status !== "resolved" || card.assignee) && (
+            <Avatar name={card.assignee ? (card.assignee.name ?? "") : null} />
+          )}
+        </span>
       </span>
     </>
   );
@@ -151,9 +166,13 @@ function GroupTile({ tile, now, usual }: Readonly<{ tile: Tile; now: Date; usual
       </span>
       {rising > 0 && (
         <span className="qbs-tile-flags">
-          <span className="qbs-chip" data-tone="now">
+          <span
+            className="qbs-chip"
+            data-tone="now"
+            title={t("flag.risingTitle", { count: rising, hours: RISING_HOURS })}
+          >
             <TrendingUp {...line(13)} />
-            {t("flag.rising", { count: rising, hours: RISING_HOURS })}
+            {t("flag.rising")}
           </span>
         </span>
       )}
@@ -409,7 +428,11 @@ function FilterMenu({
   );
 }
 
-function CaseList({ cards, now }: Readonly<{ cards: readonly Card[]; now: Date }>) {
+function CaseList({
+  cards,
+  now,
+  linkTo,
+}: Readonly<{ cards: readonly Card[]; now: Date; linkTo: (card: Card) => string }>) {
   const { t } = useText();
   return (
     <div className="qbs-list">
@@ -424,11 +447,11 @@ function CaseList({ cards, now }: Readonly<{ cards: readonly Card[]; now: Date }
                 <span className="qbs-num">{own.length}</span>
               </header>
               {own.map((card) => (
-                <Go key={card.id} to={`/incidents/${card.id}`} className="qbs-row">
+                <Go key={card.id} to={linkTo(card)} className="qbs-row">
                   <span className="qbs-row-number qbs-num">{card.number}</span>
                   <strong className="qbs-cut">{personText(card)}</strong>
                   <span className="qbs-row-cause">
-                    <span className="qbs-cut">{causeText(card)}</span>
+                    <span className="qbs-cut">{causeText(t, card)}</span>
                     {flagsOf(card).map((flag) => (
                       <FlagChip
                         key={flag.kind === "fact" ? flag.key : flag.kind}
@@ -509,7 +532,8 @@ export function BoardPage() {
   const inProcess = (id: string) => all.filter((card) => id === ALL || card.process === id);
   const unfiltered = visibleCards(all, { ...query, search: "", filters: {} }, user.id);
   const cards = sortCards(visibleCards(all, { ...query, search }, user.id), sort);
-  const total = query.scope === "resolved" ? cards.length : cards.filter(isOpen).length;
+  // The case keeps the filters: it goes to the next one and back to the same board.
+  const linkTo = ({ id }: Card) => `/incidents/${id}${formatQuery({ ...query, search })}`;
   const overdue = inProcess(query.process).filter((card) => card.deadline?.overdue).length;
   const isNarrow = hasFilters(query) || search.trim() !== "";
   const process = processes.find(({ id }) => id === query.process);
@@ -587,7 +611,7 @@ export function BoardPage() {
   const tileName = ({ cards: [card, ...others], isGroup }: Tile) =>
     isGroup
       ? t("group.name", { cause: card.cause.title, count: others.length + 1 })
-      : `${personText(card)}. ${causeText(card)}`;
+      : `${personText(card)}. ${causeText(t, card)}`;
 
   return (
     <>
@@ -600,7 +624,6 @@ export function BoardPage() {
             button={
               <>
                 {t(`scope.${query.scope}`)}
-                {data && <span className="qbs-num">{total}</span>}
                 <ChevronDown {...line(14)} />
               </>
             }
@@ -820,7 +843,9 @@ export function BoardPage() {
           </Go>
         </Empty>
       )}
-      {cards.length > 0 && query.view === "list" && <CaseList cards={cards} now={now} />}
+      {cards.length > 0 && query.view === "list" && (
+        <CaseList cards={cards} now={now} linkTo={linkTo} />
+      )}
       {cards.length > 0 && query.view === "board" && (
         <Kanban<Tile>
           label={t("board.title")}
@@ -838,7 +863,7 @@ export function BoardPage() {
             if (status) moveTo(item.cards[0], status);
           }}
           onOpen={({ cards: [card], isGroup }) => {
-            go(isGroup ? `/group?cause=${card.cause.id}` : `/incidents/${card.id}`);
+            go(isGroup ? `/group?cause=${card.cause.id}` : linkTo(card));
           }}
           renderColumnIcon={({ id }) => {
             const column = columns.find((candidate) => candidate.id === id);
@@ -869,7 +894,7 @@ export function BoardPage() {
             tile.isGroup ? (
               <GroupTile tile={tile} now={now} usual={usualPerDay(tile.cards[0].cause.id)} />
             ) : (
-              <SingleTile card={tile.cards[0]} now={now} />
+              <SingleTile card={tile.cards[0]} now={now} showStatus={byStep} />
             )
           }
           renderCardAction={(tile) =>

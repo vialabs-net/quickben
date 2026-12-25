@@ -223,9 +223,8 @@ function countsOf(incidents: readonly IncidentRecord[], now: Date): CauseCounts 
   return {
     open: open.length,
     unanswered: open.filter(({ deadlines }) => !deadlines.firstResponse?.metAt).length,
-    recent: incidents.filter(({ createdAt }) => createdAt >= month).length,
-    previous: incidents.filter(({ createdAt }) => createdAt >= twoMonths && createdAt < month)
-      .length,
+    recent: incidents.filter(({ openedAt }) => openedAt >= month).length,
+    previous: incidents.filter(({ openedAt }) => openedAt >= twoMonths && openedAt < month).length,
     medianMinutes: median(
       incidents.flatMap(({ openedAt, resolvedAt, resolution }) =>
         resolvedAt && resolution?.type !== "erased" ? [minutesBetween(openedAt, resolvedAt)] : [],
@@ -247,7 +246,7 @@ function byDay(incidents: readonly IncidentRecord[], now: Date, timeZone: string
   const dates = Array.from({ length: DAYS }, (_, index) =>
     dateInTimeZone(before(now, days(DAYS - 1 - index)), timeZone),
   );
-  const opened = incidents.map(({ createdAt }) => dateInTimeZone(createdAt, timeZone));
+  const opened = incidents.map(({ openedAt }) => dateInTimeZone(openedAt, timeZone));
   return dates.map((date) => ({ date, count: opened.filter((day) => day === date).length }));
 }
 
@@ -265,7 +264,7 @@ function placesOf(state: SupportState, incidents: readonly IncidentRecord[], now
   const keys = Object.keys(state.facts).filter((key) => state.facts[key]?.anonymous);
   const month = iso(before(now, days(30)));
   const places = incidents
-    .filter(({ createdAt }) => createdAt >= month)
+    .filter(({ openedAt }) => openedAt >= month)
     .map(({ facts }) => keys.flatMap((key) => (facts[key] ? [[key, facts[key]]] : [])))
     .filter((entries) => entries.length > 0);
   return tally(places.map((entries) => JSON.stringify(entries)))

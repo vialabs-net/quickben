@@ -12,6 +12,7 @@ import { playgroundEndpoints } from "./lib/endpoints";
 import { playgroundLocale } from "./lib/locale";
 import { seedIfEmpty } from "./lib/seed";
 import { playgroundStorage } from "./lib/storage";
+import { demoOutbox, playgroundSupport, seedSupport, supportEnabled } from "./lib/support";
 import { invoice, templatesEnabled } from "./lib/templates";
 import { ORGANIZATION_PAGES, refuseBlockedDomains, tenancyEnabled } from "./lib/tenancy";
 
@@ -226,11 +227,15 @@ const integrations = connections({
     }),
 });
 
+// With QUICKBEN_SUPPORT=1, a month of orders to look after. Emails stay in memory.
+const supportDemo = definePlugin({ name: "playground-support", onInit: seedSupport });
+
 const config = defineConfig({
   db: createDb(),
   // Local files for `file` fields, the brand logo and the doc reader.
   storage: playgroundStorage,
   collections: [authors, tags, posts, settings],
+  ...(supportEnabled ? { email: demoOutbox } : {}),
   // Custom HTTP endpoints under /api/v1 (lib/endpoints.ts).
   endpoints: playgroundEndpoints,
   plugins: [
@@ -240,6 +245,7 @@ const config = defineConfig({
     ...(templatesEnabled ? [documentTemplates] : []),
     ...(tenancyEnabled ? [multiTenant, tenancyFields] : []),
     ...(connectionsEnabled ? [integrations] : []),
+    ...(supportEnabled ? [playgroundSupport, supportDemo] : []),
   ],
   auth: playgroundAuth(),
   // QUICKBEN_LOCALE=es shows the admin in Spanish; otherwise cookie, Accept-Language, English.

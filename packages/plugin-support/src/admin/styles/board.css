@@ -130,6 +130,9 @@
   flex: 1;
   font-size: 13px;
 }
+.qbs .qb-kanban > nav {
+  padding-inline: calc(var(--_gap) - 0.5rem);
+}
 .qbs .qb-kanban-grid {
   padding: 0 var(--_gap) 22px;
   scroll-padding: var(--_gap);
@@ -219,6 +222,13 @@
   gap: 8px;
   min-height: 24px;
   margin-top: 13px;
+}
+.qbs-tile-people {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 9px;
+  color: var(--_soft);
 }
 .qbs-tally {
   display: inline-flex;

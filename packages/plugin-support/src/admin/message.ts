@@ -3,7 +3,7 @@
 /** A message while it is written, for the composer and the preview next to it. */
 import { useEffect, useRef, useState } from "react";
 
-import { isEmptyDocument, textToDocument, variablesOf } from "../message";
+import { fillKnown, isEmptyDocument, textToDocument, variablesOf } from "../message";
 
 import { paths, request } from "./api";
 import { useOptions, useSupport } from "./context";
@@ -26,9 +26,14 @@ export interface Written {
 
 export const BLANK: MessageDocument = { type: "doc", content: [{ type: "paragraph" }] };
 
-export const startFrom = (channel: string, reply?: SavedReplyInfo): Written => ({
+/** With `values`, the subject is ready for one person. The body shows them in place. */
+export const startFrom = (
+  channel: string,
+  reply?: SavedReplyInfo,
+  values: VariableValues = {},
+): Written => ({
   channel,
-  subject: reply?.subject ?? "",
+  subject: fillKnown(reply?.subject ?? "", values),
   body: reply?.body ?? BLANK,
   reply: reply?.id ?? null,
 });
@@ -54,7 +59,7 @@ function firstMessage(incident: IncidentDetail, channels: readonly string[]): Wr
   const [main = NOTE] = channels;
   if (incident.status === "resolved") return startFrom(NOTE);
   const isAnswered = events.some(({ type }) => type === "sent");
-  return startFrom(main, isAnswered ? undefined : cause.replies[0]);
+  return startFrom(main, isAnswered ? undefined : cause.replies[0], incident.variables);
 }
 
 export type Saved = "untouched" | "saving" | "failed" | Date;
@@ -85,9 +90,9 @@ export function useMessage(incident: IncidentDetail) {
   };
   const save = (message: Written) => {
     cancel();
+    setSaved("saving");
     const send = () => {
       pending.current = null;
-      setSaved("saving");
       const work = isBlank(message)
         ? request(apiUrl, "DELETE", path)
         : request(apiUrl, "PUT", path, message);

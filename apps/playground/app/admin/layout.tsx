@@ -1,5 +1,7 @@
 import "@quickben/admin/styles.css";
+import "@quickben/plugin-support/styles.css";
 import "@quickben/plugin-templates/styles.css";
+import "./admin.css";
 
 import { generateAdminMetadata } from "@quickben/admin";
 import { Suspense } from "react";

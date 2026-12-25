@@ -51,7 +51,7 @@ import type { VariableValues } from "../message";
 import type { BlockRef, Insertion } from "./editor-blocks";
 import type { Editor, Range } from "@tiptap/core";
 import type { SuggestionProps } from "@tiptap/suggestion";
-import type { SyntheticEvent, Ref } from "react";
+import type { CSSProperties, Ref, SyntheticEvent } from "react";
 
 export interface MessageEditorHandle {
   /** Put a variable where the cursor is. */
@@ -524,7 +524,7 @@ export function MessageEditor({
   onSend,
 }: MessageEditorProps) {
   const { i18n, t } = useText();
-  const { variables, images, links } = useOptions();
+  const { variables, images, links, color } = useOptions();
   const [slash, setSlash] = useState<Slash | null>(null);
   const [block, setBlock] = useState<BlockRef | null>(null);
   const insertions = useMemo(
@@ -651,7 +651,7 @@ export function MessageEditor({
 
   return (
     <ValuesContext value={values}>
-      <div className="qbs-editor">
+      <div className="qbs-editor" style={{ "--qbs-email-color": color } as CSSProperties}>
         {editor && (
           <>
             <DragHandle

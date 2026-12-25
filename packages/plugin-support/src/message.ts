@@ -68,6 +68,17 @@ export function fillInline(
   return filled;
 }
 
+/** The variables that have a value, in place. The others stay as `{{name}}`. */
+export const fillKnown = (line: string, values: VariableValues): string =>
+  inlineOf(line)
+    .map((node) => {
+      if (node.type === "text") return node.text;
+      if (node.type !== "variable") return "";
+      const value = values[node.attrs.name] ?? "";
+      return value === "" ? `{{${node.attrs.name}}}` : value;
+    })
+    .join("");
+
 /** The variables of one line of text, such as a subject, with their values. */
 export const fillLine = (line: string, values: VariableValues): string =>
   fillInline(inlineOf(line), values)

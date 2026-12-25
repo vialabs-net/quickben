@@ -2,6 +2,7 @@ import { dateInTimeZone, NotFoundError, zonedTimeToUtc } from "@quickben/core";
 
 import { CAUSES, EVENTS, INCIDENTS } from "./collections";
 import { currentDeadline } from "./deadlines";
+import { emailColor } from "./email";
 import { workdayMinutes } from "./hours";
 import { cleanFacts, stateOf, timeZoneOf } from "./options";
 import { readDraft, readFailed, variablesOf } from "./replies";
@@ -86,6 +87,7 @@ export async function readOptions(qb: Quickben, user: QuickbenUser): Promise<Sup
     })),
     people: state.people !== undefined,
     images: imagesEnabled(qb),
+    color: emailColor(state.brand),
     groupLimit: state.groupLimit,
   };
 }

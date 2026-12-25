@@ -17,7 +17,6 @@ import {
   MessageCircle,
   MessageSquareText,
   Minimize2,
-  StickyNote,
 } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 
@@ -25,7 +24,7 @@ import { documentToText, isEmptyDocument, textToDocument } from "../message";
 
 import { paths, useCauses } from "./api";
 import { useOptions, useSupport, useText } from "./context";
-import { clock, firstName } from "./format";
+import { clock, firstName, moment } from "./format";
 import { line } from "./icons";
 import { Menu, MenuChoice, MenuItem } from "./menu";
 import { BLANK, isBlank, NOTE, startFrom, useMissing } from "./message";
@@ -365,11 +364,13 @@ export function Composer({
           label: i18n.text(label),
           icon: icons[format],
         }))),
-    { id: NOTE, label: t("composer.note"), icon: StickyNote },
+    { id: NOTE, label: t("composer.note"), icon: Lock },
   ];
   const sentText = () => {
     const at = incident.deadlines.find(({ kind }) => kind === "review")?.dueAt;
-    return at ? t("composer.comesBack", { time: clock(i18n, at) }) : t("composer.waits");
+    return at
+      ? t("composer.comesBack", { when: moment(i18n, at, new Date()) })
+      : t("composer.waits");
   };
 
   return (
@@ -400,7 +401,9 @@ export function Composer({
               replies={incident.cause.replies}
               value={written.reply}
               onSelect={(chosen) => {
-                message.replace(startFrom(written.channel, chosen), { keep: true });
+                message.replace(startFrom(written.channel, chosen, incident.variables), {
+                  keep: true,
+                });
               }}
             />
             <IconButton

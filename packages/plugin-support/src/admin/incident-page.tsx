@@ -228,6 +228,7 @@ function useQueue(id: string) {
     count: queue.length,
     previous: index > 0 ? stepTo(queue[index - 1]) : null,
     next: index >= 0 ? stepTo(queue[index + 1]) : null,
+    first: stepTo(queue.find((card) => card.id !== id)),
   };
 }
 
@@ -523,7 +524,7 @@ function Case({ incident }: Readonly<{ incident: IncidentDetail }>) {
           }}
         />
         {incident.summary && incident.cause.unclassified && (
-          <p className="qbs-what">{causeText(incident)}</p>
+          <p className="qbs-what">{causeText(t, incident)}</p>
         )}
         <Tabs
           className="qbs-tabs qbs-phone-tabs"
@@ -534,11 +535,7 @@ function Case({ incident }: Readonly<{ incident: IncidentDetail }>) {
         />
       </header>
       <div className="qbs-case" data-part={part} data-wide={isWide || undefined}>
-        <section
-          className="qbs-main"
-          data-sheet={canWrite || undefined}
-          aria-label={t("case.historyAndReply")}
-        >
+        <section className="qbs-main" aria-label={t("case.historyAndReply")}>
           <Timeline incident={incident} now={now} />
           <Composer
             incident={incident}
@@ -551,7 +548,7 @@ function Case({ incident }: Readonly<{ incident: IncidentDetail }>) {
             onContact={() => {
               setOpened("contact");
             }}
-            onNext={queue.next}
+            onNext={queue.first}
           />
         </section>
         <CaseSide

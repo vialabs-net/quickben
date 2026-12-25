@@ -391,6 +391,16 @@ main:has(> .qbs) {
   line-height: 18px;
   white-space: nowrap;
 }
+.qbs-from :is(.qbs-more, .qbs-tally + .qbs-tally)::before {
+  display: inline-block;
+  width: 3px;
+  height: 3px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--_soft) 70%, var(--_paper));
+  vertical-align: 3px;
+  content: "";
+}
 .qbs-from > span {
   overflow: hidden;
   text-overflow: ellipsis;

@@ -47,6 +47,7 @@ export function useText() {
   return { i18n, t: i18n.scope(supportMessages).t };
 }
 
+export type SupportText = ReturnType<typeof useText>["t"];
 export type { SupportMessageKey };
 
 /** The part of the address inside the console, e.g. `["incidents", "42"]`, and its query. */

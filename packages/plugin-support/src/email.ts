@@ -123,13 +123,17 @@ function blockHtml(node: Block, writer: Writer): string {
 
 const colorPattern = /^#[\da-f]{6}$/i;
 
+/** Color of the links and buttons of the emails. */
+export const emailColor = ({ color }: EmailBrand): string =>
+  color && colorPattern.test(color) ? color : INK;
+
 /** The email of a message: HTML with inline styles and tables, and its plain text. */
 export function renderEmail(
   { subject, body }: { readonly subject: string; readonly body: MessageDocument },
   values: VariableValues,
   brand: EmailBrand,
 ): RenderedEmail {
-  const color = brand.color && colorPattern.test(brand.color) ? brand.color : INK;
+  const color = emailColor(brand);
   const writer: Writer = {
     color,
     inline: (content) => inlineHtml(fillInline(content, values), color),

@@ -9,7 +9,7 @@
   align-items: center;
   gap: 2px;
   height: 28px;
-  margin-inline-start: -9px;
+  margin-inline: -6px;
   color: var(--_soft);
   font-size: 12.5px;
 }
@@ -141,7 +141,7 @@
 .qbs .qbs-history:focus-visible {
   outline-offset: -3px;
 }
-.qbs-main[data-sheet] .qbs-history {
+.qbs-main:has(.qbs-page) .qbs-history {
   max-height: 40%;
 }
 .qbs-history ol {

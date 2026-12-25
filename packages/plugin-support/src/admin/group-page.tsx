@@ -109,7 +109,10 @@ function Group({ cause, cards }: Readonly<{ cause: CauseDetail; cards: readonly 
   const [written, setWritten] = useState(() => startFrom(channel?.id ?? "", cause.replies[0]));
   const [version, setVersion] = useState(0);
   const [isUnfinished, setUnfinished] = useState(false);
-  const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
+  const isWritten = ({ status }: Card) => status === "waiting";
+  const [left, setLeft] = useState<ReadonlySet<string>>(
+    () => new Set(cards.filter(isWritten).map(({ id }) => id)),
+  );
   const [panel, setPanel] = useState<"people" | "preview">("people");
   const [part, setPart] = useState<"people" | "reply" | "preview">("people");
   const [shown, setShown] = useState(0);
@@ -199,7 +202,8 @@ function Group({ cause, cards }: Readonly<{ cause: CauseDetail; cards: readonly 
       return failure ? t("event.notSent") : t("group.done");
     }
     const reason = excluded.get(card.id);
-    return reason && !left.has(card.id) ? t(`excluded.${reason}`) : undefined;
+    if (reason && !left.has(card.id)) return t(`excluded.${reason}`);
+    return isWritten(card) ? t("group.written") : undefined;
   };
   const markOf = (card: Card) => {
     if (!sent) {
@@ -252,7 +256,7 @@ function Group({ cause, cards }: Readonly<{ cause: CauseDetail; cards: readonly 
           {rising > 0 && (
             <span className="qbs-soft qbs-with-icon">
               <TrendingUp {...line(14)} />
-              {t("flag.rising", { count: rising, hours: RISING_HOURS })}
+              {t("flag.risingTitle", { count: rising, hours: RISING_HOURS })}
             </span>
           )}
         </div>
@@ -268,7 +272,7 @@ function Group({ cause, cards }: Readonly<{ cause: CauseDetail; cards: readonly 
         />
       </header>
       <div className="qbs-case qbs-group" data-part={part === "people" ? "data" : part}>
-        <section className="qbs-main" data-sheet aria-label={t("group.message")}>
+        <section className="qbs-main" aria-label={t("group.message")}>
           {sent ? (
             <Finished
               sent={sent}
