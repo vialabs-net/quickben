@@ -1,5 +1,11 @@
 # @quickben/core
 
+## 0.4.6
+
+### Patch Changes
+
+- 9e1c5a2: Add `@quickben/plugin-files`: a file library over named stores, with a registry of copies, verified moves, retried deletes and retention rules. `signedUrl` accepts `contentType`.
+
 ## 0.4.5
 
 ### Patch Changes
