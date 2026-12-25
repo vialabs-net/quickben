@@ -99,9 +99,14 @@ describe("s3Storage", () => {
         credentials: { accessKeyId: "test", secretAccessKey: "test" },
       },
     });
-    const url = await storage.signedUrl?.("a/b.pdf", { expiresIn: 60, downloadName: "Año.pdf" });
+    const url = await storage.signedUrl?.("a/b.pdf", {
+      expiresIn: 60,
+      downloadName: "Año.pdf",
+      contentType: "application/pdf",
+    });
     expect(url).toMatch(/^https:\/\/files\.s3\.us-east-1\.amazonaws\.com\/a\/b\.pdf\?/);
     expect(url).toContain("X-Amz-Expires=60");
+    expect(decodeURIComponent(url ?? "")).toContain("response-content-type=application/pdf");
     expect(decodeURIComponent(url ?? "")).toContain("filename*=UTF-8''A%C3%B1o.pdf");
   });
 
