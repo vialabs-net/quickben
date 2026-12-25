@@ -26,6 +26,7 @@ export {
   TRANSFORMS,
   usedPaths,
 } from "./content";
+export { defineEmailKind } from "./emails";
 export { checkExpression, evaluate, ExpressionError, parseExpression, test } from "./expression";
 export { brandVariables, defineTemplateKind } from "./kinds";
 export { migrateBrandLogos } from "./logo";
@@ -33,6 +34,7 @@ export { BRANDS, getTemplatesPlugin, TEMPLATE_COLLECTIONS, TEMPLATES, VERSIONS }
 export { RendererUnavailableError } from "./pdf";
 export { templates } from "./plugin";
 export { loadBrand, renderDocument, renderPdf, renderTemplate } from "./render";
+export { renderEmailTemplate } from "./render-email";
 export { escapeHtml, PAGE_SIZES } from "./serialize";
 export {
   archiveTemplate,
@@ -46,6 +48,7 @@ export {
   listTemplates,
   NoDraftError,
   publishTemplate,
+  resetTemplate,
   restoreVersion,
   saveBrand,
   saveDraft,
@@ -62,12 +65,21 @@ export type {
   VersionsCollection,
   VersionStatus,
 } from "./collections";
-export type { TemplateContent, TemplateIssue, TemplateMark, TemplateNode } from "./content";
+export type {
+  EmailIssueCode,
+  TemplateContent,
+  TemplateIssue,
+  TemplateMark,
+  TemplateNode,
+} from "./content";
+export type { EmailKindDefinition } from "./emails";
 export type { Expr } from "./expression";
 export type {
   CatalogVariable,
+  EmailVariable,
   EnumValue,
   ListField,
+  ResolvedEmail,
   ResolvedKind,
   TemplateKindDefinition,
   VariableDefinition,

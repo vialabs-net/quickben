@@ -25,6 +25,7 @@ import {
   saveDraftAction,
 } from "../src/admin/actions";
 import { errorCode, errorKey, toastKey } from "../src/admin/feedback";
+import { emailEditorMessages } from "../src/email/editor";
 
 import { invoice, letter, doc, p, signature, text, v, system } from "./fixtures";
 import { actAs, navigation } from "./next-mocks";
@@ -101,7 +102,7 @@ describe("templatesAdmin", () => {
         ["Marca", "Documentos"],
       ],
     );
-    expect(extension.catalogs).toEqual([templatesMessages]);
+    expect(extension.catalogs).toEqual([templatesMessages, emailEditorMessages]);
     expect(templatesAdmin(config, { group: "Docs" }).pages?.[0]?.group).toBe("Docs");
   });
 

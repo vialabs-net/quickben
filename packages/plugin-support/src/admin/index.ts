@@ -1,3 +1,5 @@
+import { emailEditorMessages } from "@quickben/plugin-templates/email/editor";
+
 import { supportMessages } from "./messages";
 import { createSupportPage } from "./page";
 
@@ -28,7 +30,7 @@ export interface SupportAdminOptions {
 export function supportAdmin(options: SupportAdminOptions = {}): AdminExtension {
   const t = (i18n: AdminI18n) => i18n.scope(supportMessages).t;
   return {
-    catalogs: [supportMessages],
+    catalogs: [supportMessages, emailEditorMessages],
     pages: [
       {
         path: "support",

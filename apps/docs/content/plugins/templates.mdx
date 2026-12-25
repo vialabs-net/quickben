@@ -1,11 +1,11 @@
 ---
 title: Document templates
-description: Brands, versioned document templates per kind, a safe expression language, HTML and PDF rendering, and a TipTap editor with @quickben/plugin-templates.
+description: Brands, versioned templates of documents and emails, a safe expression language, HTML and PDF rendering, and TipTap editors with @quickben/plugin-templates.
 ---
 
 # Document templates
 
-`@quickben/plugin-templates` lets users write the text of business documents (invoices, contracts, letters) in the admin. Your product registers the document kinds and the variables each kind can print. Users edit drafts, see a live preview and publish versions. Your code renders the published version to HTML or PDF.
+`@quickben/plugin-templates` lets users write the text of business documents (invoices, contracts, letters) in the admin. Your product registers the document kinds and the variables each kind can print. Users edit drafts, see a live preview and publish versions. Your code renders the published version to HTML or PDF. The texts of your [emails](#emails) work the same way.
 
 ```sh
 pnpm add @quickben/plugin-templates
@@ -67,13 +67,14 @@ const { pdf } = await renderPdf(qb, { kind: "invoice", data, reference: "INV-004
 | `document-templates`         | `kind`. One per kind.                                                                                                                        |
 | `document-template-versions` | `template`, `kind`, `number`, `status` (`draft`, `published`, `archived`), `content`, `contentHash`, `publishedAt`, `publishedBy`, and more  |
 
-All three are hidden from the generated admin views. The admin extension below has pages for them.
+`brands` is not added when the plugin has only `emails`. The collections are hidden from the generated admin views. The admin extension below has pages for them.
 
 ## Options
 
 | Option    | Default                | Purpose                                                                                                                |
 | --------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `kinds`   | required               | Kinds from `defineTemplateKind`.                                                                                       |
+| `kinds`   | none                   | Kinds from `defineTemplateKind`.                                                                                       |
+| `emails`  | none                   | `{ brand, kinds }`: the look of the emails and the kinds from `defineEmailKind`. See [Emails](#emails).                |
 | `access`  | signed-in users        | `{ read, manage }` rules. `manage` covers create, update and delete. Return a boolean.                                 |
 | `format`  | `en-US`, `UTC`, yes/no | `{ locale, timeZone, booleanLabels }` for printed numbers, dates and booleans.                                         |
 | `page`    | `letter`, no reserve   | `{ size: "letter" \| "a4", reserveBottom }`. `reserveBottom` (points) keeps space free, e.g. for a signature stamp.    |
@@ -81,7 +82,7 @@ All three are hidden from the generated admin views. The admin extension below h
 | `pdf`     | none                   | A `PdfRenderer`. Needed by `renderPdf` and the admin's PDF download.                                                   |
 | `storage` | config `storage`       | Storage adapter of the brand logo (`logoFile`).                                                                        |
 | `assets`  | inline `data:` URLs    | `{ save, load }` to keep fonts, and logos when there is no storage, in your own store. The brand stores the reference. |
-| `module`  | none                   | `{ key, label }`: registers a module with the three collections.                                                       |
+| `module`  | none                   | `{ key, label }`: registers a module with the collections.                                                             |
 
 ## Kinds and variables
 
@@ -102,6 +103,50 @@ All three are hidden from the generated admin views. The admin extension below h
 | `requireSignature` | Publishing needs a signature block.                            |
 
 Every kind also gets `brand.name`, `brand.legalName`, `brand.taxId`, `brand.address` and `brand.contact`, filled from the brand.
+
+## Emails
+
+```ts
+import { defineEmailKind, renderEmailTemplate, templates } from "@quickben/plugin-templates";
+
+const invitation = defineEmailKind({
+  kind: "invitation",
+  label: "Invitation",
+  variables: [
+    { name: "name", label: "Name", sample: "Ada" },
+    {
+      name: "link",
+      label: "Sign in",
+      sample: "https://example.com/sign-in",
+      type: "link",
+      required: true,
+    },
+  ],
+  subject: "Join Acme",
+  body: ["Hi {{name}},", { type: "button", attrs: { label: "Sign in", href: "{{link}}" } }],
+});
+
+templates({ emails: { brand: { name: "Acme", color: "#0f766e" }, kinds: [invitation] } });
+```
+
+```ts nocheck
+const { subject, html, text } = await renderEmailTemplate(qb, "invitation", {
+  name: "Grace",
+  link: "https://example.com/sign-in",
+});
+await qb.config.email.send({ to: "grace@example.com", subject, html, text });
+```
+
+`renderEmailTemplate` uses the published version, or the `subject` and `body` of the kind. It escapes the values. It throws `ValidationError` when a link has no valid address. It does not check who asks: call it from server code.
+
+| Variable option | Purpose                                                                           |
+| --------------- | --------------------------------------------------------------------------------- |
+| `name`          | Written as `{{name}}`. Put the name of the recipient first: the preview shows it. |
+| `sample`        | Value in the preview and in the test.                                             |
+| `type`          | `text` (default) or `link`: the address of a button or a link.                    |
+| `required`      | `link` only: publishing needs a button that opens it.                             |
+
+Publishing is refused with an unknown variable, without a subject or without a required button. "Send me a test" uses the config [`email`](/docs/email) and sends only to the signed-in user, who needs the `manage` rule.
 
 ## Content
 
@@ -156,6 +201,7 @@ Conditions are parsed, never executed. Paths read own properties of the data onl
 | `saveDraft(qb, kind, content, ctx)`                 | Saves the draft. Returns its issues.                     |
 | `publishTemplate(qb, kind, ctx, { content })`       | Publishes the draft and archives the previous version.   |
 | `discardDraft`, `archiveTemplate`, `restoreVersion` | As named.                                                |
+| `resetTemplate(qb, kind, ctx)`                      | Back to the base template: no draft, nothing published.  |
 | `validateTemplate(qb, kind, content)`               | Issues: `{ path, message }`. `path` holds child indexes. |
 | `getBrand`, `saveBrand`, `loadBrand`                | The brand document, and the brand as a render uses it.   |
 
@@ -182,13 +228,18 @@ import "@quickben/admin/styles.css";
 import "@quickben/plugin-templates/styles.css";
 ```
 
-| Page               | Has                                                                                                                                                      |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `templates`        | Every kind and its status.                                                                                                                               |
-| `templates/<kind>` | Editor with blocks, variables and toolbar; live preview; problems; save, publish, discard, archive, history and restore; PDF download when `pdf` is set. |
-| `brand`            | Identity, colors, font, logo, custom woff2 font and footer, with a letterhead preview.                                                                   |
+| Page                      | Has                                                                                                                                                      |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `templates`               | Every kind and its status.                                                                                                                               |
+| `templates/<kind>`        | Editor with blocks, variables and toolbar; live preview; problems; save, publish, discard, archive, history and restore; PDF download when `pdf` is set. |
+| `emails`, `emails/<kind>` | The same for emails: subject and message, preview on a phone and a computer, a test to the signed-in user, and back to the original text.                |
+| `brand`                   | Identity, colors, font, logo, custom woff2 font and footer, with a letterhead preview.                                                                   |
 
 The editor (TipTap) loads only on the editor page. Install `@tiptap/core`, `@tiptap/pm`, `@tiptap/react`, `@tiptap/starter-kit`, `@tiptap/extension-table` and `@tiptap/extension-text-align`.
+
+`templatesAdmin` adds `templates` and `brand`, or `emails` when the plugin has only emails. With both, choose the pages: `templatesAdmin(config, { pages: ["templates", "brand", "emails"] })`.
+
+The email editor also needs `lucide-react`, `@tiptap/extensions`, `@tiptap/suggestion`, `@tiptap/extension-drag-handle`, `@tiptap/extension-drag-handle-react`, `@tiptap/extension-collaboration` and `@tiptap/extension-node-range`.
 
 Logos and fonts are limited to 512 KB, because server actions accept 1 MB bodies by default.
 
@@ -212,7 +263,7 @@ It copies each `logo` into `logoFile` and clears `logo`. Brands that already hav
 plugins: [templates({ kinds }), tenancy({ scope: ["posts", ...TEMPLATE_COLLECTIONS] })];
 ```
 
-List `templates()` before `tenancy()`. Each organization then has its own brand, templates and versions. In server code, pass the organization: `renderTemplate(qb, { kind, data, organization })`.
+List `templates()` before `tenancy()`. Each organization then has its own brand, templates and versions. In server code, pass the organization: `renderTemplate(qb, { kind, data, organization })`. For an email, pass a context: `renderEmailTemplate(qb, kind, values, { user: null, overrideAccess: true, organizationId })`.
 
 ## Admin languages
 

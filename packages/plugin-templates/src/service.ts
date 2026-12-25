@@ -399,6 +399,21 @@ export async function archiveTemplate(
   return getTemplate(qb, kind, ctx);
 }
 
+/** Go back to the base template: delete the draft and stop using the published version. */
+export async function resetTemplate(
+  qb: Quickben,
+  kind: string,
+  ctx: RequestContext,
+): Promise<TemplateDetail> {
+  getTemplateKind(qb, kind);
+  await qb.transaction(async (tx) => {
+    await discardDraft(tx, kind, ctx);
+    const template = await findTemplate(tx, kind, ctx);
+    if (template) await archiveCurrent(tx, template.id as string, ctx);
+  });
+  return getTemplate(qb, kind, ctx);
+}
+
 /** Copy a version into the draft, to edit and publish it again. */
 export async function restoreVersion(
   qb: Quickben,

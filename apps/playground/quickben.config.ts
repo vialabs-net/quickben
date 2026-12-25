@@ -14,7 +14,7 @@ import { playgroundLocale } from "./lib/locale";
 import { seedIfEmpty } from "./lib/seed";
 import { playgroundStorage } from "./lib/storage";
 import { demoOutbox, playgroundSupport, seedSupport, supportEnabled } from "./lib/support";
-import { invoice, templatesEnabled } from "./lib/templates";
+import { invitation, invoice, templatesEnabled } from "./lib/templates";
 import { ORGANIZATION_PAGES, refuseBlockedDomains, tenancyEnabled } from "./lib/tenancy";
 
 import type { AccessArgs } from "@quickben/core";
@@ -178,6 +178,7 @@ const demo = definePlugin({
 // With QUICKBEN_TEMPLATES=1: document templates and a brand (per organization with tenancy).
 const documentTemplates = templates({
   kinds: [invoice],
+  emails: { brand: { name: "Acme", color: "#0f766e" }, kinds: [invitation] },
   access: { manage: hasRole("admin", "editor") },
 });
 
@@ -240,7 +241,7 @@ const config = defineConfig({
   // Local files for `file` fields, the brand logo and the doc reader.
   storage: playgroundStorage,
   collections: [authors, tags, posts, settings],
-  ...(supportEnabled ? { email: demoOutbox } : {}),
+  ...(supportEnabled || templatesEnabled ? { email: demoOutbox } : {}),
   // Custom HTTP endpoints under /api/v1 (lib/endpoints.ts).
   endpoints: playgroundEndpoints,
   plugins: [

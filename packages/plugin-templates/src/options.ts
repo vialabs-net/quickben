@@ -1,11 +1,14 @@
 import { ConfigError, pluginState } from "@quickben/core";
 
 import { CUSTOM_FONT, systemFonts } from "./brand";
+import { resolveEmailKind } from "./emails";
 import { resolveKind } from "./kinds";
 import { resolvePage } from "./serialize";
 import { resolveFormat } from "./values";
 
 import type { FontDefinition } from "./brand";
+import type { EmailBrand } from "./email";
+import type { EmailKindDefinition } from "./emails";
 import type { ResolvedKind, TemplateKindDefinition } from "./kinds";
 import type { PdfRenderer } from "./pdf";
 import type { PageOptions, ResolvedPage } from "./serialize";
@@ -36,8 +39,10 @@ export interface AssetStore {
 
 /** Options of `templates()`. */
 export interface TemplatesOptions {
-  /** The template kinds of the product. See `defineTemplateKind`. */
-  kinds: readonly TemplateKindDefinition[];
+  /** The kinds of document of the product. See `defineTemplateKind`. */
+  kinds?: readonly TemplateKindDefinition[];
+  /** The emails of the product and how they look. See `defineEmailKind`. */
+  emails?: { brand: EmailBrand; kinds: readonly EmailKindDefinition[] };
   /**
    * Who may read templates and the brand (`read`), and who may change them (`manage`).
    * Default: signed-in users. With tenancy, the organization's capabilities also apply.
@@ -78,11 +83,16 @@ export interface ResolvedTemplates {
 
 export function resolveOptions(options: TemplatesOptions): ResolvedTemplates {
   const kinds = new Map<string, ResolvedKind>();
-  for (const definition of options.kinds) {
-    if (kinds.has(definition.kind)) {
-      throw new ConfigError(`templates: kind "${definition.kind}" is registered twice`);
+  const { emails } = options;
+  const all = [
+    ...(options.kinds ?? []).map(resolveKind),
+    ...(emails?.kinds.map((definition) => resolveEmailKind(definition, emails.brand)) ?? []),
+  ];
+  for (const kind of all) {
+    if (kinds.has(kind.kind)) {
+      throw new ConfigError(`templates: kind "${kind.kind}" is registered twice`);
     }
-    kinds.set(definition.kind, resolveKind(definition));
+    kinds.set(kind.kind, kind);
   }
   const fonts = options.fonts ?? [];
   const fontKeys = [

@@ -58,6 +58,48 @@
   --font-mono: var(--qb-font-mono);
 }
 
+/*
+ * Email: the page to write on and the preview. It grows with the message. Not in a layer: the
+ * same `qbs-` rules can also come from plugin-support, without one.
+ */
+.qbs.qbt-email {
+  --qbs-height: auto;
+  border: 1px solid var(--qb-border);
+  border-radius: calc(var(--qb-radius) + 2px);
+}
+
+.qbt-email-panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 42cqw);
+}
+
+.qbt-email-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 26rem;
+  background: var(--qb-surface);
+}
+
+.qbt-email .qbs-preview {
+  border-inline-start: 1px solid var(--qb-border);
+}
+
+.qbt-email .qbs-preview > .qbs-pair {
+  width: fit-content;
+  margin: 0 0 14px auto;
+}
+
+@container qbs (max-width: 760px) {
+  .qbt-email-panes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .qbt-email .qbs-preview {
+    border-block-start: 1px solid var(--qb-border);
+    border-inline-start: 0;
+  }
+}
+
 @layer components {
   /* Editor frame: side panel, toolbar and paper. */
   .qbt-editor {

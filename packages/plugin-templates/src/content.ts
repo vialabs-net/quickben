@@ -1,5 +1,7 @@
 import { ValidationError } from "@quickben/core";
 
+import type { LocalizedText } from "@quickben/core";
+
 /** A mark on text: bold, italic or underline. */
 export interface TemplateMark {
   type: string;
@@ -25,7 +27,15 @@ export interface TemplateContent extends TemplateNode {
 export interface TemplateIssue {
   path: number[];
   message: string;
+  /** Problem of an email. The admin shows the message `templates.issue.<code>`. */
+  code?: EmailIssueCode;
+  /** The variable of the problem. */
+  name?: LocalizedText;
 }
+
+/** Problems that keep an email from being published. */
+export type EmailIssueCode =
+  "subject" | "empty" | "format" | "unfinished" | "variable" | "loose" | "button";
 
 /** Block nodes a template may use. */
 export const BLOCK_NODES = [

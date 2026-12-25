@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { createAdminI18n, missingMessages } from "@quickben/admin/i18n";
+import { emailEditorMessages } from "@quickben/plugin-templates/email/editor";
 import { describe, expect, it } from "vitest";
 
 import { cleanEmail, firstName } from "../src";
@@ -130,7 +131,7 @@ describe("the page in the admin", () => {
   it("is one, with its text and the console inside", async () => {
     const extension = supportAdmin({ basePath: "/panel", apiUrl: "/data" });
     const [page] = extension.pages ?? [];
-    expect(extension.catalogs).toEqual([supportMessages]);
+    expect(extension.catalogs).toEqual([supportMessages, emailEditorMessages]);
     const label = page?.label;
     const group = page?.group;
     expect(typeof label === "function" && label(i18n)).toBe("Support");

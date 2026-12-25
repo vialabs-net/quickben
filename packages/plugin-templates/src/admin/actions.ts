@@ -1,19 +1,23 @@
 "use server";
 
-import { getQuickben, QuickbenError } from "@quickben/core";
+import { ForbiddenError, getQuickben, NotFoundError, QuickbenError } from "@quickben/core";
 import { getRequestContext } from "@quickben/next";
 import { redirect } from "next/navigation";
 
 import { toBase64 } from "../brand";
 import { asContent } from "../content";
+import { sampleOf } from "../emails";
+import { VERSIONS } from "../options";
 import { RendererUnavailableError } from "../pdf";
 import { renderPdf, renderTemplate } from "../render";
 import {
   archiveTemplate,
   discardDraft,
+  getPublishedVersion,
   getTemplate,
   getTemplateKind,
   publishTemplate,
+  resetTemplate,
   restoreVersion,
   saveBrand,
   saveDraft,
@@ -24,8 +28,10 @@ import { brandInput } from "./brand-input";
 import { editorContent } from "./editor-content";
 import { errorCode, issuesOf } from "./feedback";
 import { getTemplatesAdmin } from "./registry";
+import { canManage } from "./shared";
 
 import type { TemplateContent, TemplateIssue } from "../content";
+import type { SampleEmail } from "../email/editor";
 import type { FeedbackErrorCode } from "./feedback";
 import type { Quickben, RequestContext } from "@quickben/core";
 
@@ -109,6 +115,39 @@ export async function archiveAction(key: string, kind: string): Promise<ActionRe
   });
 }
 
+/** Go back to the original text: it is the content to show next. */
+export async function resetAction(
+  key: string,
+  kind: string,
+): Promise<ActionResult<{ content: TemplateContent | null }>> {
+  const { qb, ctx } = await scopeFor(key);
+  return attempt(async () => ({
+    content: editorContent(qb, await resetTemplate(qb, kind, ctx)),
+  }));
+}
+
+/** Send unsaved content with sample data to the signed-in user, and to nobody else. */
+export async function testAction(
+  key: string,
+  kind: string,
+  content: unknown,
+): Promise<ActionResult<{ to: string }>> {
+  const { qb, ctx } = await scopeFor(key);
+  const sent = await attempt(async () => {
+    const { email } = getTemplateKind(qb, kind);
+    if (!email) throw new NotFoundError(`"${kind}" is not an email`);
+    if (!(await canManage(qb, VERSIONS, ctx))) throw new ForbiddenError();
+    const to = ctx.user?.email ?? "";
+    const { subject, html, text } = sampleOf(asContent(content), email);
+    const result = await qb.config.email?.send({ to, subject, html, text });
+    return result?.status === "sent" ? { to } : null;
+  });
+  if (!sent.ok) return sent;
+  return sent.value
+    ? { ok: true, value: sent.value }
+    : { ok: false, code: "test-failed", issues: [] };
+}
+
 /** Copy a version into the draft; returns the draft content. */
 export async function restoreAction(
   key: string,
@@ -129,6 +168,13 @@ function previewReference(reference: unknown): string {
     : "Preview";
 }
 
+/** What the preview shows. `email` has the rest of an email. */
+export interface PreviewResult {
+  html: string;
+  issues: TemplateIssue[];
+  email?: SampleEmail;
+}
+
 /**
  * Issues and preview HTML of unsaved content, rendered with the kind's sample data.
  * `reference` is printed as the document reference (default `Preview`).
@@ -138,11 +184,16 @@ export async function previewAction(
   kind: string,
   content: unknown,
   reference?: unknown,
-): Promise<ActionResult<{ html: string; issues: TemplateIssue[] }>> {
+): Promise<ActionResult<PreviewResult>> {
   const { qb, ctx } = await scopeFor(key);
   return attempt(async () => {
     const resolved = getTemplateKind(qb, kind);
     const doc = asContent(content);
+    if (resolved.email) {
+      await getPublishedVersion(qb, kind, ctx); // Checks the access.
+      const email = sampleOf(doc, resolved.email);
+      return { html: email.html, issues: validateContent(doc, resolved), email };
+    }
     const rendered = await renderTemplate(
       qb,
       {

@@ -1,3 +1,6 @@
+import { emailEditorMessages } from "../email/editor";
+import { BRANDS } from "../options";
+
 import { normalizeBasePath } from "./base-path";
 import { createBrandPage } from "./brand-page";
 import { templatesMessages } from "./messages";
@@ -13,11 +16,17 @@ export interface TemplatesAdminOptions {
   basePath?: string;
   /** Sidebar group of the pages. Default `Documents`, translated. */
   group?: AdminText;
+  /**
+   * The pages to add. Default: `templates` and `brand`, or `emails` when the plugin has only
+   * emails.
+   */
+  pages?: readonly ("templates" | "brand" | "emails")[];
 }
 
 /**
  * Admin UI for the templates plugin: a Templates page (list of kinds, and an editor with a
- * variable panel, live preview and publishing at `templates/<kind>`) and a Brand page.
+ * variable panel, live preview and publishing at `templates/<kind>`), a Brand page and an
+ * Emails page (the same for the emails, at `emails/<kind>`).
  *
  * ```tsx
  * export default createAdminPage(config, { extensions: [templatesAdmin(config)] });
@@ -34,22 +43,21 @@ export function templatesAdmin(
   const key = registerTemplatesAdmin({ config, basePath });
   const t = (i18n: AdminI18n) => i18n.scope(templatesMessages).t;
   const group = options.group ?? ((i18n: AdminI18n) => t(i18n)("nav.group"));
+  const hasBrand = config.collections.some(({ slug }) => slug === BRANDS);
+  const pages = options.pages ?? (hasBrand ? ["templates", "brand"] : ["emails"]);
+  const components = {
+    templates: createTemplatesPage(config, key, "templates"),
+    brand: createBrandPage(config, key),
+    emails: createTemplatesPage(config, key, "emails"),
+  };
   return {
-    catalogs: [templatesMessages],
-    pages: [
-      {
-        path: "templates",
-        label: (i18n) => t(i18n)("nav.templates"),
-        group,
-        component: createTemplatesPage(config, key),
-      },
-      {
-        path: "brand",
-        label: (i18n) => t(i18n)("nav.brand"),
-        group,
-        component: createBrandPage(config, key),
-      },
-    ],
+    catalogs: [templatesMessages, emailEditorMessages],
+    pages: pages.map((path) => ({
+      path,
+      label: (i18n) => t(i18n)(`nav.${path}`),
+      group,
+      component: components[path],
+    })),
   };
 }
 

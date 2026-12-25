@@ -1,4 +1,4 @@
-import { defineTemplateKind } from "@quickben/plugin-templates";
+import { defineEmailKind, defineTemplateKind } from "@quickben/plugin-templates";
 
 /**
  * Document templates demo switch. Start the playground with `QUICKBEN_TEMPLATES=1` to add
@@ -104,4 +104,31 @@ export const invoice = defineTemplateKind({
       },
     ],
   },
+});
+
+/** A demo email. Its text is edited in the Emails page. */
+export const invitation = defineEmailKind({
+  kind: "invitation",
+  label: { en: "Invitation", es: "Invitación" },
+  description: {
+    en: "Sent when someone joins the team.",
+    es: "Se envía cuando alguien se suma al equipo.",
+  },
+  variables: [
+    { name: "name", label: { en: "Name", es: "Nombre" }, sample: "Ada" },
+    { name: "inviter", label: { en: "Who invites", es: "Quién invita" }, sample: "Grace Hopper" },
+    {
+      name: "link",
+      label: { en: "Sign in", es: "Entrar" },
+      sample: "https://example.com/sign-in",
+      type: "link",
+      required: true,
+    },
+  ],
+  subject: "Join us at Acme",
+  body: [
+    "Hi {{name}},\n\n{{inviter}} invited you to the Acme team.",
+    { type: "button", attrs: { label: "Sign in", href: "{{link}}" } },
+    "Use this same email address.",
+  ],
 });
