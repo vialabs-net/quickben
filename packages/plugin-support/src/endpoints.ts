@@ -1,5 +1,5 @@
 import { defineEndpoint, reply, UnauthorizedError, ValidationError } from "@quickben/core";
-import { readBytes } from "@quickben/core/http";
+import { HttpError, readBytes } from "@quickben/core/http";
 
 import { readBoard, readIncident, readOptions, userEmail, userName } from "./board";
 import { createCause, listCauses, mergeCauses, readCause, updateCause } from "./causes";
@@ -178,7 +178,7 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
       "support.incident.move",
       "Move an open incident",
       schemas.statusInput,
-      ({ qb, id }, { status }, actor) => setStatus(qb, id, status, actor),
+      ({ qb, id }, { status, wroteAt }, actor) => setStatus(qb, id, status, actor, wroteAt),
     ),
     edit(
       "PUT /support/incidents/:id/severity",
@@ -237,8 +237,8 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
       "POST /support/incidents/:id/resolve",
       "support.incident.resolve",
       "Close an incident",
-      schemas.reasonInput,
-      ({ qb, id }, { reason }, actor) => closeIncident(qb, id, reason, actor),
+      schemas.resolveInput,
+      ({ qb, id }, { reason, wroteAt }, actor) => closeIncident(qb, id, reason, actor, wroteAt),
     ),
     edit(
       "POST /support/incidents/:id/reopen",
@@ -370,11 +370,18 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
       operationId: "support.email.receive",
       summary: "An email for support, from the email provider",
       description:
-        "`inbox.read` checks who sends the request. An error asks the provider to deliver it again.",
+        "`inbox.read` checks who sends the request. Every error is a `503`: after a `4xx`, some providers drop the email.",
       tags,
       access: true,
       output: schemas.receivedOutput,
-      handler: async ({ qb, req }) => ({ result: await receiveEmail(qb, await inbox.read(req)) }),
+      handler: async ({ qb, req }) => {
+        try {
+          return { result: await receiveEmail(qb, await inbox.read(req)) };
+        } catch (error) {
+          report("an email was not received", error);
+          throw new HttpError(503, "INTERNAL", "The email was not received");
+        }
+      },
     }),
     defineEndpoint({
       ...base,

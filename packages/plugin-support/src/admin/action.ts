@@ -20,6 +20,7 @@ const reasons = {
   loose_variable: "error.loose_variable",
   incomplete: "error.incomplete",
   not_waiting: "error.not_waiting",
+  wrote_again: "error.wrote_again",
   too_many: "error.too_many",
   recipients_changed: "error.recipients_changed",
   request_changed: "error.request_changed",

@@ -196,6 +196,8 @@ export interface ReceivedData {
   readonly subject: string;
   /** What the person did not write now: the earlier messages and the signature. */
   readonly quoted?: string;
+  /** Part of the text is missing. */
+  readonly cut?: boolean;
   /** The address it came from, when it is not the one of the incident. */
   readonly from?: string;
   /** Neither SPF nor DKIM confirms the sender. */

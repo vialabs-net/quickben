@@ -243,7 +243,7 @@ Return `{ status: "failed", error }` when the provider refuses the message. Add 
 
 Every message needs the action of a person. A message to a group goes to at most 200 people and needs the number that person confirmed. If the number changed, the request fails. A person whose case was solved in the meantime does not get it. If the server stops half way, the same request writes only to the people who are left.
 
-Nobody can close a case while a message to that person is leaving.
+Nobody can close a case while a message to that person is leaving, nor while the person has written something that the screen does not show yet.
 
 ## Answers by email
 
@@ -272,19 +272,23 @@ export const inbox = {
 | `email`     | the config `email` | Sends the emails without a case to `forwardTo`.                                                   |
 | `files`     | keeps no files     | `getFiles` of `@quickben/plugin-files`. Add a rule named `support-attachment` to a private store. |
 
-| An email                                   | What happens                                                                          |
-| ------------------------------------------ | ------------------------------------------------------------------------------------- |
-| From a person                              | Added to the history. The case is in progress, and an answer is due from then.        |
-| To a resolved case                         | The case opens again.                                                                 |
-| To a case joined with another              | It goes to the one that stayed.                                                       |
-| From another address, or not confirmed     | Added, with a notice. The data of the person does not change.                         |
-| An automatic reply or a bounce             | Added. The case does not change.                                                      |
-| With files                                 | Images, HEIC too, and PDF files are kept, by their first bytes. The others are named. |
-| Delivered twice                            | Added once.                                                                           |
-| Without a case, or its person was erased   | Sent to `forwardTo`, with the person in `Reply-To`. Automatic replies are discarded.  |
-| Not saved, because the server had an error | The endpoint answers with an error, so the provider delivers it again.                |
+| An email                                               | What happens                                                                                                             |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| From a person                                          | Added to the history. The case is in progress, and an answer is due from then.                                           |
+| To a resolved case                                     | The case opens again.                                                                                                    |
+| To a case joined with another                          | It goes to the one that stayed.                                                                                          |
+| From another address, or not confirmed                 | Added, with a notice. The data of the person does not change.                                                            |
+| An automatic reply or a bounce                         | Added. The case does not change.                                                                                         |
+| With files                                             | Up to 20 images, HEIC too, and PDF files are kept, by their first bytes. The others are named.                           |
+| Very long, or with images inside its HTML              | Its beginning and its end are kept, with a notice.                                                                       |
+| Delivered twice                                        | Added once.                                                                                                              |
+| Without a case, or its person was erased               | Sent to `forwardTo`, with the person in `Reply-To`. Automatic replies are discarded, with a line in the log.             |
+| With more than 600,000 lines, or that nobody can read  | Its sender and its subject are sent to `forwardTo`.                                                                      |
+| Not saved, for any error, or without a valid signature | The endpoint answers with `503`, so the provider delivers it again. The log gets the name of the error, never the email. |
 
 The screens show the text of an email, never its HTML. The earlier messages are folded.
+
+A person who wrote and waits for an answer is left out of the messages for a group.
 
 `receiveEmail(qb, email)` does the same without the endpoint.
 

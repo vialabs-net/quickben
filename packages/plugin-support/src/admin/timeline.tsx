@@ -120,20 +120,21 @@ function ReceivedFiles({
 function Received({ event, incident }: Readonly<{ event: IncidentEvent; incident: string }>) {
   const { i18n, t } = useText();
   const { channels } = useOptions();
-  const { quoted, from, unconfirmed, automatic, files, channel } =
+  const { quoted, cut, from, unconfirmed, automatic, files, channel } =
     event.data as unknown as ReceivedData;
   const label = channels.find(({ id }) => id === channel)?.label;
   return (
     <li className="qbs-bubble-row" data-from="person" data-quiet={automatic}>
       <div>
-        <p>{event.body ?? <i>{t("received.empty")}</i>}</p>
+        {(event.body ?? !quoted) && <p>{event.body ?? <i>{t("received.empty")}</i>}</p>}
         <ReceivedFiles incident={incident} files={files} />
         {quoted && (
-          <details>
+          <details open={event.body === null}>
             <summary>{t("received.rest")}</summary>
             <p>{quoted}</p>
           </details>
         )}
+        {cut && <span>{t("received.cut")}</span>}
         {automatic && <span>{t("received.automatic")}</span>}
         {from !== undefined && (
           <span>{t("received.other", { address: from || t("fact.unknown") })}</span>

@@ -1,5 +1,6 @@
 /** What people send back, on every kind of database. */
 import { memoryEmail } from "@quickben/core";
+import { getFiles } from "@quickben/plugin-files";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -11,6 +12,7 @@ import {
   eraseSubject,
   mergeCauses,
   openAgain,
+  previewReply,
   readBoard,
   readIncident,
   receiveEmail,
@@ -131,8 +133,44 @@ describe.each(databases("support_inbox_test"))("an email from a person on %s", (
     expect((await readBoard(qb)).incidents[0]?.wroteAt).toBeNull();
     await write({ text: "Thanks" });
     expect((await onlyIncident(qb)).deadlines.response?.metAt).toBeUndefined();
-    await setStatus(qb, id, "waiting", actor);
+    await setStatus(qb, id, "waiting", actor, (await readBoard(qb)).incidents[0]?.wroteAt);
     expect((await onlyIncident(qb)).deadlines.response?.metAt).toBeTruthy();
+  });
+
+  it("that support has not seen keeps its case open", async () => {
+    const { qb, id, write } = await start();
+    await write();
+    const seen = (await readBoard(qb)).incidents[0]?.wroteAt;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await write({ text: "Something else" });
+    const again = { reason: "wrote_again" };
+    await expect(closeIncident(qb, id, "Done", actor)).rejects.toMatchObject(again);
+    await expect(closeIncident(qb, id, "Done", actor, seen)).rejects.toMatchObject(again);
+    await expect(setStatus(qb, id, "waiting", actor, seen)).rejects.toMatchObject(again);
+    const { status, deadlines } = await onlyIncident(qb);
+    expect(status).toBe("in_progress");
+    expect(deadlines.response?.metAt).toBeUndefined();
+    await closeIncident(qb, id, "Done", actor, (await readBoard(qb)).incidents[0]?.wroteAt);
+    expect(await onlyIncident(qb)).toMatchObject({ status: "resolved" });
+  });
+
+  it("leaves its case out of a message for a group until it has an answer", async () => {
+    const { qb, id, shop, write, limit, outbox } = await start();
+    shop.order("u2", "rejected");
+    await runSupport(qb);
+    const ids = (await incidentsIn(qb)).map((incident) => incident.id);
+    const send = (batch: string, confirmedRecipients: number) =>
+      sendGroupReply(qb, ids, { ...message, batch, confirmedRecipients }, actor);
+    // It arrives after the count.
+    limit.beforeWrite = kind === "postgres" ? write : null;
+    if (kind !== "postgres") await write();
+    outbox.messages.length = 0;
+    const { people } = await send("b1", kind === "postgres" ? 2 : 1);
+    expect(people.find(({ incident }) => incident === id)?.state).toBe("left_out");
+    expect(outbox.messages.map(({ to }) => to[0]?.address)).toEqual(["u2@example.com"]);
+    const { excluded } = await previewReply(qb, ids, message);
+    expect(excluded).toMatchObject([{ id, reason: "wrote" }]);
+    expect((await incidentsIn(qb))[0]).toMatchObject({ status: "in_progress" });
   });
 
   it("still needs an answer when it arrives while another one leaves", async () => {
@@ -286,6 +324,7 @@ describe.each(databases("support_inbox_test"))("an email from a person on %s", (
     const stayed = await survivor();
     expect((await received()).map(({ incident }) => incident)).toEqual([stayed]);
     // It opens again when it was resolved, and not the one that closed as a duplicate.
+    await sendReply(qb, stayed ?? "", message, "second", actor);
     await closeIncident(qb, stayed ?? "", "Done", actor);
     await write({ text: "It failed again" });
     expect(await survivor()).toBe(stayed);
@@ -326,6 +365,58 @@ describe.each(databases("support_inbox_test"))("an email from a person on %s", (
     const open = (await incidentsIn(qb)).find((incident) => incident.id === id);
     expect(open).toMatchObject({ status: "in_progress" });
     expect(open?.deadlines.response).toEqual(deadlines?.response);
+  });
+
+  it("stays with its person when the account passes to another", async () => {
+    const { qb, id, shop, write, received } = await start();
+    await write();
+    shop.person("u1", { owner: "u9", name: "Someone else", email: "u9@example.com" });
+    await runSupport(qb);
+    const [before, after] = await incidentsIn(qb);
+    expect(before).toMatchObject({ id, person: "u1", name: "Person u1", status: "in_progress" });
+    expect(after).toMatchObject({ person: "u9", status: "new", replyCode: null });
+    await runSupport(qb);
+    expect(await incidentsIn(qb)).toHaveLength(2);
+    await write({ text: "Hello?" });
+    expect((await received()).map(({ incident }) => incident)).toEqual([id, id]);
+    await eraseSubject(qb, "u1");
+    expect(await received()).toEqual([]);
+  });
+
+  it("never arrives at the open case of another person", async () => {
+    const { qb, id, shop, write, received, outbox } = await start();
+    await closeIncident(qb, id, "Done", actor);
+    shop.orders.length = 0;
+    shop.person("u1", { owner: "u9" });
+    const cause = await causeByCode(qb, "ORD-REJECTED");
+    const input = { process: "orders", cause: cause.id, person: "u1", summary: "Called us" };
+    expect(await createIncident(qb, input, second)).toMatchObject({ person: "u9" });
+    outbox.messages.length = 0;
+    expect(await write()).toBe("forwarded");
+    expect(await received()).toEqual([]);
+    expect(outbox.messages).toMatchObject([{ to: [{ address: TEAM }] }]);
+  });
+
+  it("does not go to the case of another person when their causes are joined", async () => {
+    const app = await start();
+    const { qb, id, shop, write, received } = app;
+    await write();
+    shop.orders.length = 0;
+    shop.person("u1", { owner: "u9" });
+    const into = await createCause(qb, {
+      process: "orders",
+      title: "Wrong address",
+      firstResponseMinutes: 60,
+      solutionMinutes: 600,
+    });
+    const input = { process: "orders", cause: into.id, person: "u1", summary: "Called us" };
+    await createIncident(qb, input, second);
+    await mergeCauses(qb, (await causeByCode(qb, "ORD-REJECTED")).id, into.id, actor);
+    expect((await received()).map(({ incident }) => incident)).toEqual([id]);
+    expect((await incidentsIn(qb)).map(({ person, status }) => [person, status])).toEqual([
+      ["u1", "in_progress"],
+      ["u9", "new"],
+    ]);
   });
 
   const files = [
@@ -376,6 +467,30 @@ describe.each(databases("support_inbox_test"))("an email from a person on %s", (
     ]);
   });
 
+  it("keeps 20 files, and the names of the others", async () => {
+    const { write, received, stored } = await start();
+    const names = Array.from({ length: 25 }, (__, index) => `${String(index)}.png`);
+    await write({ files: names.map((name) => ({ name, bytes: PNG })) });
+    const kept = (await received())[0]?.data.files as { name: string; file?: string }[];
+    expect(kept.map(({ name }) => name)).toEqual(names);
+    expect(kept.filter(({ file }) => file)).toHaveLength(20);
+    expect(stored.objects.size).toBe(20);
+  });
+
+  it("leaves no file when the database stops while the person is erased", async () => {
+    const { qb, write, stored, limit } = await start();
+    await write({ files });
+    let left = 0;
+    while ((await onlyIncident(qb)).person !== null) {
+      limit.left = left;
+      await eraseSubject(qb, "u1").catch(() => 0);
+      limit.left = Infinity;
+      left += 1;
+    }
+    await getFiles(qb).run();
+    expect(stored.objects.size).toBe(0);
+  });
+
   it("keeps the names only when nothing can keep the files", async () => {
     const { write, received } = await start({}, { inbox: { ...inbox, files: undefined } });
     await write({ files });
@@ -424,7 +539,15 @@ describe.each(databases("support_inbox_test"))("an email from a person on %s", (
     expect(second?.text).toBe("From: u1@example.com\n\nIt works now");
   });
 
+  it("arrives at its case when the first address has none", async () => {
+    const { qb, address, received } = await start();
+    const email = { ...mailTo(address), to: ["hi@reply.example.com", nowhere, address] };
+    expect(await receiveEmail(qb, email)).toBe("saved");
+    expect(await received()).toHaveLength(1);
+  });
+
   it("without a case never makes a loop", async () => {
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const { qb, outbox } = await start();
     outbox.messages.length = 0;
     const results = [];
@@ -438,6 +561,14 @@ describe.each(databases("support_inbox_test"))("an email from a person on %s", (
     }
     expect(results).toEqual(["discarded", "discarded", "discarded", "discarded"]);
     expect(outbox.messages).toEqual([]);
+    const said = "[quickben] support: an email was discarded:";
+    expect(spy.mock.calls.flat()).toEqual([
+      `${said} no person wrote it`,
+      `${said} no person wrote it`,
+      `${said} it is our own`,
+      `${said} it is our own`,
+    ]);
+    spy.mockRestore();
   });
 
   it("without a case is delivered again until the team gets it", async () => {
@@ -499,28 +630,35 @@ describe.each(databases("support_inbox_test"))("an email from a person on %s", (
 
   it("is saved with any character", async () => {
     const { write, received } = await start();
-    const subject = "Re: a\u0000b\nc \u{1F600}";
+    const subject = `Re: a\u0000b\nc ${"\u{1F600}".repeat(200)}`;
     const name = "a\u0000/..\\b.pdf";
-    const text = "One\u0000\uD800 two 👩‍💻";
+    const text = `One\u0000\uD800 two 👩‍💻\n> a${"\u{1F600}".repeat(50_000)}`;
     await write({ subject, text, files: [{ name, bytes: PDF }], from: "\u0000 <u1@example.com>" });
     const [event] = await received();
-    expect(event?.body).toMatch(/^One.? two 👩‍💻$/u);
+    expect(event?.body).toMatch(/^One.? two 👩‍💻/u);
+    expect(event?.data.cut).toBe(true);
     expect(JSON.stringify(event)).not.toContain(String.raw`\u0000`);
   });
 
-  it("without text says so, and one that nobody can read is not delivered again", async () => {
-    const { qb, address, write, received } = await start();
+  it("without text says so, and the team gets one that nobody can read", async () => {
+    const { qb, address, write, received, outbox } = await start();
     await write({ text: "\n \n" });
     expect((await received())[0]?.body).toBeNull();
+    outbox.messages.length = 0;
     const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const nested = Array.from({ length: 400 }, (__, level) => {
       const name = `level${String(level)}`;
       return `Content-Type: multipart/mixed; boundary="${name}"\n\n--${name}\n`;
     });
-    const email = { ...mailTo(address), raw: new TextEncoder().encode(nested.join("")) };
-    expect(await receiveEmail(qb, email)).toBe("discarded");
+    const raw = `From: ada@example.com\nSubject: Help\n${nested.join("")}`;
+    const email = { ...mailTo(address), raw: new TextEncoder().encode(raw) };
+    expect(await receiveEmail(qb, email)).toBe("forwarded");
     expect(spy).toHaveBeenCalledOnce();
     spy.mockRestore();
+    expect(outbox.messages).toMatchObject([
+      { to: [{ address: TEAM }], replyTo: [{ address: "ada@example.com" }], subject: "Help" },
+    ]);
+    expect(outbox.messages[0]?.text).toContain("From: ada@example.com\n\nThis email could not");
   });
 });
 

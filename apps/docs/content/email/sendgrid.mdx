@@ -48,7 +48,7 @@ SendGrid answers `202` with an `X-Message-Id` header. That header is the result 
 
 ## Receive emails
 
-`sendgridInbound` reads the requests of SendGrid's Inbound Parse and checks their signature. It returns an `InboundEmail`: the raw message, the sender and recipients of the server, and the domains that SPF and DKIM confirm.
+`sendgridInbound` reads the requests of SendGrid's Inbound Parse and checks their signature. It returns an `InboundEmail`: the raw message, the sender and recipients of the server, and the domains that SPF and DKIM confirm. A form with a repeated field confirms no domain.
 
 ```ts
 import { sendgridInbound } from "@quickben/email-sendgrid";
@@ -57,7 +57,7 @@ const read = sendgridInbound({ publicKey: process.env.SENDGRID_INBOUND_PUBLIC_KE
 
 export async function POST(request: Request) {
   const { raw, to } = await read(request);
-  // Save the message here, once for each `Message-ID`.
+  // Save the message here. SendGrid can deliver it more than once.
   return Response.json({ to, bytes: raw.byteLength });
 }
 ```
@@ -72,4 +72,4 @@ export async function POST(request: Request) {
 3. Create a security policy with a signature: `POST /v3/user/webhooks/security/policies`. The answer has the public key.
 4. Add the domain in Inbound Parse with the URL of your endpoint, the raw message on, and the id of the policy in `security_policy`.
 
-A request without a valid signature throws `UnauthorizedError`. Answer with a `5xx` when you could not save the message: SendGrid delivers it again for up to 3 days. It does not follow redirects.
+A request without a valid signature throws `UnauthorizedError`. Answer with a `5xx` to that and to any other error: SendGrid delivers the message again for up to 3 days. It discards a message answered with a `4xx`, so a wrong `publicKey` would lose them all. It does not follow redirects.

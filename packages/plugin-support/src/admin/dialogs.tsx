@@ -57,7 +57,7 @@ export function ResolveDialog({
   const path = paths.incident(card.id);
   const person = firstName(card.name) || t("case.anonymous");
   const resolve = async () => {
-    await send("POST", `${path}/resolve`, { reason });
+    await send("POST", `${path}/resolve`, { reason, wroteAt: card.wroteAt });
     notify({ text: t("notice.resolved", { person }) });
   };
   const submit = async () => {

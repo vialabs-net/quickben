@@ -1,4 +1,4 @@
-import { UnauthorizedError } from "@quickben/core";
+import { ConflictError, NotFoundError, UnauthorizedError } from "@quickben/core";
 import { handleEndpointRequest } from "@quickben/core/http";
 import { generateOpenApi } from "@quickben/openapi";
 import { getFiles } from "@quickben/plugin-files";
@@ -80,11 +80,27 @@ describe("the API", () => {
     await call("POST", `/support/incidents/${id}/replies`, reply);
     const receive = () => call("POST", "/support/inbound", {}, null);
 
-    read.mockRejectedValueOnce(new UnauthorizedError("The signature is not valid"));
-    expect((await receive()).status).toBe(401);
     const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    read.mockRejectedValueOnce(new Error("The database is down"));
-    expect((await receive()).status).toBe(500);
+    const secret = "What Ada wrote";
+    const cause = Object.assign(new Error(secret), { code: "22P02", detail: secret });
+    for (const error of [
+      new UnauthorizedError("The signature is not valid"),
+      new ConflictError(secret),
+      new NotFoundError(secret),
+      new Error(`Failed query, params: ${secret}`, { cause }),
+    ]) {
+      read.mockRejectedValueOnce(error);
+      const { status, data } = await receive();
+      expect(status).toBe(503);
+      expect(JSON.stringify(data)).not.toContain(secret);
+    }
+    const said = "[quickben] support: an email was not received:";
+    expect(spy.mock.calls).toEqual([
+      [`${said} UnauthorizedError UNAUTHORIZED`],
+      [`${said} ConflictError CONFLICT`],
+      [`${said} NotFoundError NOT_FOUND`],
+      [`${said} Error Error 22P02`],
+    ]);
     spy.mockRestore();
     expect(await typesIn(qb)).not.toContain("received");
 

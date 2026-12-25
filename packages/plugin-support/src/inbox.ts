@@ -4,7 +4,6 @@ import { ConfigError, ConflictError, localize, NotFoundError, sniffMime } from "
 import { cleanEmail } from "./channel";
 import { EVENTS, INCIDENTS } from "./collections";
 import { meetDeadlines, startResponse } from "./deadlines";
-import { report } from "./errors";
 import { readMail, splitReply } from "./mail";
 import { clockOf, stateOf } from "./options";
 import {
@@ -37,10 +36,7 @@ export function giveReplyCode(change: Change): void {
   change.set({ replyCode: crypto.randomUUID().replaceAll("-", "") });
 }
 
-export function replyToOf(
-  qb: Quickben,
-  { replyCode }: IncidentRecord,
-): { readonly replyTo?: string } {
+export function replyToOf(qb: Quickben, { replyCode }: IncidentRecord): { replyTo?: string } {
   const { inbox, brand } = stateOf(qb);
   if (!inbox || !replyCode) return {};
   return { replyTo: `${inbox.name ?? brand.name} <case-${replyCode}@${inbox.domain}>` };
@@ -48,20 +44,25 @@ export function replyToOf(
 
 const codeOf = (address: string) => /^<?case-([\da-f]{32})@/i.exec(address)?.[1]?.toLowerCase();
 
-/** The incident that has the case of this code now: the one it was joined with, or the open one. */
+/**
+ * The incident that has the case of this code now: the one it was joined with, or the open one.
+ * `null` when that one is of another person.
+ */
 async function incidentOf(qb: Quickben, code: string): Promise<IncidentRecord | null> {
-  let incident = await first<IncidentRecord>(qb, INCIDENTS, { replyCode: { eq: code } });
+  const start = await first<IncidentRecord>(qb, INCIDENTS, { replyCode: { eq: code } });
+  let incident = start;
   // The limit is for data changed by hand.
   for (let hop = 0; hop < 50 && incident?.resolution?.type === "duplicate"; hop += 1) {
-    const { number } = incident.resolution;
-    const next = await first<IncidentRecord>(qb, INCIDENTS, { number: { eq: number ?? 0 } });
-    if (!next) break;
-    incident = next;
+    const number: number = incident.resolution.number ?? 0;
+    incident = await first<IncidentRecord>(qb, INCIDENTS, { number: { eq: number } });
   }
-  if (incident?.status !== "resolved") return incident;
-  const cause = await causeOf(qb, incident.cause);
-  const openKey = openKeyOf(incident.process, cause?.id ?? incident.cause, incident.subject);
-  return (await first<IncidentRecord>(qb, INCIDENTS, { openKey: { eq: openKey } })) ?? incident;
+  if (incident?.status === "resolved") {
+    const cause = await causeOf(qb, incident.cause);
+    const openKey = openKeyOf(incident.process, cause?.id ?? incident.cause, incident.subject);
+    incident =
+      (await first<IncidentRecord>(qb, INCIDENTS, { openKey: { eq: openKey } })) ?? incident;
+  }
+  return incident?.person === start?.person ? incident : null;
 }
 
 /**
@@ -80,9 +81,9 @@ async function keepFiles(qb: Quickben, files: Mail["files"]): Promise<ReceivedFi
   const library = stateOf(qb).inbox?.files?.(qb);
   const kept: ReceivedFile[] = [];
   try {
-    for (const { name, bytes } of files.slice(0, MAX_FILES)) {
+    for (const [index, { name, bytes }] of files.entries()) {
       const file = { name, size: bytes.byteLength };
-      const mime = typeOf(bytes);
+      const mime = index < MAX_FILES ? typeOf(bytes) : null;
       const saved = mime && (await library?.put({ kind: KIND, name, bytes, mime }));
       kept.push(saved ? { ...file, file: saved.id } : file);
     }
@@ -120,29 +121,21 @@ async function takeUp(change: Change, now: Date): Promise<void> {
 }
 
 /** Write the email in its incident. `null` when nobody has this code any more. */
-async function save(
-  qb: Quickben,
-  {
-    code,
-    mail,
-    files,
-    domain,
-  }: { code: string; mail: Mail; files: ReceivedFile[]; domain: string },
-): Promise<Received | null> {
+async function save(qb: Quickben, code: string, mail: Mail, files: ReceivedFile[]) {
   const source = `${code}:${mail.id}`;
-  return atomic(qb, async (tx) => {
+  const { body, quoted } = splitReply(mail.text, stateOf(qb).inbox?.domain ?? "");
+  return atomic<Received | null>(qb, async (tx) => {
     if (await first(tx, EVENTS, { source: { eq: source } })) return "repeated";
     const found = await incidentOf(tx, code);
     if (!found) return null;
     const change = await loadChange(tx, found.id);
     if (change.incident.revision !== found.revision) throw new ConflictError("It changed");
-    const { body, quoted } = splitReply(mail.text, domain);
-    const isOther = mail.from !== cleanEmail(found.email);
     const data: ReceivedData = {
       channel: "email",
       subject: mail.subject,
       ...(quoted ? { quoted } : {}),
-      ...(isOther ? { from: mail.from ?? "" } : {}),
+      ...(mail.isCut ? { cut: true } : {}),
+      ...(mail.from === cleanEmail(found.email) ? {} : { from: mail.from ?? "" }),
       ...(mail.isConfirmed ? {} : { unconfirmed: true }),
       ...(mail.isAutomatic ? { automatic: true } : {}),
       files,
@@ -161,14 +154,22 @@ const texts = {
   unconfirmed: { en: "the sender is not confirmed", es: "remitente sin comprobar" },
   files: { en: "Files that are not here", es: "Archivos que no vienen aquí" },
   subject: { en: "Without a subject", es: "Sin asunto" },
+  unreadable: {
+    en: "This email could not be read. Ask the person to send it again, shorter.",
+    es: "No se pudo leer este correo. Pídele a la persona que lo mande de nuevo, más corto.",
+  },
 };
 
 /** Nobody sees this mail in support, so the team gets it, and answers the person from there. */
 async function forward(qb: Quickben, inbox: Inbox, mail: Mail): Promise<Received> {
-  const { from, isAutomatic, isConfirmed, files, subject, text } = mail;
+  const { from, isAutomatic, isConfirmed, isUnreadable, files, subject, text } = mail;
   const isOwn =
     from !== null && (from === cleanEmail(inbox.forwardTo) || from.endsWith(`@${inbox.domain}`));
-  if (isAutomatic || isOwn) return "discarded";
+  if (isAutomatic || isOwn) {
+    const why = isOwn ? "it is our own" : "no person wrote it";
+    console.warn(`[quickben] support: an email was discarded: ${why}`);
+    return "discarded";
+  }
   const adapter = inbox.email ?? qb.config.email;
   if (!adapter) throw new ConfigError("support: the inbox has no email adapter to forward with");
   const say = (key: keyof typeof texts) => localize(texts[key], stateOf(qb).brand.lang);
@@ -179,7 +180,7 @@ async function forward(qb: Quickben, inbox: Inbox, mail: Mail): Promise<Received
     to: inbox.forwardTo,
     ...(from ? { replyTo: from } : {}),
     subject: subject || say("subject"),
-    text: `${lines.join("\n")}\n\n${text}`,
+    text: `${lines.join("\n")}\n\n${isUnreadable ? say("unreadable") : text}`,
     // An automatic answer to it, or a copy that comes back, is discarded.
     headers: { "Auto-Submitted": "auto-generated" },
   });
@@ -194,20 +195,13 @@ async function forward(qb: Quickben, inbox: Inbox, mail: Mail): Promise<Received
 export async function receiveEmail(qb: Quickben, email: InboundEmail): Promise<Received> {
   const { inbox } = stateOf(qb);
   if (!inbox) throw new ConfigError("support: set the option `inbox` to receive emails");
-  let mail: Mail;
-  try {
-    mail = await readMail(email);
-  } catch (error) {
-    // It will never be readable.
-    report("an email could not be read", error);
-    return "discarded";
-  }
-  const code = email.to.map(codeOf).find((found) => found !== undefined);
-  if (code && (await incidentOf(qb, code))) {
+  const mail = await readMail(email);
+  for (const code of mail.isUnreadable ? [] : new Set(email.to.map(codeOf))) {
+    if (!code || !(await incidentOf(qb, code))) continue;
     const files = await keepFiles(qb, mail.files);
     let result: Received | null = null;
     try {
-      result = await save(qb, { code, mail, files, domain: inbox.domain });
+      result = await save(qb, code, mail, files);
     } finally {
       if (result !== "saved") await deleteFiles(qb, files);
     }
