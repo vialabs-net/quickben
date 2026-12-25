@@ -167,7 +167,7 @@ For anything else, `detect` takes a function that returns observations, or a lis
 | `brand`         | required              | `{ name, logoUrl, color, footer }` of the emails.                                           |
 | `staff`         | required              | Who can take a case.                                                                        |
 | `people`        | none                  | `{ search, load, describe }`: find a person to open a case by hand, and data for the panel. |
-| `data`          | none                  | Data a case may need, by key. Causes list them in `requiredData`.                           |
+| `data`          | none                  | Data a case may need, by key. Causes list them in `requiredData`. See below.                |
 | `facts`         | none                  | Context of the cases, such as the app version. See below.                                   |
 | `origins`       | none                  | Names and icons of where cases come from.                                                   |
 | `channels`      | `[emailChannel()]`    | Ways to write to people.                                                                    |
@@ -190,6 +190,8 @@ For anything else, `detect` takes a function that returns observations, or a lis
 | `filter`    | A filter of the board.                                                            |
 | `warn`      | `(value) => boolean`: highlights a value, such as an app version that is too old. |
 | `anonymous` | Says nothing about who the person is. Kept after `eraseSubject`.                  |
+
+The keys `email` and `phone` of `data` are the contact of the person: the case asks for them only while the contact is missing, and writing one down corrects the contact.
 
 The catalog shows where the cases of a cause come from with the facts that are `anonymous` and are on the cards or the filters.
 

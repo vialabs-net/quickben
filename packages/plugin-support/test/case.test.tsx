@@ -298,7 +298,7 @@ describe("the page of a case", () => {
     type("Value", "555-0123");
     click("button", "Save", await screen.findByRole("dialog", { name: "Phone" }));
     await waitFor(async () => {
-      expect((await read()).data).toMatchObject({ phone: { value: "555-0123" } });
+      expect(await read()).toMatchObject({ phone: "555-0123" });
     });
     expect(history().textContent).toContain("deleted Phone");
     click("button", "Put First name in the message");

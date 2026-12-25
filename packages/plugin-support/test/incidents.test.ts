@@ -141,11 +141,14 @@ describe("the work on an incident", () => {
       await expect(change).rejects.toMatchObject({ reason: "resolved" });
     }
     await openAgain(qb, id, "It failed again", second);
+    await saveDatum(qb, id, "phone", "555-0123", actor);
+    expect((await readIncident(qb, id, actor)).data).toEqual([]);
     expect(await onlyIncident(qb)).toMatchObject({
       status: "new",
       reopened: 1,
       assignee: "leo",
       resolvedAt: null,
+      phone: "555-0123",
       deadlines: { solution: { dueAt: expect.any(String) as string } },
     });
     await openAgain(qb, id, "Twice", second);

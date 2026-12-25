@@ -7,6 +7,7 @@ import { meetDeadlines, startReview } from "./deadlines";
 import { SupportError } from "./errors";
 import { cleanFacts, stateOf } from "./options";
 import { unclassifiedCode } from "./process";
+import { isContact } from "./records";
 import {
   applyCause,
   atomic,
@@ -287,6 +288,10 @@ export async function saveDatum(
   actor: StaffActor,
 ): Promise<void> {
   if (!Object.hasOwn(stateOf(qb).data, key)) throw invalid("key", `No datum "${key}"`);
+  if (value && isContact(key)) {
+    await setContact(qb, id, { [key]: value }, actor);
+    return;
+  }
   await changeIncident(qb, id, (change) => {
     assertOpen(change);
     const requestedAt = change.incident.data[key]?.requestedAt;

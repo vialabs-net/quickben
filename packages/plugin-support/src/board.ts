@@ -5,6 +5,7 @@ import { currentDeadline } from "./deadlines";
 import { emailColor } from "./email";
 import { workdayMinutes } from "./hours";
 import { cleanFacts, stateOf, timeZoneOf } from "./options";
+import { isContact } from "./records";
 import { readDraft, readFailed, variablesOf } from "./replies";
 import { all, first, system } from "./store";
 
@@ -203,7 +204,9 @@ async function stepsOf(qb: Quickben, incident: IncidentRecord): Promise<Incident
 
 function dataOf(state: SupportState, incident: IncidentRecord, required: readonly string[]) {
   const keys = Object.keys(state.data).filter(
-    (key) => required.includes(key) || Object.hasOwn(incident.data, key),
+    (key) =>
+      (required.includes(key) || Object.hasOwn(incident.data, key)) &&
+      !(isContact(key) && incident[key]),
   );
   return keys.map((key) => {
     const datum = incident.data[key];

@@ -46,6 +46,10 @@ export interface Deadline {
 export type Deadlines = Readonly<Partial<Record<DeadlineKind, Deadline>>>;
 
 /** A datum of an incident. Without `value`, it was asked for and has not arrived. */
+/** Data that the contact of the person already answers. */
+export const isContact = (key: string): key is "email" | "phone" =>
+  key === "email" || key === "phone";
+
 export interface Datum {
   readonly value?: string;
   readonly source?: "staff" | "system";
