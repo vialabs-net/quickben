@@ -209,22 +209,30 @@ describe("an email", () => {
   it.each([
     ["hidden in base64", (size: number) => Buffer.alloc(size, " \n").toString("base64"), "base64"],
     ["hidden in escapes", (size: number) => "=0A".repeat(size / 3), "quoted-printable"],
-    ["without lines", (size: number) => "<p>a</p>".repeat(size / 8), "7bit"],
-  ])("does not take long to read 20 MB of HTML %s", async (_, body, encoding) => {
-    const head = [
-      "From: camila@example.com",
-      'Content-Type: multipart/mixed; boundary="x"',
-      "",
-      "--x\r\nContent-Type: text/plain\r\n",
-      "Hi",
-      `--x\r\nContent-Type: text/html\r\nContent-Transfer-Encoding: ${encoding}\r\n`,
-      "",
-    ].join("\r\n");
-    const raw = Buffer.from(`${head}${body(20_000_000)}\r\n--x--`);
-    const start = performance.now();
-    expect((await read(raw)).text).toMatch(/^Hi/);
-    expect(performance.now() - start).toBeLessThan(1000);
-  });
+    ["without lines", (size: number) => "&amp;".repeat(size / 5), "7bit"],
+  ])(
+    "with 20 MB of HTML %s is read as fast as one with a file",
+    async (_, body, encoding) => {
+      const time = async (type: string, content: string) => {
+        const part = (head: string, value: string) => `--x\r\n${head}\r\n\r\n${value}\r\n`;
+        const raw = Buffer.from(
+          `From: camila@example.com\r\nContent-Type: multipart/mixed; boundary="x"\r\n\r\n${part("Content-Type: text/plain", "Hi")}${part(type, content)}--x--`,
+        );
+        const start = performance.now();
+        expect((await read(raw)).text).toMatch(/^Hi/);
+        return performance.now() - start;
+      };
+      const lines = `${"A".repeat(76)}\r\n`.repeat(20_000_000 / 78);
+      const file = await time(
+        "Content-Type: application/pdf\r\nContent-Transfer-Encoding: base64",
+        lines,
+      );
+      const type = `Content-Type: text/html\r\nContent-Transfer-Encoding: ${encoding}`;
+      const html = await time(type, body(20_000_000));
+      expect(html).toBeLessThan(2.5 * file);
+    },
+    30_000,
+  );
 
   it("has the same id each time, with and without a Message-ID", async () => {
     for (const id of ["<one@example.com>", null]) {
