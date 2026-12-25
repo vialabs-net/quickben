@@ -34,13 +34,15 @@ function formFields(body: Buffer, contentType: string): Fields {
   const fields: Fields = [];
   const mark = `--${/boundary="?([^";]+)/i.exec(contentType)?.[1] ?? ""}`;
   let start = body.indexOf(mark);
+  let head = body.indexOf("\r\n\r\n");
   while (start >= 0) {
     const end = body.indexOf(`\r\n${mark}`, start);
-    const part = body.subarray(start, end);
-    // Not further: an email can have the mark in each line.
-    const head = part.subarray(0, 1000).indexOf("\r\n\r\n");
-    const name = /name="([^"]+)"/.exec(part.toString("latin1", 0, head))?.[1];
-    if (name && end >= 0) fields.push([name, part.subarray(head + 4)]);
+    // Once for all the parts without it: an email can have the mark in each line.
+    if (head >= 0 && head < start) head = body.indexOf("\r\n\r\n", start);
+    if (head >= 0 && head < end) {
+      const name = /name="([^"]+)"/.exec(body.toString("latin1", start, head))?.[1];
+      if (name) fields.push([name, body.subarray(head + 4, end)]);
+    }
     start = end < 0 ? end : end + 2;
   }
   return fields;
