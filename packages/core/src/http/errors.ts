@@ -13,7 +13,7 @@ export interface ErrorBody {
     message: string;
     /**
      * `{ issues }` for `VALIDATION`, `{ field }` for `CONFLICT`, `{ fields }` for `FORBIDDEN`
-     * from field access rules, else `null`.
+     * from field access rules, the `details` of the error when it has them, else `null`.
      */
     details: Record<string, unknown> | null;
   };
@@ -43,7 +43,7 @@ function details(error: QuickbenError): Record<string, unknown> | null {
   if (error instanceof ValidationError) return { issues: error.issues };
   if (error instanceof ConflictError) return { field: error.field ?? null };
   if (error instanceof ForbiddenError && error.fields.length > 0) return { fields: error.fields };
-  return null;
+  return error.details ? { ...error.details } : null;
 }
 
 /**

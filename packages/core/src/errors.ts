@@ -17,18 +17,27 @@ export interface ValidationIssue {
   message: string;
 }
 
+/** Options of {@link QuickbenError}. */
+export interface QuickbenErrorOptions extends ErrorOptions {
+  /** Plain data for the client, sent as `error.details`. Never put secrets here. */
+  details?: Readonly<Record<string, unknown>>;
+}
+
 /** Base class of every error thrown by Quickben. */
 export class QuickbenError extends Error {
   /** Stable machine-readable code. */
   readonly code: ErrorCode;
   /** Suggested HTTP status for this error. */
   readonly status: number;
+  /** Data for the client, sent as `error.details` in HTTP responses. */
+  readonly details: Readonly<Record<string, unknown>> | undefined;
 
-  constructor(code: ErrorCode, message: string, options?: ErrorOptions) {
+  constructor(code: ErrorCode, message: string, options?: QuickbenErrorOptions) {
     super(message, options);
     this.name = "QuickbenError";
     this.code = code;
     this.status = statusByCode[code];
+    this.details = options?.details;
   }
 }
 

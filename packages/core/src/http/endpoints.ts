@@ -5,6 +5,7 @@ import { readBytes } from "./body";
 import { assertSameOrigin } from "./csrf";
 import { errorResponse, HttpError, json } from "./errors";
 
+import type { QuickbenUser } from "../auth";
 import type { AnyEndpoint, EndpointReply } from "../endpoints";
 import type { ValidationIssue } from "../errors";
 import type { Quickben, QuickbenConfig, RequestContext } from "../types";
@@ -25,6 +26,14 @@ export interface EndpointRequestOptions {
   maxBodyBytes?: number;
   /** Validate outputs. Default: only when `NODE_ENV` is not `production`. */
   validateOutput?: boolean;
+  /**
+   * The user, when the host server has already authenticated the request. Replaces
+   * `config.auth`: `null` is an anonymous request, and leaving it out calls the adapter.
+   *
+   * It is a trusted argument. Pass the user of your own session check, never a value read from
+   * a header, the URL or the body. The same-origin check still applies.
+   */
+  user?: QuickbenUser | null;
 }
 
 interface Match {
@@ -297,6 +306,10 @@ function failure(error: unknown): Response {
   return errorResponse(error);
 }
 
+async function signedInUser(config: QuickbenConfig, req: Request): Promise<QuickbenUser | null> {
+  return config.auth ? config.auth.getUser(req, config) : null;
+}
+
 async function run(
   config: QuickbenConfig,
   match: Match,
@@ -307,7 +320,7 @@ async function run(
   const { endpoint } = match;
   const csrf = options.csrf ?? {};
   const qb = await getQuickben(config);
-  const user = config.auth ? await config.auth.getUser(req, config) : null;
+  const user = options.user === undefined ? await signedInUser(config, req) : options.user;
   if (endpoint.method !== "GET" && csrf !== false && user !== null && req.headers.has("cookie")) {
     assertSameOrigin(req, csrf);
   }

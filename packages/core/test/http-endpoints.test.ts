@@ -8,6 +8,7 @@ import {
   fields as f,
   getQuickben,
   NotFoundError,
+  QuickbenError,
   reply,
 } from "../src";
 import { handleEndpointRequest, HttpError, readBytes } from "../src/http";
@@ -445,6 +446,61 @@ describe("access", () => {
   });
 });
 
+describe("a user the host already authenticated", () => {
+  const body = { hello: 1 };
+  const whoami = async (response: Response | null) =>
+    ((await jsonOf(response)) as { user?: string }).user;
+
+  it("replaces the auth adapter", async () => {
+    const init = { body, headers: { "x-user": "u1" } };
+    expect(await whoami(await call("PUT", "/echo/a/b", init, { user: { id: "host" } }))).toBe(
+      "host",
+    );
+    expect(await whoami(await call("PUT", "/echo/a/b", init))).toBe("u1");
+  });
+
+  it("is anonymous with null, even with credentials the adapter accepts", async () => {
+    const init = { body, headers: { "x-user": "u1", authorization: "Bearer u1" } };
+    const response = await call("PUT", "/echo/a/b", init, { user: null });
+    expect(response?.status).toBe(401);
+  });
+
+  it("never comes from the headers, the URL or the body", async () => {
+    const claim = JSON.stringify({ id: "admin", roles: ["admin"] });
+    const forged = {
+      raw: '{"user":{"id":"admin"}}',
+      headers: {
+        "content-type": "application/json",
+        user: claim,
+        "x-quickben-user": claim,
+        "x-forwarded-user": "admin",
+      },
+    };
+    const url = `/echo/a/b?user=${encodeURIComponent(claim)}&user[id]=admin`;
+    expect((await call("PUT", url, forged))?.status).toBe(401);
+    const signedIn = { ...forged, headers: { ...forged.headers, "x-user": "u1" } };
+    expect(await whoami(await call("PUT", url, signedIn))).toBe("u1");
+    expect(await whoami(await call("PUT", url, forged, { user: { id: "host" } }))).toBe("host");
+  });
+
+  it("goes through the access rules", async () => {
+    const init = { body: { text: "x" } };
+    const viewer = await call("POST", "/v2/notes", init, { user: { id: "u1" } });
+    expect(viewer?.status).toBe(403);
+    const admin = { id: "u2", roles: ["admin"] };
+    expect((await call("POST", "/v2/notes", init, { user: admin }))?.status).toBe(204);
+  });
+
+  it("keeps the same-origin check of cookie requests", async () => {
+    const headers = { cookie: "session=1", origin: "https://evil.test" };
+    const user = { id: "host" };
+    const blocked = await call("PUT", "/echo/a/b", { body, headers }, { user });
+    expect(blocked?.status).toBe(403);
+    const csrf = { trustedOrigins: ["https://evil.test"] };
+    expect((await call("PUT", "/echo/a/b", { body, headers }, { user, csrf }))?.status).toBe(200);
+  });
+});
+
 describe("CSRF", () => {
   const body = { texts: ["a"] };
 
@@ -599,6 +655,23 @@ describe("results and errors", () => {
     expect(copied?.status).toBe(302);
     expect(copied?.headers.get("deprecation")).toBe("true");
     expect(copied?.headers.get("location")).toBe("https://app.test/x");
+  });
+
+  it("sends the details of an error", async () => {
+    const refuse = defineEndpoint({
+      method: "GET",
+      path: "/refuse",
+      access: true,
+      handler: () => {
+        throw new QuickbenError("CONFLICT", "Already open", { details: { number: 7 } });
+      },
+    });
+    config = defineConfig({ db: testAdapter(), collections: [notes], endpoints: [refuse] });
+    const response = await call("GET", "/refuse");
+    expect(response?.status).toBe(409);
+    expect(await jsonOf(response)).toEqual({
+      error: { code: "CONFLICT", message: "Already open", details: { number: 7 } },
+    });
   });
 
   it("hides unexpected errors as 500 INTERNAL", async () => {

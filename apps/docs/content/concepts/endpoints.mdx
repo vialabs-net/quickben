@@ -127,7 +127,7 @@ Steps run in this order:
 6. Run the handler.
 7. Validate the result against `output` (not in production unless `validateOutput: true`). A mismatch is logged and returns `500 INTERNAL`. With `transactional`, it also rolls back. The result is sent unchanged: Zod transforms and defaults in `output` do not apply.
 
-Errors have the [route handler shape](/docs/nextjs/route-handlers#errors): `{ error: { code, message, details } }`. Thrown `QuickbenError`s and `HttpError`s keep their status. Other errors are `500 INTERNAL`.
+Errors have the [route handler shape](/docs/nextjs/route-handlers#errors): `{ error: { code, message, details } }`. Thrown `QuickbenError`s and `HttpError`s keep their status. `new QuickbenError(code, message, { details })` sends plain data for the client in `details`. Other errors are `500 INTERNAL`.
 
 ## Versions and paths
 
@@ -166,12 +166,15 @@ Bearer requests without cookies skip the `Origin` check. Requests carrying cooki
 
 `handleEndpointRequest(config, request, options)` from `@quickben/core/http` takes a Fetch API `Request`. It resolves `null` when no endpoint path matches.
 
-| Option           | Default           | Purpose                                                 |
-| ---------------- | ----------------- | ------------------------------------------------------- |
-| `basePath`       | `/api`            | URL path the API is mounted at. `/` for the root.       |
-| `csrf`           | `{}`              | `{ trustedOrigins }`, or `false` to turn the check off. |
-| `maxBodyBytes`   | `1048576` (1 MB)  | Largest JSON body.                                      |
-| `validateOutput` | not in production | Validate results.                                       |
+| Option           | Default            | Purpose                                                                      |
+| ---------------- | ------------------ | ---------------------------------------------------------------------------- |
+| `basePath`       | `/api`             | URL path the API is mounted at. `/` for the root.                            |
+| `csrf`           | `{}`               | `{ trustedOrigins }`, or `false` to turn the check off.                      |
+| `maxBodyBytes`   | `1048576` (1 MB)   | Largest JSON body.                                                           |
+| `validateOutput` | not in production  | Validate results.                                                            |
+| `user`           | from `config.auth` | The user your server already authenticated. `null` for an anonymous request. |
+
+Use `user` when your server has its own session check. It replaces `config.auth` for that request. It is a trusted argument: pass the user of your session, never a value read from a header, the URL or the body. Access rules and the same-origin check still apply.
 
 **Fastify**
 
