@@ -393,7 +393,6 @@ function FilterMenu(props: FilterProps) {
   );
 }
 
-/** What each person has. Choosing one shows their cases on the board. */
 function TeamOptions({ onChoose }: Readonly<{ onChoose: (assignee: string) => void }>) {
   const { t } = useText();
   const { data, error } = useTeam();
@@ -646,7 +645,6 @@ export function BoardPage() {
           {isLead && (
             <Menu
               label={t("team.title")}
-              named
               className={buttonLook("secondary")}
               align="end"
               button={
