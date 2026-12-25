@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   addNote,
   closeIncident,
+  createIncident,
   handOff,
   readIncident,
   runSupport,
@@ -201,6 +202,16 @@ describe("the page of a case", () => {
     await seen("Sent to Ada Lovelace");
     expect(shop.texts).toEqual([{ to: "555-0111", text: "Your order is safe" }]);
     expect(within(history()).getByText("Your order is safe")).toBeTruthy();
+  });
+
+  it("starts with a note when there is nobody to write to", async () => {
+    const { qb, go } = await openConsole();
+    const { id } = await createIncident(qb, { process: "orders", summary: "Site down" }, actor);
+    act(() => {
+      go(`/incidents/${id}`);
+    });
+    const tab = await screen.findByRole("tab", { name: "Internal note" });
+    expect(tab.getAttribute("aria-selected")).toBe("true");
   });
 
   it("leaves notes only for the team", async () => {

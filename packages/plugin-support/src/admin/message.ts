@@ -57,7 +57,9 @@ function firstMessage(incident: IncidentDetail, channels: readonly string[]): Wr
     return { channel, subject, body, reply };
   }
   const [main = NOTE] = channels;
-  if (incident.status === "resolved") return startFrom(NOTE);
+  const hasReader =
+    incident.person.href !== null || incident.channels.some(({ address }) => address !== null);
+  if (incident.status === "resolved" || !hasReader) return startFrom(NOTE);
   const isAnswered = events.some(({ type }) => type === "sent");
   return startFrom(main, isAnswered ? undefined : cause.replies[0], incident.variables);
 }
