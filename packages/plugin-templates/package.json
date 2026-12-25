@@ -1,6 +1,6 @@
 {
   "name": "@quickben/plugin-templates",
-  "version": "0.4.7",
+  "version": "0.4.8",
   "description": "Templates of documents and emails for Quickben: brands, versions, a safe expression language, HTML and PDF rendering, and TipTap editors in the admin.",
   "keywords": [
     "quickben",

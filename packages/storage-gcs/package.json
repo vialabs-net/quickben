@@ -1,6 +1,6 @@
 {
   "name": "@quickben/storage-gcs",
-  "version": "0.4.7",
+  "version": "0.4.8",
   "description": "Google Cloud Storage adapter for Quickben file fields.",
   "keywords": [
     "quickben",
