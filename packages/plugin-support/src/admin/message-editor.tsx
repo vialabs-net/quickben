@@ -76,6 +76,23 @@ interface Slash {
   readonly props: SuggestionProps<Insertion, Insertion>;
 }
 
+/** The title of the email is its subject: `#` is the biggest heading inside it. */
+const HeadingRules = Extension.create({
+  name: "supportHeadings",
+  priority: 1000,
+  addInputRules() {
+    const type = this.editor.schema.nodes.heading;
+    if (!type) return [];
+    return [2, 3].map((level) =>
+      textblockTypeInputRule({
+        find: level === 2 ? /^#\s$/ : /^##\s$/,
+        type,
+        getAttributes: { level },
+      }),
+    );
+  },
+});
+
 function SlashMenu({
   slash,
   isGeneral,
@@ -518,6 +535,7 @@ export function MessageEditor({
       Callout,
       LinkButton,
       Picture,
+      HeadingRules,
       Extension.create({
         name: "supportKeys",
         priority: 1000,
@@ -530,18 +548,6 @@ export function MessageEditor({
             "Alt-ArrowUp": ({ editor }) => moveBlock(editor, currentBlock(editor), -1),
             "Alt-ArrowDown": ({ editor }) => moveBlock(editor, currentBlock(editor), 1),
           };
-        },
-        // The title of the email is its subject: `#` is the biggest heading inside it.
-        addInputRules() {
-          const type = this.editor.schema.nodes.heading;
-          if (!type) return [];
-          return [2, 3].map((level) =>
-            textblockTypeInputRule({
-              find: level === 2 ? /^#\s$/ : /^##\s$/,
-              type,
-              getAttributes: { level },
-            }),
-          );
         },
       }),
       SlashCommand.configure({

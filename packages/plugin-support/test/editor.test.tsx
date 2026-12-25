@@ -64,13 +64,13 @@ describe("the editor of a message", () => {
     await waitFor(() => {
       expect(screen.getAllByRole("option")).toHaveLength(2);
     });
-    press(editor, "ArrowDown");
-    press(editor, "ArrowUp");
     press(editor, "ArrowUp");
     await screen.findByRole("option", { name: /^Subheading/, selected: true });
     press(editor, "Enter");
     expect(editor.isActive("heading", { level: 3 })).toBe(true);
     expect(editor.getText()).toBe("");
+    act(() => editor.commands.insertContent("# ", { applyInputRules: true }));
+    await expect.poll(() => editor.isActive("heading", { level: 2 })).toBe(true);
   });
 
   it("inserts a button, an image, a line and the data of the person", async () => {
