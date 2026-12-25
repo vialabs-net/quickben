@@ -90,6 +90,8 @@ Checks, in order: size, empty file, type from the first bytes, `accept`, `valida
 
 Types found from the bytes: PDF, PNG, JPEG, GIF, WebP, AVIF, woff and woff2. Other UTF-8 text is `text/plain`; anything else is `application/octet-stream`. SVG is never detected as an image.
 
+To use more than one store, move files between stores or apply retention rules, see the [file library](/docs/plugins/files).
+
 ## Removing files
 
 | Event                                | Removed object                                |
@@ -126,9 +128,14 @@ interface StorageAdapter {
   getBytes(key: string): Promise<Uint8Array | null>;
   head(key: string): Promise<StorageObjectInfo | null>; // { key, size, contentType }
   delete(key: string): Promise<void>; // a missing object is not an error
-  signedUrl?(key: string, options?: { expiresIn?: number; downloadName?: string }): Promise<string>;
+  signedUrl?(
+    key: string,
+    options?: { expiresIn?: number; downloadName?: string; contentType?: string },
+  ): Promise<string>;
 }
 ```
+
+`get`, `getBytes` and `head` return `null` only when the store knows that the object does not exist. They must throw when the store denies access, fails or gives an unclear answer: the [file library](/docs/plugins/files) can delete the copies of a file whose original does not exist.
 
 Keys are relative paths. `assertStorageKey(key)` rejects empty keys, keys over 1024 characters, absolute paths (`/x`, `C:x`), `\`, control characters, and empty, `.` or `..` segments. Every adapter calls it.
 

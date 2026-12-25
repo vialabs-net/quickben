@@ -1,0 +1,143 @@
+---
+title: File library
+description: Named stores, a registry of copies, verified moves, retried deletes and retention rules with @quickben/plugin-files.
+---
+
+# File library
+
+`@quickben/plugin-files` opens, stores, copies, moves and deletes files without the app knowing which store has them. It works on top of the [storage adapters](/docs/storage).
+
+```sh
+pnpm add @quickben/plugin-files
+```
+
+## Setup
+
+```ts filename="quickben.config.ts"
+import { defineConfig, devAuth } from "@quickben/core";
+import { memoryAdapter } from "@quickben/db-memory";
+import { files } from "@quickben/plugin-files";
+import { gcsStorage } from "@quickben/storage-gcs";
+import { s3Storage } from "@quickben/storage-s3";
+
+export default defineConfig({
+  db: memoryAdapter(),
+  collections: [],
+  plugins: [
+    files({
+      stores: {
+        main: { storage: gcsStorage({ bucket: "my-files" }) },
+        archive: { storage: s3Storage({ bucket: "old-files" }), readOnly: true },
+      },
+      rules: {
+        contract: { store: "main" },
+        report: { store: "main", keepDays: 90 },
+        scan: { store: "main", disposable: true, keepDays: 30 },
+      },
+    }),
+  ],
+  auth: devAuth(),
+});
+```
+
+| Option                          | Default        | Purpose                                                                              |
+| ------------------------------- | -------------- | ------------------------------------------------------------------------------------ |
+| `stores`                        | required       | Storage adapters by name. The registry keeps the names: do not rename one in use.    |
+| `rules`                         | required       | What to do with each kind of file.                                                   |
+| `graceDays`                     | `7`            | Days the old copy is kept after a move, and a file after its original is missing.    |
+| `maxMissingShare`, `minMissing` | `0.1`, `10`    | See [Missing originals](#missing-originals).                                         |
+| `leaseMinutes`                  | `15`           | Time for one transfer or delete. Must be longer than the slowest request to a store. |
+| `log`                           | `console.warn` | Gets problems the caller does not see, such as a copy that could not be read.        |
+
+Each store takes `storage` (any [`StorageAdapter`](/docs/storage#the-storage-contract)), `readOnly` and `concurrency`. The library never writes to a read-only store or deletes from it. `concurrency` (default 4) limits the transfers at the same time in each process; `open` does not wait.
+
+| Rule option         | Default | Purpose                                                                                   |
+| ------------------- | ------- | ----------------------------------------------------------------------------------------- |
+| `store`             |         | Where `put` writes and `copy` copies to.                                                  |
+| `keepDays`          | forever | Days until the file is deleted. With `disposable`, days until the copy is.                |
+| `disposable`        | `false` | The original is in another store. A copy is dropped only while the original can be found. |
+| `checkOriginalDays` | never   | How often to look for originals in read-only stores. A missing one is marked.             |
+| `deleteMissing`     | `false` | Delete the file when its original is still missing `graceDays` after it was marked.       |
+
+Rules are read on every run, so a new `keepDays` also applies to existing files.
+
+## Use
+
+```ts
+import { readFile } from "node:fs/promises";
+
+import { getFiles } from "@quickben/plugin-files";
+
+const files = getFiles(qb);
+
+const bytes = await readFile("lease.pdf");
+const contract = await files.put({ kind: "contract", bytes, name: "Lease.pdf" });
+const { body, mime, size } = await files.open(contract.id);
+const link = await files.link(contract.id, { expiresIn: 300 });
+
+// An object that is not in the registry. The first copy registers it.
+const place = { store: "archive", key: "2019/scan-1.pdf" };
+await files.open(place);
+const scan = await files.copy(place, { kind: "scan" });
+
+await files.delete(scan.id);
+```
+
+The library checks no user access. Check it before each call, and store the file id in your own collection.
+
+| Method     | Result                                                                                                                |
+| ---------- | --------------------------------------------------------------------------------------------------------------------- |
+| `put`      | Stores a new file.                                                                                                    |
+| `register` | Adds files that are already in a store, without reading them. The first of `copies` is the original. Can be repeated. |
+| `info`     | The file and its copies, or `null`.                                                                                   |
+| `open`     | A stream. When a copy fails, the next one is tried. `NotFoundError` when no store has the file.                       |
+| `link`     | `{ url, expiresAt }` signed by a store, or `null` when no store can sign. Serve the file with `open` then.            |
+| `copy`     | Makes a verified copy. Does nothing when the store has one.                                                           |
+| `move`     | Makes a verified copy the original. The old one is deleted after `graceDays`; a read-only store keeps it.             |
+| `moveAll`  | Moves the originals of a store, one page per call. Pass `nextCursor` to continue.                                     |
+| `delete`   | Deletes the file and its copies, except those in read-only stores. `pending`: objects a later run deletes.            |
+| `run`      | Continues stopped transfers, retries deletes and applies the rules.                                                   |
+
+Files are read by id or by `{ store, key }`. `copy` and `move` throw `ConflictError` while another call has the file.
+
+## The periodic run
+
+```ts
+import { getFiles } from "@quickben/plugin-files";
+
+let report = await getFiles(qb).run();
+while (report.more) report = await getFiles(qb).run();
+```
+
+Call it from a cron job, every hour for example. Runs can overlap: each copy and delete is done once. `run({ dryRun: true })` counts the work and changes nothing.
+
+The report counts the work of each step. `failures` has the `operation`, `file`, `store` and `message` of what a later run tries again, and `missing` counts the [missing originals](#missing-originals).
+
+A failed transfer or delete waits 5 minutes, then twice as long after each failure, up to a day.
+
+## Missing originals
+
+With `checkOriginalDays`, a run looks for each original of a read-only store with `head`.
+
+| Result                                              | Effect                                                               |
+| --------------------------------------------------- | -------------------------------------------------------------------- |
+| Found                                               | The mark is removed.                                                 |
+| Missing for the first time                          | `missingSince` is set. The file opens from your copy.                |
+| Still missing after `graceDays`, `deleteMissing`    | The file and its copies are deleted.                                 |
+| `head` throws                                       | Nothing changes. The error is in `failures`.                         |
+| Too many missing, or no original found in the store | Nothing is marked or deleted in that store. One entry in `failures`. |
+
+Too many means at least `minMissing` originals and more than `maxMissingShare` of those checked. When few are due, the run also looks for others it found recently. A store whose only original is missing never deletes it.
+
+## Move to another store
+
+1. Add the new store and change the `store` of the rules. New files go to it.
+2. Call `moveAll({ from: "main", to: "next" })` until `nextCursor` is `null`.
+3. Read `failures` and call it again for the files that are left.
+4. Remove the old store from `stores` when no row of `file_copies` names it: after `graceDays` and a run.
+
+Files are readable during the move. A copy becomes the original after its bytes are read back and their SHA-256 matches.
+
+## Tables
+
+The plugin adds `files` and `file_copies`, hidden in the admin and closed to every user. When another tool owns your migrations, add both tables there. See [Drizzle](/docs/database-adapters/drizzle).

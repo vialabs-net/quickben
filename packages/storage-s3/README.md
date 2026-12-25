@@ -24,4 +24,4 @@ export default defineConfig({
 | `clientConfig` | `{}`                         | Region, endpoint and credentials. |
 | `prefix`       | none                         | Folder for every key.             |
 
-`signedUrl(key, { expiresIn, downloadName })` needs `@aws-sdk/s3-request-presigner`. Both SDK packages are optional peer dependencies, loaded on first use.
+`signedUrl(key, { expiresIn, downloadName, contentType })` needs `@aws-sdk/s3-request-presigner`. Both SDK packages are optional peer dependencies, loaded on first use.

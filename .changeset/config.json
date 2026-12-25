@@ -23,6 +23,7 @@
       "@quickben/openapi",
       "@quickben/plugin-connections",
       "@quickben/plugin-doc-reader",
+      "@quickben/plugin-files",
       "@quickben/plugin-templates",
       "@quickben/plugin-tenancy",
       "@quickben/storage-gcs",

@@ -123,6 +123,7 @@ export function s3Storage(options: S3StorageOptions): StorageAdapter {
               ResponseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(urlOptions.downloadName)}`,
             }
           : {}),
+        ...(urlOptions.contentType ? { ResponseContentType: urlOptions.contentType } : {}),
       });
       return getSignedUrl(client, command, { expiresIn: urlOptions.expiresIn ?? 300 });
     },

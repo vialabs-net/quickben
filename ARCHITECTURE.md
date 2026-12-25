@@ -32,6 +32,7 @@ This file describes what exists. Sections marked **Planned** describe agreed des
 | `packages/admin`             | `@quickben/admin`                           | Exists |
 | `packages/plugin-tenancy`    | `@quickben/plugin-tenancy`                  | Exists |
 | `packages/plugin-doc-reader` | `@quickben/plugin-doc-reader`               | Exists |
+| `packages/plugin-files`      | `@quickben/plugin-files`                    | Exists |
 | `packages/plugin-templates`  | `@quickben/plugin-templates`                | Exists |
 | `packages/storage-local`     | `@quickben/storage-local`                   | Exists |
 | `packages/storage-gcs`       | `@quickben/storage-gcs`                     | Exists |
@@ -469,6 +470,13 @@ export default createAdminPage(config, { serverFunction }); // async server comp
 - With tenancy, add `TEMPLATE_COLLECTIONS` to the scope: one brand and set of templates per organization.
 - The brand logo is the `logoFile` file field (option `storage`, default the config `storage`). Without storage the brand form keeps the old `data:` URL `logo`. `migrateBrandLogos(qb)` moves old logos.
 - `@quickben/plugin-templates/admin`: Templates list, editor (TipTap, lazy-loaded) with variable panel, live preview and publishing, and a Brand page. Its CSS uses its own `qbt:` prefix.
+
+### `@quickben/plugin-files`
+
+- Adds `files` and `file_copies`, closed to every user. The app checks access and calls `getFiles(qb)`.
+- A copy row is written before its object and deleted after it. `dueAt` ends the lease of a transfer or delete, or is the date of the next attempt.
+- `DatabaseAdapter` has no conditional update. A call takes a copy row by deleting it and creating its replacement in one transaction; the other call gets `NotFoundError`.
+- `run` marks missing originals and deletes a file only in a later run. It changes nothing in a store with too many missing originals.
 
 ### `@quickben/plugin-doc-reader`
 

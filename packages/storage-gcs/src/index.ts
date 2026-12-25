@@ -103,6 +103,7 @@ export function gcsStorage(options: GcsStorageOptions): StorageAdapter {
               responseDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(urlOptions.downloadName)}`,
             }
           : {}),
+        ...(urlOptions.contentType ? { responseType: urlOptions.contentType } : {}),
       });
       return url;
     },
