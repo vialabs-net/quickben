@@ -1,6 +1,6 @@
 {
   "name": "@quickben/plugin-files",
-  "version": "0.4.6",
+  "version": "0.4.7",
   "description": "File library for Quickben: named stores, a registry of copies, verified moves between stores, retried deletes and retention rules.",
   "keywords": [
     "quickben",
