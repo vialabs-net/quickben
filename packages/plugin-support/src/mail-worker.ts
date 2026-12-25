@@ -20,8 +20,9 @@ export async function startThread() {
   });
   return {
     /** The memory of `raw` moves to the thread. */
-    read: async (email: InboundEmail, domain: string) => {
-      worker.postMessage([email, domain], [email.raw.buffer as ArrayBuffer]);
+    read: async ({ raw, from, to, confirmedDomains }: InboundEmail, domain: string) => {
+      const email: InboundEmail = { raw, from, to, confirmedDomains };
+      worker.postMessage([email, domain], [raw.buffer as ArrayBuffer]);
       return ((await next()) as [Mail])[0];
     },
     end: () => worker.terminate(),

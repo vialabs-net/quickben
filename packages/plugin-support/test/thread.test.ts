@@ -65,7 +65,9 @@ describe("the emails", () => {
     const texts = ["one", "two", "three"];
     await Promise.all(
       texts.map(async (text) => {
-        const mail = await read(email({ text, files: [{ name: "a.png", bytes: PNG }] }));
+        const input = email({ text, files: [{ name: "a.png", bytes: PNG }] });
+        // A function cannot go to a thread, and the reader of a provider can add one.
+        const mail = await read(Object.assign(input, { accept: () => null }));
         expect(mail.files).toEqual([{ name: "a.png", bytes: PNG }]);
         order.push(mail.body);
       }),
