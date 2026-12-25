@@ -255,6 +255,9 @@ describe("DocumentView", () => {
     );
     const view = render(<DocumentView file={{ src: pdf(), name: "a.pdf" }} />);
     await pagesOf(3);
+    await waitFor(() => {
+      expect(observers).toHaveLength(3);
+    });
     expect(pdfjs.render).not.toHaveBeenCalled();
     act(() => {
       observers[1]!.run(true);

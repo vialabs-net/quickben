@@ -148,6 +148,8 @@ test("a custom settings section with its own server action, full and embedded", 
 async function organizationIds(page: Page): Promise<Record<string, string>> {
   await actAs(page, "editor");
   const options = page.getByRole("combobox", { name: "Active organization" }).getByRole("option");
+  // The page is drawn again after the role changes.
+  await expect(options.filter({ hasText: "Globex (admin)" })).toHaveCount(1);
   const ids: Record<string, string> = {};
   for (const option of await options.all()) {
     const name = (await option.textContent())?.split(" (")[0] ?? "";
