@@ -11,7 +11,7 @@ import {
   Undo2,
   UsersRound,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { paths, useBoard, useIncident } from "./api";
 import { formatQuery, isOpen, parseQuery, sortCards, sorts, visibleCards } from "./board";
@@ -342,6 +342,34 @@ function CaseSide({
   );
 }
 
+const SPACE = 12;
+
+/** Shows the last event and the message, also while the editor loads, until the person moves. */
+function useLatest(shown: string) {
+  const page = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const element = page.current;
+    const [history, composer] = element?.children ?? [];
+    if (!element || !history || !composer) return;
+    const observer = new ResizeObserver(() => {
+      // The page stops at its end. Only a message that does not fit shows from its start.
+      element.scrollTop = history.clientHeight - SPACE;
+    });
+    observer.observe(history);
+    observer.observe(composer);
+    const stop = () => {
+      observer.disconnect();
+    };
+    const moves = ["pointerdown", "wheel", "keydown"] as const;
+    for (const type of moves) element.addEventListener(type, stop, { passive: true });
+    return () => {
+      stop();
+      for (const type of moves) element.removeEventListener(type, stop);
+    };
+  }, [shown]);
+  return page;
+}
+
 function Case({ incident }: Readonly<{ incident: IncidentDetail }>) {
   const { t } = useText();
   const now = useNow();
@@ -354,6 +382,8 @@ function Case({ incident }: Readonly<{ incident: IncidentDetail }>) {
   const channel = useChannels(incident).find(({ id }) => id === message.written.channel);
   const canWrite = channel?.format === "email" && !message.hasOutcome;
   const isWide = wide === "wide" && canWrite;
+  const last = incident.events.at(-1)?.id;
+  const page = useLatest([last, message.version, message.hasOutcome, isWide, part].join());
   const closing = (small: boolean) => (
     <ActionButton
       small={small}
@@ -410,7 +440,7 @@ function Case({ incident }: Readonly<{ incident: IncidentDetail }>) {
         />
       </header>
       <div className="qbs-case" data-part={part} data-wide={isWide || undefined}>
-        <section className="qbs-main" aria-label={t("case.historyAndReply")}>
+        <section ref={page} className="qbs-main" aria-label={t("case.historyAndReply")}>
           <Timeline incident={incident} now={now} />
           <Composer
             incident={incident}

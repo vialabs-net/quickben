@@ -67,6 +67,7 @@ export interface MessageEditorProps {
 }
 
 const SLASH_ROOM = "[data-active=true]";
+const FOOTER = 60;
 
 interface Slash {
   readonly items: readonly Insertion[];
@@ -517,6 +518,9 @@ export function MessageEditor({
         "aria-multiline": "true",
         "aria-label": label,
       },
+      // The buttons under the message may cover the end of the page.
+      scrollThreshold: FOOTER,
+      scrollMargin: FOOTER + 12,
     },
     extensions: [
       StarterKit.configure({

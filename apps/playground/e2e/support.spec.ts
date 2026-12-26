@@ -45,6 +45,13 @@ test("staff moves a case with the mouse and answers it", async ({ page }) => {
 
   await page.getByRole("button", { name: "Send email" }).click();
   await expect(page.getByText("Sent to Tim")).toBeVisible(leaves);
+
+  // The next email goes under the one that left, which can be read whole.
+  await page.getByRole("button", { name: "Write another" }).click();
+  await expect(page.getByRole("button", { name: "Send email" })).toBeInViewport();
+  const history = page.getByRole("region", { name: "History", exact: true });
+  await history.getByRole("button", { name: /leaves soon/ }).click();
+  await expect(history.getByText("It leaves tomorrow.")).toBeInViewport({ ratio: 1 });
   await page.getByRole("link", { name: "Back to Support" }).click();
   await expect(lane(page, "Waiting for an answer").getByRole("article")).toHaveCount(1);
 });
