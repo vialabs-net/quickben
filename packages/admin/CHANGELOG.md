@@ -1,5 +1,11 @@
 # @quickben/admin
 
+## 0.4.10
+
+### Patch Changes
+
+- 28c9289: `Kanban`: the header of a column no longer hides the top border and the focus of its first card.
+
 ## 0.4.9
 
 No changes in this release.

@@ -1,6 +1,6 @@
 {
   "name": "@quickben/plugin-support",
-  "version": "0.4.9",
+  "version": "0.4.10",
   "description": "Support desk for Quickben: detectors that open incidents, boards by process, a catalog of causes, deadlines, and replies by email or your own channels with a TipTap editor.",
   "keywords": [
     "quickben",
