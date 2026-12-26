@@ -1,9 +1,9 @@
 ---
-title: Server sessions and TOTP
-description: Server sessions, two-step login challenges and TOTP codes for apps that check credentials themselves, with @quickben/auth-session.
+title: Server sessions, TOTP and one-time codes
+description: Server sessions, two-step login challenges, TOTP codes and one-time codes sent by email or message, with @quickben/auth-session.
 ---
 
-# Server sessions and TOTP
+# Server sessions, TOTP and one-time codes
 
 `@quickben/auth-session` creates a session after your app has verified the user by any means: a password checked by your own database, an OIDC identity provider, or anything else. The package stores no passwords and no users. It stores sessions, short-lived login challenges and the last TOTP time step accepted per key.
 
@@ -17,6 +17,7 @@ pnpm add @quickben/auth-session
 | Sessions   | `createSession`, `getSession`, `updateSessionUser`, `revokeSession`, `revokeUserSessions`, `listUserSessions`, `clearSessionCookie`, `deleteExpiredSessions`   |
 | Challenges | `createChallenge`, `reserveChallengeAttempt`, `readChallenge`, `recordChallengeFailure`, `consumeChallenge`, `clearChallengeCookie`, `deleteExpiredChallenges` |
 | TOTP       | `newTotpSecret`, `totpUri`, `verifyTotp`                                                                                                                       |
+| Codes      | `codesPlugin(options)`, `sendCode`, `readCode`, `confirmCode`, `maskEmail`                                                                                     |
 
 ## Setup
 
@@ -47,18 +48,18 @@ The in-memory adapter is for tests in one process. In production, use a persiste
 
 ## Options
 
-| Option                   | Default        | Purpose                                                                                                                                                             |
-| ------------------------ | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `idleTimeoutSeconds`     | `900` (15 min) | A session ends after this time without a request.                                                                                                                   |
-| `absoluteTimeoutSeconds` | `43200` (12 h) | A session ends this long after sign-in, used or not.                                                                                                                |
-| `touchIntervalSeconds`   | `60`           | `sessionAuth` writes the new idle expiry at most once per interval. Must be less than `idleTimeoutSeconds`; the default drops to half of it when that is under 120. |
-| `cookie.name`            | `qb_session`   | Session cookie.                                                                                                                                                     |
-| `cookie.challengeName`   | `qb_challenge` | Challenge cookie.                                                                                                                                                   |
-| `cookie.secure`          | see below      | `Secure` attribute. Default: set when `NODE_ENV` is `production`. `true` forces it.                                                                                 |
-| `cookie.sameSite`        | `lax`          | `lax` or `strict`.                                                                                                                                                  |
-| `cookie.path`            | `/`            |                                                                                                                                                                     |
-| `cookie.domain`          | host only      | Share the cookie with subdomains.                                                                                                                                   |
-| `now`                    | `new Date()`   | Clock, for tests.                                                                                                                                                   |
+| Option                   | Default            | Purpose                                                                                                                                                             |
+| ------------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `idleTimeoutSeconds`     | `900` (15 min)     | A session ends after this time without a request.                                                                                                                   |
+| `absoluteTimeoutSeconds` | `43200` (12 h)     | A session ends this long after sign-in, used or not.                                                                                                                |
+| `touchIntervalSeconds`   | `60`               | `sessionAuth` writes the new idle expiry at most once per interval. Must be less than `idleTimeoutSeconds`; the default drops to half of it when that is under 120. |
+| `cookie.name`            | `qb_session`       | Session cookie.                                                                                                                                                     |
+| `cookie.challengeName`   | `qb_challenge`     | Challenge cookie.                                                                                                                                                   |
+| `cookie.secure`          | see below          | `Secure` attribute. Default: set when `NODE_ENV` is `production`. `true` forces it.                                                                                 |
+| `cookie.sameSite`        | `lax`              | `lax` or `strict`.                                                                                                                                                  |
+| `cookie.path`            | `/`                |                                                                                                                                                                     |
+| `cookie.domain`          | host only          | Share the cookie with subdomains.                                                                                                                                   |
+| `now`                    | `() => new Date()` | Clock, for tests.                                                                                                                                                   |
 
 Both cookies are always `HttpOnly`.
 
@@ -104,6 +105,69 @@ A challenge holds the state between the first and the second step of a login. It
 | `verifyTotp(qb, { secret, code, key, window })` | `true` for a valid code. 6 digits, 30 s steps, SHA-1. Default window: 2 steps before, 1 after. |
 
 `verifyTotp` accepts a time step for a `key` (for example the user id) only when it is later than the last step accepted for that key. A code works once.
+
+## One-time codes
+
+A code that your app sends to an email address or a phone proves that the person can read it. `codesPlugin` adds one collection, `auth_codes`, and does not need `sessionPlugin`.
+
+```ts filename="quickben.config.ts"
+import { codesPlugin } from "@quickben/auth-session";
+import { defineConfig } from "@quickben/core";
+import { memoryAdapter } from "@quickben/db-memory";
+
+export default defineConfig({
+  db: memoryAdapter(),
+  collections: [],
+  plugins: [codesPlugin({ secret: process.env.CODES_SECRET ?? "" })],
+});
+```
+
+```ts filename="lib/verify-email.ts"
+import { confirmCode, maskEmail, sendCode } from "@quickben/auth-session";
+import { getQuickben } from "@quickben/core";
+
+import config from "../quickben.config";
+
+const purpose = "verify-email";
+
+/** Sends the message, and returns whether it went out. */
+declare function sendMessage(to: string, text: string): Promise<boolean>;
+
+export async function askForCode(userId: string, email: string) {
+  const result = await sendCode(await getQuickben(config), {
+    purpose,
+    subject: userId,
+    to: email,
+    deliver: (code) => sendMessage(email, `Your code is ${code}`),
+  });
+  return { ...result, to: maskEmail(email) };
+}
+
+export async function checkCode(userId: string, code: string) {
+  return confirmCode(await getQuickben(config), { purpose, subject: userId, code });
+}
+```
+
+| Function                                          | Returns                                                                                                                                                                                   |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sendCode(qb, { purpose, subject, to, deliver })` | `sent`, or `waiting` when the last code went out moments ago, with `expiresIn`, `resendIn` and `remaining`. `limited` after the codes of a day. `failed` when `deliver` returned `false`. |
+| `readCode(qb, { purpose, subject })`              | `expiresIn`, `resendIn` and `remaining` of the code that the person can still type, or `null`.                                                                                            |
+| `confirmCode(qb, { purpose, subject, code, to })` | `confirmed` once, `wrong` with the `remaining` attempts, or `expired`. Pass `to` when the address could have changed after the code was sent.                                             |
+| `maskEmail(address)`                              | `a•••••••@gmail.com`. Other domains are hidden too: `a•••••••@e•••••••.com`.                                                                                                              |
+
+| Option          | Default            | Purpose                                                                                           |
+| --------------- | ------------------ | ------------------------------------------------------------------------------------------------- |
+| `secret`        | required           | Signs the stored hashes. At least 16 characters.                                                  |
+| `digits`        | `6`                | 4 to 10.                                                                                          |
+| `ttlSeconds`    | `600` (10 min)     | How long a code can be used.                                                                      |
+| `resendSeconds` | `60`               | Wait before the same person gets another code at the same address.                                |
+| `maxAttempts`   | `5`                | Wrong codes accepted before the code stops working.                                               |
+| `maxPerDay`     | `5`                | Codes that a subject can ask for, and that an address can get, in 24 hours, for the same purpose. |
+| `now`           | `() => new Date()` | Clock, for tests.                                                                                 |
+
+The collection keeps an HMAC of each code and a SHA-256 of each address. `sendCode` deletes the rows that no longer count, so it needs no scheduled job. The limits also hold for requests that arrive at once, except with `memoryAdapter()`, which does not lock rows.
+
+Tell the person in the message who asked for the code and what it gives access to. Someone else can start a verification and ask them for the digits.
 
 ## Example: password and TOTP in Next.js
 

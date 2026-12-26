@@ -66,7 +66,8 @@ export function testStore() {
   const memory = memoryStorage();
   const broken = new Set<Operation>();
   const calls: string[] = [];
-  const active = { now: 0, most: 0 };
+  /** Each call lasts `ms`. */
+  const active = { now: 0, most: 0, ms: 1 };
   /** `corrupt`: writes other bytes. `hang`: writes and never answers, like a killed process. */
   let held: Promise<void> | undefined;
   const mode: { put?: "corrupt" | "hang" } = {};
@@ -74,7 +75,7 @@ export function testStore() {
     calls.push(`${operation} ${key}`);
     active.now += 1;
     active.most = Math.max(active.most, active.now);
-    await new Promise((done) => setTimeout(done, 1));
+    await new Promise((done) => setTimeout(done, active.ms));
     active.now -= 1;
     if (broken.has(operation)) throw new Error(`${operation} is broken`);
     return work();

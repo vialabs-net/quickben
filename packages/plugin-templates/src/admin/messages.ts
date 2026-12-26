@@ -116,6 +116,7 @@ export const templatesMessages = defineMessages("templates", {
     "issue.unfinished": "A button or an image is not complete",
     "issue.variable": "The variable “{name}” does not exist. You can use {names}",
     "issue.loose": "A variable is not complete. You can use {names}",
+    "issue.missing": "The variable “{name}” is missing in the message",
     "issue.button": "The button for “{name}” is missing",
 
     "history.title": "History",
@@ -364,6 +365,7 @@ export const templatesMessages = defineMessages("templates", {
     "issue.unfinished": "Queda un botón o una imagen sin completar",
     "issue.variable": "La variable «{name}» no existe. Puedes usar {names}",
     "issue.loose": "Una variable está incompleta. Puedes usar {names}",
+    "issue.missing": "Falta la variable «{name}» en el mensaje",
     "issue.button": "Falta el botón «{name}»",
 
     "history.title": "Historial",

@@ -30,6 +30,10 @@ export interface EmailKindDefinition {
   subject: string;
   /** A blank line starts a paragraph. A list takes other blocks, such as a button. */
   body: string | readonly (string | Block)[];
+  /** Last line of this email. Default: the one of the brand. */
+  footer?: string;
+  /** `false`: `limit` does not count this email. For one that the app limits, such as a code. */
+  limit?: false;
 }
 
 const samplesOf = ({ variables }: ResolvedEmail): VariableValues =>
@@ -68,6 +72,12 @@ export function sampleOf(content: TemplateNode, email: ResolvedEmail) {
   };
 }
 
+/** A link counts when a button opens it. */
+const hasVariable = ({ name, type }: EmailVariable, body: MessageDocument): boolean =>
+  type === "link"
+    ? body.content.some((node) => node.type === "button" && linkVariable(node.attrs.href) === name)
+    : variablesOf("", body).includes(name);
+
 /** Every problem that keeps an email from being published. */
 export function validateEmail(content: TemplateNode, email: ResolvedEmail): TemplateIssue[] {
   const issues: TemplateIssue[] = [];
@@ -97,20 +107,18 @@ export function validateEmail(content: TemplateNode, email: ResolvedEmail): Temp
   if (unknown.length === 0 && hasLooseVariable(subject, filled)) {
     add("loose", "A variable is not complete");
   }
-  for (const { name, label, required } of email.variables) {
-    const hasButton = body.content.some(
-      (node) => node.type === "button" && linkVariable(node.attrs.href) === name,
-    );
-    if (required && !hasButton) {
-      add("button", `Add a button that opens "${localize(label)}"`, label);
-    }
+  for (const variable of email.variables) {
+    if (!variable.required || hasVariable(variable, body)) continue;
+    const { name, label, type } = variable;
+    if (type === "link") add("button", `Add a button that opens "${localize(label)}"`, label);
+    else add("missing", `Write the variable "${name}" in the message`, name);
   }
   return issues;
 }
 
 /** Check a kind of email and turn its original text into content. Throws `ConfigError`. */
 export function resolveEmailKind(definition: EmailKindDefinition, brand: EmailBrand): ResolvedKind {
-  const { kind, label, description, variables, subject, body } = definition;
+  const { kind, label, description, variables, subject, body, footer } = definition;
   const names = variables.map(({ name }) => name);
   const wrong = names.find(
     (name, index) => !/^[a-z][\w-]{0,39}$/i.test(name) || names.indexOf(name) !== index,
@@ -119,7 +127,11 @@ export function resolveEmailKind(definition: EmailKindDefinition, brand: EmailBr
   if (wrong !== undefined) {
     throw new ConfigError(`Email kind "${kind}": variable "${wrong}" is repeated or not valid`);
   }
-  const email: ResolvedEmail = { variables: variables.map((variable) => ({ ...variable })), brand };
+  const email: ResolvedEmail = {
+    variables: variables.map((variable) => ({ ...variable })),
+    brand: footer === undefined ? brand : { ...brand, footer },
+    hasLimit: definition.limit !== false,
+  };
   const baseTemplate = {
     type: "doc",
     attrs: { subject },

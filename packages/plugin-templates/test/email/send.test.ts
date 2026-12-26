@@ -55,6 +55,32 @@ describe.each(opened)("the emails sent with %s", (_name, open) => {
   });
 });
 
+describe("an email with its own footer and limit", () => {
+  it("is not counted, and leaves the footer of the others", async () => {
+    const outbox = memoryEmail({ from: "Acme <a@example.com>" });
+    const code = {
+      ...invitation,
+      kind: "code",
+      footer: "You asked for it.",
+      limit: false,
+    } as const;
+    const db = memoryAdapter();
+    const qb = await start(db, outbox, { kinds: [invitation, code], limit: { max: 1, hours: 24 } });
+    const send = (kind: string) => sendEmailTemplate(qb, kind, { to, values });
+    for (const kind of ["code", "code", "invitation", "code"]) {
+      expect((await send(kind)).status).toBe("sent");
+    }
+    expect((await send("invitation")).status).toBe("limited");
+    const footers = outbox.messages.map(({ text = "" }) => text.split("\n").at(-1));
+    expect(footers).toEqual([
+      "You asked for it.",
+      "You asked for it.",
+      brand.name,
+      "You asked for it.",
+    ]);
+  });
+});
+
 describe("an email that does not go out", () => {
   it("does not count, and says why", async () => {
     const failed = { status: "failed", provider: "x", detail: "Down", retryable: true } as const;
