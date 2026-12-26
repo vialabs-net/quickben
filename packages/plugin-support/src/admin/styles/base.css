@@ -16,7 +16,7 @@ main:has(> .qbs) {
 .qbs-dialog-body,
 .qbs-recipients,
 .qbs-list,
-.qbs-history,
+.qbs-main,
 .qbs-facts,
 .qbs-table-area,
 .qbs-cause,

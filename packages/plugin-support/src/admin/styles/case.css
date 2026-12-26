@@ -90,11 +90,8 @@
 
 /* History */
 .qbs-history {
-  min-height: 88px;
+  flex-shrink: 0;
   padding: 14px var(--_gap) 12px;
-}
-.qbs-main:has(.qbs-page) > .qbs-history {
-  max-height: 40%;
 }
 .qbs-history > ol {
   display: grid;
@@ -422,10 +419,6 @@
   }
   .qbs-side {
     border: 0;
-  }
-  .qbs-main > .qbs-history {
-    flex: 1;
-    max-height: none !important;
   }
   .qbs-facts {
     padding-inline-start: 16px;

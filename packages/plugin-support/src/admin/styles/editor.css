@@ -8,6 +8,7 @@
   min-height: 0;
   max-height: 68%;
   margin: 0 auto 20px;
+  overflow: clip;
   border-radius: 12px;
   background: var(--_paper);
   box-shadow:
@@ -25,6 +26,12 @@
   height: 44px;
   padding: 0 8px 0 var(--_side, 18px);
   border-bottom: var(--_border);
+}
+.qbs-composer > :is(header, .qbs-line, footer) {
+  background: var(--_paper);
+}
+.qbs-composer > :is(header, .qbs-composer-notice, .qbs-line) {
+  z-index: 1;
 }
 .qbs-composer > header h2 {
   gap: 7px;
@@ -45,6 +52,8 @@
   color: var(--_mid);
 }
 .qbs-composer > footer {
+  position: sticky;
+  bottom: 0;
   gap: 6px;
   height: auto;
   min-height: 52px;
@@ -115,6 +124,16 @@ textarea.qbs-plain {
   padding: 28px;
 }
 
+/* An email goes after the history of its case, on the same page: each can be read whole. */
+@container qbs (width > 900px) {
+  .qbs-case:not([data-wide]) .qbs-history + .qbs-composer:has(> .qbs-page),
+  .qbs-case:not([data-wide]) .qbs-history + .qbs-composer > .qbs-page {
+    flex: 1 0 auto;
+  }
+  .qbs-case:not([data-wide]) .qbs-history + .qbs-composer > .qbs-page {
+    overflow: visible;
+  }
+}
 @container qbs (max-width: 900px) {
   .qbs-case .qbs-main > .qbs-composer {
     --_side: 16px;

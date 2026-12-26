@@ -328,19 +328,12 @@ function Entry({ event, incident }: Readonly<{ event: IncidentEvent; incident: I
 
 export function Timeline({ incident, now }: Readonly<{ incident: IncidentDetail; now: Date }>) {
   const { i18n, t } = useText();
-  const list = useRef<HTMLDivElement>(null);
   const { events } = incident;
-  const last = events.at(-1)?.id;
-  useEffect(() => {
-    const element = list.current;
-    if (element) element.scrollTop = element.scrollHeight;
-  }, [last]);
   const days = events.map(({ at }) => dayOffset(i18n, at, now));
   const isOlder = days.some((day) => day < 0);
   const isNewDay = (index: number) => isOlder && days[index] !== days[index - 1];
   return (
     <div
-      ref={list}
       className="qbs-history"
       tabIndex={0} // NOSONAR: a scrolling area takes keyboard focus
       role="region"
