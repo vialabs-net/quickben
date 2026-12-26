@@ -2,15 +2,7 @@ import { ConfigError, createQuickben, defineConfig, ValidationError } from "@qui
 import { memoryAdapter } from "@quickben/db-memory";
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  CODES,
-  codesPlugin,
-  confirmCode,
-  deleteExpiredCodes,
-  maskEmail,
-  readCode,
-  sendCode,
-} from "../src";
+import { CODES, codesPlugin, confirmCode, maskEmail, readCode, sendCode } from "../src";
 
 import { adapters, clock } from "./setup";
 
@@ -131,10 +123,16 @@ describe.each(adapters)("one-time codes on %s", (name, db) => {
   it("deletes what no longer counts", async () => {
     const { qb, time, send } = await setup(db);
     await send();
-    expect(await deleteExpiredCodes(qb)).toBe(0);
-    time.advance(24 * 60 * 60);
-    expect(await deleteExpiredCodes(qb)).toBe(2);
-    expect(await qb.count(CODES, {}, system)).toBe(0);
+    time.advance(60 * 60);
+    await send({ subject: "u2", to: "grace@example.com" });
+    expect(await qb.count(CODES, {}, system)).toBe(4);
+    time.advance(23 * 60 * 60);
+    await send({ subject: "u3", to: "linus@example.com" });
+    const { docs } = await qb.find(CODES, {}, system);
+    expect(docs.map(({ key }) => key)).toEqual(
+      expect.arrayContaining(["verify-email:u2", "verify-email:u3"]),
+    );
+    expect(docs).toHaveLength(4);
   });
 
   // The in-memory adapter does not lock rows.

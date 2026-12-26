@@ -96,6 +96,8 @@ export interface EmailVariable {
 export interface ResolvedEmail {
   readonly variables: readonly EmailVariable[];
   readonly brand: EmailBrand;
+  /** Whether `limit` counts it. */
+  readonly hasLimit: boolean;
 }
 
 /** A kind with defaults applied. */

@@ -66,8 +66,9 @@ export async function sendEmailTemplate(
   { to, values }: { to: string; values: VariableValues },
   ctx: RequestContext = system,
 ): Promise<SentEmailTemplate> {
-  const { emailLimit } = getTemplatesPlugin(qb);
+  const { kinds, ...plugin } = getTemplatesPlugin(qb);
   const email = await renderEmailTemplate(qb, kind, values, ctx);
+  const emailLimit = kinds.get(kind)?.email?.hasLimit ? plugin.emailLimit : null;
   const now = Date.now();
   if (emailLimit) {
     const { max, hours } = emailLimit;

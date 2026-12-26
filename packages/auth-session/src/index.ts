@@ -25,7 +25,6 @@ export {
   codesCollection,
   codesPlugin,
   confirmCode,
-  deleteExpiredCodes,
   maskEmail,
   readCode,
   sendCode,

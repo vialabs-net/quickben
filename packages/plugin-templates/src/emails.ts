@@ -30,6 +30,10 @@ export interface EmailKindDefinition {
   subject: string;
   /** A blank line starts a paragraph. A list takes other blocks, such as a button. */
   body: string | readonly (string | Block)[];
+  /** Last line of this email. Default: the one of the brand. */
+  footer?: string;
+  /** `false`: `limit` does not count this email. For one that the app limits, such as a code. */
+  limit?: false;
 }
 
 const samplesOf = ({ variables }: ResolvedEmail): VariableValues =>
@@ -110,7 +114,7 @@ export function validateEmail(content: TemplateNode, email: ResolvedEmail): Temp
 
 /** Check a kind of email and turn its original text into content. Throws `ConfigError`. */
 export function resolveEmailKind(definition: EmailKindDefinition, brand: EmailBrand): ResolvedKind {
-  const { kind, label, description, variables, subject, body } = definition;
+  const { kind, label, description, variables, subject, body, footer } = definition;
   const names = variables.map(({ name }) => name);
   const wrong = names.find(
     (name, index) => !/^[a-z][\w-]{0,39}$/i.test(name) || names.indexOf(name) !== index,
@@ -119,7 +123,11 @@ export function resolveEmailKind(definition: EmailKindDefinition, brand: EmailBr
   if (wrong !== undefined) {
     throw new ConfigError(`Email kind "${kind}": variable "${wrong}" is repeated or not valid`);
   }
-  const email: ResolvedEmail = { variables: variables.map((variable) => ({ ...variable })), brand };
+  const email: ResolvedEmail = {
+    variables: variables.map((variable) => ({ ...variable })),
+    brand: footer === undefined ? brand : { ...brand, footer },
+    hasLimit: definition.limit !== false,
+  };
   const baseTemplate = {
     type: "doc",
     attrs: { subject },

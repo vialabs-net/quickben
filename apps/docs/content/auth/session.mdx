@@ -17,7 +17,7 @@ pnpm add @quickben/auth-session
 | Sessions   | `createSession`, `getSession`, `updateSessionUser`, `revokeSession`, `revokeUserSessions`, `listUserSessions`, `clearSessionCookie`, `deleteExpiredSessions`   |
 | Challenges | `createChallenge`, `reserveChallengeAttempt`, `readChallenge`, `recordChallengeFailure`, `consumeChallenge`, `clearChallengeCookie`, `deleteExpiredChallenges` |
 | TOTP       | `newTotpSecret`, `totpUri`, `verifyTotp`                                                                                                                       |
-| Codes      | `codesPlugin(options)`, `sendCode`, `readCode`, `confirmCode`, `deleteExpiredCodes`, `maskEmail`                                                               |
+| Codes      | `codesPlugin(options)`, `sendCode`, `readCode`, `confirmCode`, `maskEmail`                                                                                     |
 
 ## Setup
 
@@ -153,7 +153,6 @@ export async function checkCode(userId: string, code: string) {
 | `sendCode(qb, { purpose, subject, to, deliver })` | `sent`, or `waiting` when the last code went out moments ago, with `expiresAt`, `resendIn` and `remaining`. `limited` after the codes of a day. `failed` when `deliver` returned `false`. |
 | `readCode(qb, { purpose, subject })`              | `expiresAt`, `resendIn` and `remaining` of the code that the person can still type, or `null`.                                                                                            |
 | `confirmCode(qb, { purpose, subject, code, to })` | `confirmed` once, `wrong` with the attempts that `remain`, or `expired`. Pass `to` when the address could have changed after the code was sent.                                           |
-| `deleteExpiredCodes(qb)`                          | How many rows were deleted. Call it from a scheduled job.                                                                                                                                 |
 | `maskEmail(address)`                              | `a•••••••@gmail.com`. Other domains are hidden too: `a•••••••@e•••••••.com`.                                                                                                              |
 
 | Option          | Default        | Purpose                                                                                           |
@@ -165,6 +164,8 @@ export async function checkCode(userId: string, code: string) {
 | `maxAttempts`   | `5`            | Wrong codes accepted before the code stops working.                                               |
 | `maxPerDay`     | `5`            | Codes that a subject can ask for, and that an address can get, in 24 hours, for the same purpose. |
 | `now`           | `new Date()`   | Clock, for tests.                                                                                 |
+
+The collection keeps an HMAC of each code and a SHA-256 of each address. `sendCode` deletes the rows older than a day, so it needs no scheduled job.
 
 Tell the person in the message who asked for the code and what it gives access to. Someone else can start a verification and ask them for the digits.
 

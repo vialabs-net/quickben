@@ -162,6 +162,8 @@ if (result.status !== "sent") console.warn(result.status);
 
 Publishing is refused with an unknown variable, without a subject or without a required button. "Send me a test" calls the endpoint `POST /email-templates/:kind/test`. It sends only to the signed-in user, who needs the `manage` rule. When the browser does not reach the API at `/api`, set `templatesAdmin(config, { apiUrl })`.
 
+A kind can have a `footer` of its own. With `limit: false`, `limit` does not count its emails: use it for one that your app limits, such as a [one-time code](/docs/auth/session#one-time-codes).
+
 `brand` is `{ name, logoUrl, logoHeight, color, footer, lang }`. The logo needs an `https://` address that opens without signing in, as PNG or JPEG: Gmail does not show SVG. `logoHeight` is in pixels, 28 by default.
 
 ## Content

@@ -178,6 +178,24 @@ const sentOf = (row: DocumentData, now: number) =>
 const isLive = (row: DocumentData, now: number) =>
   typeof row.codeHash === "string" && Date.parse(row.expiresAt as string) > now;
 
+/** Delete rows that no longer count for any limit. */
+async function deleteStale(qb: Quickben, now: number): Promise<void> {
+  const where = { staleAt: { lte: new Date(now) } };
+  const { docs } = await qb.find(CODES, { where, limit: 50, select: ["id"] }, system);
+  for (const doc of docs) {
+    const id = doc.id;
+    try {
+      await qb.transaction(async (tx) => {
+        // Another send may be using the row again: this waits for it.
+        const row = await tx.update(CODES, id, {}, system);
+        if (Date.parse(row.staleAt as string) <= now) await tx.delete(CODES, id, system);
+      });
+    } catch (error) {
+      if (!(error instanceof NotFoundError)) throw error;
+    }
+  }
+}
+
 /** A code that the person can still type. */
 export interface LiveCode {
   expiresAt: string;
@@ -222,6 +240,7 @@ export async function sendCode(qb: Quickben, input: SendCodeInput): Promise<Send
   const codeHash = await hmac(settings.secret, `${key}:${code}`);
   const now = settings.now().getTime();
   const staleAt = new Date(now + DAY_MS);
+  await deleteStale(qb, now);
 
   const reserved = await transact(qb, async (tx): Promise<SendCodeResult> => {
     // Always in this order: the subject, then the address.
@@ -334,25 +353,6 @@ export async function confirmCode(
     );
     return { status: "wrong", remaining };
   });
-}
-
-/** Delete the rows that no longer count for any limit. Returns how many were deleted. */
-export async function deleteExpiredCodes(qb: Quickben): Promise<number> {
-  const now = settingsOf(qb).now();
-  let deleted = 0;
-  for (;;) {
-    const where = { staleAt: { lte: now } };
-    const { docs } = await qb.find(CODES, { where, limit: 100, select: ["id"] }, system);
-    for (const { id } of docs) {
-      try {
-        await qb.delete(CODES, id, system);
-        deleted++;
-      } catch (error) {
-        if (!(error instanceof NotFoundError)) throw error;
-      }
-    }
-    if (docs.length < 100) return deleted;
-  }
 }
 
 /** Domains that say nothing about the person. */
