@@ -344,7 +344,7 @@ function CaseSide({
 
 const SPACE = 12;
 
-/** Shows the last event and the message, also while the editor loads, until the person moves. */
+/** Shows the last event and the message, also when they change, until the person moves. */
 function useLatest(shown: string) {
   const page = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -382,8 +382,7 @@ function Case({ incident }: Readonly<{ incident: IncidentDetail }>) {
   const channel = useChannels(incident).find(({ id }) => id === message.written.channel);
   const canWrite = channel?.format === "email" && !message.hasOutcome;
   const isWide = wide === "wide" && canWrite;
-  const last = incident.events.at(-1)?.id;
-  const page = useLatest([last, message.version, message.hasOutcome, isWide, part].join());
+  const page = useLatest([message.version, message.hasOutcome, isWide, part].join());
   const closing = (small: boolean) => (
     <ActionButton
       small={small}

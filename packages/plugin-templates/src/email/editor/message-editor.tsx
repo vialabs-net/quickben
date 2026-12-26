@@ -67,7 +67,8 @@ export interface MessageEditorProps {
 }
 
 const SLASH_ROOM = "[data-active=true]";
-const FOOTER = 60;
+/** What the buttons under the message may cover, with four lines of text beside them. */
+const FOOTER = 88;
 
 interface Slash {
   readonly items: readonly Insertion[];
@@ -518,9 +519,8 @@ export function MessageEditor({
         "aria-multiline": "true",
         "aria-label": label,
       },
-      // The buttons under the message may cover the end of the page.
-      scrollThreshold: FOOTER,
-      scrollMargin: FOOTER + 12,
+      scrollThreshold: { top: 0, right: 0, bottom: FOOTER, left: 0 },
+      scrollMargin: { top: 5, right: 5, bottom: FOOTER + 12, left: 5 },
     },
     extensions: [
       StarterKit.configure({

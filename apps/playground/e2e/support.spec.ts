@@ -51,7 +51,19 @@ test("staff moves a case with the mouse and answers it", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Send email" })).toBeInViewport();
   const history = page.getByRole("region", { name: "History", exact: true });
   await history.getByRole("button", { name: /leaves soon/ }).click();
-  await expect(history.getByText("It leaves tomorrow.")).toBeInViewport({ ratio: 1 });
+  const sent = history.getByText("It leaves tomorrow.");
+  await expect(sent).toBeInViewport({ ratio: 1 });
+  const [above, below] = await Promise.all([sent.boundingBox(), editor.boundingBox()]);
+  if (!above || !below) throw new Error("The email that left or the next one is not visible");
+  expect(below.y).toBeGreaterThan(above.y + above.height);
+
+  // A new event does not move the page of who is reading.
+  const first = history.getByRole("listitem").first();
+  await first.scrollIntoViewIfNeeded();
+  await page.getByRole("button", { name: /^Person of support: / }).click();
+  await page.getByRole("menuitemradio", { name: "Nobody" }).click();
+  await expect(page.getByRole("button", { name: "Person of support: Nobody" })).toBeVisible();
+  await expect(first).toBeInViewport({ ratio: 1 });
   await page.getByRole("link", { name: "Back to Support" }).click();
   await expect(lane(page, "Waiting for an answer").getByRole("article")).toHaveCount(1);
 });
