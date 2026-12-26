@@ -5,18 +5,22 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   assignIncident,
   closeIncident,
+  confirmCause,
   createIncident,
+  defaultVariables,
   handOff,
   readIncident,
   receiveEmail,
   runSupport,
   sendReply,
   textToDocument,
+  updateCause,
 } from "../src";
+import { system } from "../src/store";
 
 import { choose, click, editorOf, gone, leave, openConsole, press, seen, type } from "./console";
 import { mailTo } from "./mail";
-import { causeByCode, incidentsIn } from "./read";
+import { causeByCode, eventsIn, incidentsIn } from "./read";
 import { actor, ago, heif, hour, inbox, PNG, refusing, second } from "./setup";
 
 import type { App, OpenOptions } from "./console";
@@ -412,6 +416,60 @@ describe("the page of a case", () => {
     expect((await editorOf()).getText()).toBe("We found the problem.");
   });
 
+  it("follows the cause with its suggested reply until someone writes", async () => {
+    const { qb, id } = await openCase();
+    const editor = await editorOf();
+    act(() => {
+      editor.commands.setContent("<p>My own words</p>");
+    });
+    await seen(/^Draft saved/);
+    await choose("Suggested replies", /^Try another card/);
+    await waitFor(async () => {
+      expect((await readIncident(qb, id, actor)).draft).toBeNull();
+    });
+    const { id: cause } = await causeByCode(qb, "ORD-UNFINISHED");
+    const body = textToDocument("Finish your order here.");
+    await updateCause(qb, cause, { replies: [{ name: "Finish it", subject: "One step", body }] });
+    await confirmCause(qb, id, cause, actor);
+    const refresh = () => act(() => vi.advanceTimersByTimeAsync(20 * 1000));
+    await refresh();
+    expect((await editorOf()).getText()).toBe("Finish your order here.");
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Subject").value).toBe("One step");
+    type("Subject", "One more step");
+    await seen(/^Draft saved/);
+    await confirmCause(qb, id, (await causeByCode(qb, "ORD-REJECTED")).id, actor);
+    await refresh();
+    await seen("The payment was rejected");
+    expect((await editorOf()).getText()).toBe("Finish your order here.");
+  });
+
+  it("knows who wrote the message while the server is slow", async () => {
+    const { qb, id, network } = await openCase();
+    const follow = async (code: string, text: string) => {
+      const { id: cause } = await causeByCode(qb, code);
+      const body = textToDocument(text);
+      await updateCause(qb, cause, { replies: [{ name: text, subject: text, body }] });
+      await confirmCause(qb, id, cause, actor);
+      await act(() => vi.advanceTimersByTimeAsync(20 * 1000));
+    };
+    const editor = await editorOf();
+    act(() => {
+      editor.commands.setContent("<p>My own words</p>");
+    });
+    await seen(/^Draft saved/);
+    const answer = network.hold("DELETE");
+    await choose("Suggested replies", /^Try another card/);
+    await follow("ORD-UNFINISHED", "Finish your order here.");
+    await seen("Saving…");
+    expect((await editorOf()).getText()).toBe("Finish your order here.");
+    type("Subject", "One more step");
+    await act(answer);
+    expect(screen.queryByText("Suggested reply, without changes")).toBeNull();
+    await follow("ORD-REJECTED", "Try again.");
+    expect((await editorOf()).getText()).toBe("Finish your order here.");
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Subject").value).toBe("One more step");
+  });
+
   it("starts from a blank page or from another reply, and brings back the draft", async () => {
     await openCase();
     await editorOf();
@@ -428,6 +486,36 @@ describe("the page of a case", () => {
     await waitFor(async () => {
       expect((await editorOf()).getText()).toBe("My own words");
     });
+  });
+
+  it.each([
+    ["No opening recorded", {}],
+    [/^Opened today at \d+:\d\d/, { at: new Date().toISOString() }],
+    ["No way to know if they opened it", { hidden: true }],
+  ])("says of an email with the pixel: %s", async (text, opened) => {
+    await openCase({
+      prepare: async ({ qb, id }) => {
+        const body = textToDocument("Hi Ada");
+        await sendReply(qb, id, { channel: "email", subject: "Hello", body }, "r1", actor);
+        const sent = (await eventsIn(qb, id)).at(-1);
+        const data = { ...sent?.data, opened };
+        await qb.update("support-events", sent?.id ?? "", { data }, system);
+      },
+    });
+    const mail = await within(history()).findByRole("button", { name: /^Hello/ });
+    within(mail).getByText(text);
+  });
+
+  it.each([
+    ["an answer", {}, null],
+    ["an automatic answer", { headers: ["Auto-Submitted: auto-replied"] }, "No opening recorded"],
+  ])("after %s, says of the email what is still true", async (_name, answer, state) => {
+    await openCase({
+      support: { inbox, openTracking: { publicUrl: "https://shop.example/api" } },
+      prepare: answered({ text: "Thanks", ...answer }),
+    });
+    await within(history()).findByText("Thanks");
+    expect(within(history()).queryByText(/^(Opened|No opening)/)?.textContent ?? null).toBe(state);
   });
 
   it("shows the email as the person will get it", async () => {
@@ -577,6 +665,31 @@ describe("the page of a case", () => {
     await seen("Sent to Ada");
     expect(outbox.messages[0]?.text).toMatch(/Your support,\s+Ana/);
     expect((await read()).assignee).toBe("leo");
+  });
+
+  const { sender: who, ...others } = defaultVariables;
+  const shouting = { label: "Who writes", value: () => "ANA" };
+  it.each([
+    ["agent", { ...others, agent: who }],
+    ["sender", { ...others, sender: shouting }],
+  ])("asks before the signature, when its variable is %s", async (key, variables) => {
+    await openCase({ support: { variables } });
+    const editor = await editorOf();
+    act(() => {
+      editor.commands.setContent(
+        `<p>We need a number.</p><p><span data-variable="${key}"></span></p>`,
+      );
+    });
+    click("button", "Edit Phone");
+    const dialog = await screen.findByRole("dialog", { name: "Phone" });
+    type("Value", "");
+    click("button", "Save", dialog);
+    await seen("We need to know");
+    click("button", "Ask");
+    await seen("In the message");
+    const texts = (await editorOf()).getJSON().content.map((block) => JSON.stringify(block));
+    expect(texts[1]).toContain("What is your phone number?");
+    expect(texts[2]).toContain(key);
   });
 
   it("leaves notes only for the team", async () => {

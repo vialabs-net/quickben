@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { closeIncident, confirmCause, days, defineProcess, minutes, runSupport } from "../src";
+import {
+  closeIncident,
+  confirmCause,
+  days,
+  defineProcess,
+  minutes,
+  runSupport,
+  saveDatum,
+} from "../src";
 import { decide } from "../src/detection";
 
 import { causeByCode, eventsIn, incidentsIn, onlyIncident, typesIn } from "./read";
@@ -112,6 +120,64 @@ describe("a run", () => {
       resolution: { type: "done", text: "The order was shipped" },
     });
     expect(await typesIn(qb)).toEqual(["past", "opened", "detected", "step", "resolved"]);
+  });
+
+  describe("with a datum of the person", () => {
+    const signal = { current: null as Signal | null };
+    const sees = (note: string, kind: "problem" | "done" = "problem", evidence = "payment:1") => {
+      const data = { receipt: { value: "B-1", note } };
+      const problem = { cause: "ORD-REJECTED", evidence, summary: "It was rejected" };
+      signal.current =
+        kind === "done" ? { kind, summary: "Solved", data } : { kind, ...problem, data };
+    };
+    async function withReceipt() {
+      const shop = new Shop();
+      const [orders] = options(shop).processes;
+      const who = { key: "user:u1", person: "u1" };
+      const detect: Detector = () =>
+        Promise.resolve(
+          signal.current ? [{ track: "receipt:1", subject: who, signal: signal.current }] : [],
+        );
+      sees("not checked");
+      const { qb } = await setup({
+        shop,
+        support: { processes: [{ ...orders!, detect: [detect] }] },
+      });
+      await runSupport(qb);
+      const { id } = await onlyIncident(qb);
+      return { qb, id, receipt: async () => (await onlyIncident(qb)).data.receipt };
+    }
+
+    it("follows what is known of it, also when the problem ends", async () => {
+      const { qb, receipt } = await withReceipt();
+      expect(await receipt()).toMatchObject({ value: "B-1", note: "not checked" });
+      sees("checked by phone");
+      await runSupport(qb);
+      expect(await receipt()).toMatchObject({ value: "B-1", note: "checked by phone" });
+      sees("checked at the shop", "done");
+      await runSupport(qb);
+      expect(await onlyIncident(qb)).toMatchObject({ status: "resolved" });
+      expect(await receipt()).toMatchObject({ value: "B-1", note: "checked at the shop" });
+    });
+
+    it("does not bring back what support cleared, until there is another problem", async () => {
+      const { qb, id, receipt } = await withReceipt();
+      await saveDatum(qb, id, "receipt", null, actor);
+      sees("checked by phone");
+      await runSupport(qb);
+      expect(await receipt()).toEqual({});
+      sees("checked by phone", "problem", "payment:2");
+      await runSupport(qb);
+      expect(await receipt()).toMatchObject({ value: "B-1", note: "checked by phone" });
+    });
+
+    it("keeps what support wrote", async () => {
+      const { qb, id, receipt } = await withReceipt();
+      await saveDatum(qb, id, "receipt", "B-2", actor);
+      sees("checked at the shop", "done");
+      await runSupport(qb);
+      expect(await receipt()).toMatchObject({ value: "B-2", source: "staff" });
+    });
   });
 
   it("reopens with a new problem and leaves alone what someone closed", async () => {

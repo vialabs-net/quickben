@@ -105,17 +105,19 @@ export function SidePanel({ incident, now, asked, onAsk, onContact, children }: 
     const label = t(isTaken ? "deadline.take" : `deadline.${kind}`);
     if (metAt) return { label, value: t("panel.met"), note: capital(moment(i18n, metAt, now)) };
     const { text, late } = distance(i18n, dueAt, now);
-    return {
-      label,
-      value: (
-        <>
-          {capital(moment(i18n, dueAt, now))}
-          {kind === "review" && <ReviewMenu incident={incident} />}
-        </>
-      ),
-      note: text,
-      tone: late ? "bad" : null,
-    };
+    const row = { label, tone: late ? "bad" : null } as const;
+    const date = capital(moment(i18n, dueAt, now));
+    if (kind !== "review") return { ...row, value: date, note: text };
+    const value = (
+      <>
+        {date}
+        <span className="qbs-choice-pair">
+          <i>{text}</i>
+          <ReviewMenu incident={incident} />
+        </span>
+      </>
+    );
+    return { ...row, value };
   };
   const missingRow = ({ key, requestedAt }: IncidentDetail["data"][number]): Row => {
     const label = labelOf(key);

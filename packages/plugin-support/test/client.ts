@@ -22,6 +22,7 @@ export async function api(support: Partial<SupportOptions> = {}) {
     path: string,
     body?: unknown,
     user: QuickbenUser | null = ana,
+    agent?: string,
   ) => {
     const isBytes = body instanceof Uint8Array;
     const request = new Request(`http://shop.example/api${path}`, {
@@ -29,7 +30,10 @@ export async function api(support: Partial<SupportOptions> = {}) {
       ...(body === undefined
         ? {}
         : { body: isBytes ? Uint8Array.from(body) : JSON.stringify(body) }),
-      headers: { "content-type": isBytes ? "image/png" : "application/json" },
+      headers: {
+        "content-type": isBytes ? "image/png" : "application/json",
+        ...(agent === undefined ? {} : { "user-agent": agent }),
+      },
     });
     const response = await handleEndpointRequest(app.config, request, { user });
     if (!response) throw new Error(`No endpoint for ${method} ${path}`);
@@ -40,7 +44,7 @@ export async function api(support: Partial<SupportOptions> = {}) {
   return { ...app, call, changes };
 }
 
-const PUBLIC = new Set(["/support/images/{id}", "/support/inbound"]);
+const PUBLIC = new Set(["/support/images/{id}", "/support/inbound", "/support/opens/{id}"]);
 
 /** Every route of the plugin that needs a person, with `x` as its parameters. */
 export function routesOf(config: QuickbenConfig) {

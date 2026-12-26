@@ -162,6 +162,46 @@ describe("the message", () => {
     expect(accepts(list)).toBe(false);
   });
 
+  it("ends with the signature of who writes", () => {
+    const logoUrl = "https://example.com/logo.png";
+    const signature = { team: "Acme support", url: "https://www.example.com/help" };
+    const signed = { ...brand, logoUrl, signature };
+    const render = (body: string, from = signed) =>
+      renderEmail(
+        { subject: "Hi", body: textToDocument(body) },
+        { ...values, sender: "Zoe" },
+        from,
+      );
+    const { html, text: plain } = render("Hi {{name}}\n\n{{sender}}\nAcme support");
+    expect(plain).toBe("Hi Ana\n\nZoe\nAcme support\nhttps://www.example.com/help\n\nAcme <Shop>");
+    expect(html.match(/Zoe/g)).toHaveLength(1);
+    // Once, in the card, where its last two words stay together.
+    expect(html.match(/Acme\ssupport/g)).toEqual(["Acme\u00a0support"]);
+    expect(html.match(/logo\.png/g)).toHaveLength(1);
+    expect(html.indexOf("Hi Ana")).toBeLessThan(html.indexOf("logo.png"));
+    expect(html).toContain('href="https://www.example.com/help"');
+    expect(html).toContain(">example.com</a>");
+    const campaign = { team: "Acme support", url: "https://example.com?ref=email#top" };
+    expect(render("Hi", { ...signed, signature: campaign }).html).toContain(">example.com</a>");
+    const { content } = textToDocument("Hi {{name}}\n\n{{sender}}\nAcme support");
+    const body = { type: "doc", content: [...content, { type: "paragraph" }] } as MessageDocument;
+    const spaced = renderEmail({ subject: "Hi", body }, { ...values, sender: "Zoe" }, signed);
+    expect(spaced.html).toBe(html);
+    // Any other ending is part of the message.
+    const thanks = render("Hi {{name}}\n\nThanks,\n{{sender}}\nAcme support");
+    expect(thanks.text).toContain("Thanks,\nZoe\nAcme support\n\nAcme support\n");
+    const only = render("Hi", {
+      ...signed,
+      signature: { team: "<b>", background: "red" },
+    } as never);
+    expect(only.html).toContain('color:#ffffff">&lt;b&gt;</strong>');
+    expect(only.html).not.toContain('bgcolor="red"');
+    expect(only.text).toBe("Hi\n\n<b>\n\nAcme <Shop>");
+    expect(render("Hi", { ...signed, logoWidth: 90 } as never).html).toContain(
+      'width="90" height="28"',
+    );
+  });
+
   it("takes the space before a variable without value", () => {
     const greeting = textToDocument("Hi {{name}},\nyour {{step}} {{order}}!");
     expect(documentToText(greeting, { step: "Payment" })).toBe("Hi,\nyour Payment!");

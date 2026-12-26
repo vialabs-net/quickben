@@ -26,6 +26,7 @@ import {
   setSeverity,
   setStatus,
 } from "./incidents";
+import { readPixel } from "./opens";
 import { memberOf } from "./options";
 import {
   clearDraft,
@@ -420,6 +421,18 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
     }),
   ];
 
+  const opens = state.openTracking && [
+    defineEndpoint({
+      method: "GET",
+      path: "/support/opens/:id",
+      operationId: "support.email.open",
+      summary: "The pixel of an email, which says that the person opened it",
+      tags,
+      access: true,
+      handler: ({ qb, req, input }) => readPixel(qb, input.params.id, req),
+    }),
+  ];
+
   const catalog = [
     defineEndpoint({
       ...base,
@@ -481,5 +494,11 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
     }),
   ];
 
-  return [...incidents, ...messages, ...(received ?? []), ...catalog] as AnyEndpoint[];
+  return [
+    ...incidents,
+    ...messages,
+    ...(received ?? []),
+    ...(opens ?? []),
+    ...catalog,
+  ] as AnyEndpoint[];
 }

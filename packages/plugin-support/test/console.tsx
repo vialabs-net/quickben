@@ -59,12 +59,31 @@ export async function openConsole({
   await runSupport(app.qb);
   await before?.(app);
   /** `isLosing`: the server does what it is asked, but its answer does not arrive. */
-  const network = { isDown: false, isLosing: false, calls: [] as string[] };
+  const held = new Map<string, Promise<void>>();
+  const network = {
+    isDown: false,
+    isLosing: false,
+    calls: [] as string[],
+    /** The answers to a method wait until the function it gives is called. */
+    hold(method: string) {
+      const gate: { open?: () => void } = {};
+      const answer = new Promise<void>((resolve) => {
+        gate.open = resolve;
+      });
+      held.set(method, answer);
+      return () => {
+        held.delete(method);
+        gate.open?.();
+        return answer;
+      };
+    },
+  };
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     network.calls.push(`${init.method ?? "GET"} ${url}`);
     if (network.isDown) throw new TypeError("Failed to fetch");
     const request = new Request(`http://localhost${url}`, init);
     const response = await handleEndpointRequest(app.config, request, { user });
+    await held.get(init.method ?? "GET");
     if (network.isLosing && url.endsWith("/replies")) return new Response(null, { status: 502 });
     return response ?? new Response(null, { status: 404 });
   });

@@ -244,6 +244,12 @@ export interface SupportOptions {
   };
   /** Receive the answers to the emails, each one in its incident. */
   readonly inbox?: Inbox;
+  /**
+   * Know when a person opens an email: each one leaves with a pixel of its own. `publicUrl` is
+   * the address of the API as people reach it, e.g. `https://example.com/api`. Say it in your
+   * privacy policy.
+   */
+  readonly openTracking?: { readonly publicUrl: string };
   /** Called after each change a person makes through the endpoints. An error is logged. */
   readonly onChange?: (change: SupportChange, qb: Quickben) => void | Promise<void>;
 }
@@ -267,6 +273,7 @@ export interface SupportState {
   readonly relatedLink: SupportOptions["relatedLink"];
   readonly images: SupportOptions["images"];
   readonly inbox: Inbox | undefined;
+  readonly openTracking: SupportOptions["openTracking"];
   readonly onChange: SupportOptions["onChange"];
 }
 
@@ -291,6 +298,10 @@ export const defaultVariables = {
     value: (_incident, { sender }) => sender,
   },
 } as const satisfies Record<string, VariableDefinition>;
+
+/** Whether a variable is `sender`, or {@link defaultVariables}`.sender` with another key. */
+export const isSender = (key: string, { value }: VariableDefinition): boolean =>
+  key === "sender" || value === defaultVariables.sender.value;
 
 const HOUR = 60;
 const defaultTerms = {
@@ -358,6 +369,7 @@ export function resolveOptions(options: SupportOptions): SupportState {
     relatedLink: options.relatedLink,
     images: options.images,
     inbox: options.inbox,
+    openTracking: options.openTracking,
     onChange: options.onChange,
   };
 }

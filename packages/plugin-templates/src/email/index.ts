@@ -12,4 +12,4 @@ export { emailColor, renderEmail } from "./render";
 
 export type { Block, MessageDocument } from "./document";
 export type { VariableValues } from "./message";
-export type { EmailBrand, RenderedEmail } from "./render";
+export type { EmailBrand, EmailSignature, RenderedEmail } from "./render";

@@ -3,12 +3,27 @@ import { documentToText, fillInline, fillLine } from "./message";
 import type { Block, Inline, List, Mark, MessageDocument } from "./document";
 import type { VariableValues } from "./message";
 
+/** A card with the logo, who writes and the site, at the end of the email. */
+export interface EmailSignature {
+  /**
+   * Who signs, e.g. `Acme support`. When the last paragraph is a name with this in the next line,
+   * the card has them and the text does not repeat them.
+   */
+  readonly team: string;
+  /** `https://` address of the site. The card shows its domain. */
+  readonly url?: string;
+  /** A dark `#rrggbb`: the text over it is white. Default `#1f2937`. */
+  readonly background?: string;
+}
+
 /** Look of the emails. */
 export interface EmailBrand {
   /** The sender, in the preview. */
   readonly name: string;
-  /** `https://` address of a logo for the top of the email. */
+  /** `https://` address of a logo for the top of the email or, with a signature, for its card. */
   readonly logoUrl?: string;
+  /** Width of the logo in pixels. With it, the email does not move when the logo loads. */
+  readonly logoWidth?: number;
   /** Height of the logo in pixels. Default 28. */
   readonly logoHeight?: number;
   /** Color of buttons and links, `#rrggbb`. Default `#1f2937`. */
@@ -17,6 +32,7 @@ export interface EmailBrand {
   readonly footer?: string;
   /** Language of the email, for `<html lang>`. Default `en`. */
   readonly lang?: string;
+  readonly signature?: EmailSignature;
 }
 
 export interface RenderedEmail {
@@ -38,6 +54,10 @@ export const escapeHtml = (value: string): string =>
 const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 const INK = "#1f2937";
 const MUTED = "#6b7280";
+/** Second line, over a dark color. */
+const SOFT = "#c5ced4";
+/** Widest signature, in pixels. A long name goes to the next line. */
+const CARD = 400;
 const HEADINGS = {
   1: "font-size:24px;line-height:32px",
   2: "font-size:20px;line-height:28px",
@@ -124,8 +144,63 @@ function blockHtml(node: Block, writer: Writer): string {
 
 const colorPattern = /^#[\da-f]{6}$/i;
 
-export const emailColor = ({ color }: EmailBrand): string =>
+const colorOf = (color: string | undefined): string =>
   color && colorPattern.test(color) ? color : INK;
+
+export const emailColor = ({ color }: EmailBrand): string => colorOf(color);
+
+/** `style` is for the name, which takes the place of a logo that the mail app does not load. */
+function logoHtml({ logoUrl, logoWidth, logoHeight = 28, name }: EmailBrand, style = ""): string {
+  if (!logoUrl) return "";
+  const size = { ...(logoWidth && { width: logoWidth }), height: logoHeight };
+  const attributes = Object.entries(size).map(([key, value]) => ` ${key}="${String(value)}"`);
+  const rules = Object.entries(size).map(([key, value]) => `${key}:${String(value)}px;`);
+  return `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(name)}"${attributes.join("")} style="display:block;${rules.join("")}border:0${style}">`;
+}
+
+/** The message without the paragraph that signs it, and the name in it. */
+function unsigned(body: MessageDocument, values: VariableValues, team: string) {
+  const linesOf = (block: Block) =>
+    documentToText({ ...body, content: [block] }, values)
+      .split("\n")
+      .map((line) => line.trim());
+  // The editor leaves empty paragraphs at the end.
+  const end = body.content.findLastIndex(
+    (block) => block.type !== "paragraph" || linesOf(block).join("") !== "",
+  );
+  const last = body.content[end];
+  const [name = "", second, ...rest] = last?.type === "paragraph" ? linesOf(last) : [];
+  const isSigned = second === team && rest.length === 0;
+  const content = body.content.slice(0, isSigned ? end : end + 1);
+  return { body: { ...body, content }, name: isSigned ? name : "" };
+}
+
+const domainOf = (url: string): string =>
+  url.replace(/^https?:\/\/(?:www\.)?/i, "").split(/[/?#]/)[0] ?? "";
+
+function signatureHtml(brand: EmailBrand, { team, url, background }: EmailSignature, name: string) {
+  const table = `role="presentation" cellpadding="0" cellspacing="0" border="0"`;
+  const strong = "font-size:15px;line-height:20px;font-weight:600;color:#ffffff";
+  const logo = logoHtml(brand, `;${strong}`);
+  // Its last two words stay together on a narrow screen.
+  const [first = "", ...others] = [name, team.replace(/ (?=\S+$)/, "\u00a0")].filter(Boolean);
+  const lines = [
+    `<strong style="${strong}">${escapeHtml(first)}</strong>`,
+    ...others.map(escapeHtml),
+    ...(url
+      ? [
+          `<a href="${escapeHtml(url)}" style="color:#ffffff;text-decoration:none">${escapeHtml(domainOf(url))}</a>`,
+        ]
+      : []),
+  ];
+  const cells = [
+    logo && `<td style="padding:0 14px 0 0">${logo}</td>`,
+    `<td style="font-size:13px;line-height:18px;color:${SOFT}">${lines.join("<br>")}</td>`,
+  ];
+  // Two tables: Outlook takes the color and the padding of a cell, not of a block. Without a width,
+  // it does not stretch the card, which is what it does with `max-width`.
+  return `<tr><td style="padding:4px 20px 0"><table ${table} style="max-width:${CARD}px"><tr><td bgcolor="${colorOf(background)}" style="padding:16px;border-radius:16px"><table ${table}><tr>${cells.join("")}</tr></table></td></tr></table></td></tr>`;
+}
 
 /** The email of a message: HTML with inline styles and tables, and its plain text. */
 export function renderEmail(
@@ -139,19 +214,29 @@ export function renderEmail(
     inline: (content) => inlineHtml(fillInline(content, values), color),
   };
   const line = fillLine(subject, values);
-  const footer = brand.footer ?? brand.name;
-  const height = String(brand.logoHeight ?? 28);
-  const header = brand.logoUrl
-    ? `<tr><td style="padding:16px 20px 0"><img src="${escapeHtml(brand.logoUrl)}" alt="${escapeHtml(brand.name)}" height="${height}" style="display:block;height:${height}px;border:0"></td></tr>`
-    : "";
-  const content = body.content.map((node) => blockHtml(node, writer)).join("");
+  const { signature, footer = brand.name } = brand;
+  const signed = signature ? unsigned(body, values, signature.team) : { body, name: "" };
+  const content = signed.body.content.map((node) => blockHtml(node, writer)).join("");
+  const logo = signature ? "" : logoHtml(brand);
+  const top = logo && `<tr><td style="padding:16px 20px 0">${logo}</td></tr>`;
+  const muted = `font-size:12px;line-height:17px;color:${MUTED}`;
+  const end = signature
+    ? `${signatureHtml(brand, signature, signed.name)}
+<tr><td style="padding:12px 20px 24px;${muted}">${escapeHtml(footer)}</td></tr>`
+    : `<tr><td style="padding:0 20px 24px"><div style="padding-top:14px;border-top:1px solid #e5e7eb;${muted}">${escapeHtml(footer)}</div></td></tr>`;
   return {
     subject: line,
-    text: `${documentToText(body, values)}\n\n${footer}`,
-    html: `<!doctype html><html lang="${escapeHtml(brand.lang ?? "en")}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(line)}</title></head><body style="margin:0;padding:0;background:#ffffff">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:640px;font-family:${FONT};color:${INK}">${header}
-<tr><td style="padding:12px 20px 4px;font-size:15px;line-height:24px">${content}</td></tr>
-<tr><td style="padding:0 20px 24px"><div style="padding-top:14px;border-top:1px solid #e5e7eb;font-size:12px;line-height:17px;color:${MUTED}">${escapeHtml(footer)}</div></td></tr>
+    text: [
+      documentToText(signed.body, values),
+      signature && [signed.name, signature.team, signature.url].filter(Boolean).join("\n"),
+      footer,
+    ]
+      .filter((part) => part !== undefined)
+      .join("\n\n"),
+    html: `<!doctype html><html lang="${escapeHtml(brand.lang ?? "en")}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="format-detection" content="date=no"><title>${escapeHtml(line)}</title></head><body style="margin:0;padding:0;background:#ffffff">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:640px;font-family:${FONT};color:${INK}">${top}
+<tr><td style="padding:${signature ? "20px" : "12px"} 20px 4px;font-size:15px;line-height:24px">${content}</td></tr>
+${end}
 </table></body></html>`,
   };
 }

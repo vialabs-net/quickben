@@ -188,7 +188,7 @@ For anything else, `detect` takes a function that returns observations, or a lis
 | Option          | Default                    | Purpose                                                                                                                         |
 | --------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | `processes`     | required                   | What support watches. Each one has a board. `system: true` is for problems of the app itself: nobody to write to.               |
-| `brand`         | required                   | `{ name, logoUrl, logoHeight, color, footer }` of the emails.                                                                   |
+| `brand`         | required                   | The look of the emails: `{ name, logoUrl, color, footer, signature }` and more. See [Emails](/docs/plugins/templates#emails).   |
 | `team`          | required                   | Who works in support: `{ id, name, email, level }`. See [Levels](#levels).                                                      |
 | `overdueEmails` | off                        | `{ url, email }`: tell the team when a deadline passes. `url` is where the screens are. See [Levels](#levels).                  |
 | `people`        | none                       | `{ search, load, describe }`: find a person to open a case by hand, and data for the panel.                                     |
@@ -205,6 +205,7 @@ For anything else, `detect` takes a function that returns observations, or a lis
 | `relatedLink`   | shows the id               | Link to the record of a case. `null` hides the record.                                                                          |
 | `images`        | off                        | Upload images for the emails. See below.                                                                                        |
 | `inbox`         | off                        | Receive the answers to the emails, each one in its case. See below.                                                             |
+| `openTracking`  | off                        | `{ publicUrl }`: know when a person opens an email. See below.                                                                  |
 | `onChange`      | none                       | Called after each change a person makes, for your audit log. An error is logged: the change is already done.                    |
 
 | Fact option | Purpose                                                                                                    |
@@ -243,6 +244,18 @@ export const images = { publicUrl: "https://example.com/api", files: getFiles };
 ```
 
 `publicUrl` is the address of the API as people reach it: the mail apps read the images from there, without a session.
+
+## Opened emails
+
+With `openTracking: { publicUrl: "https://example.com/api" }`, each email leaves with a pixel of its own: an image that the mail app reads from `GET /support/opens/:id`. The history of the case says when it was opened the first time. Tests and previews do not have the pixel.
+
+| The history says                 | Why                                                                                             |
+| -------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Opened today at 1:02 PM          | The mail app loaded the images.                                                                 |
+| No opening recorded              | Nothing loaded them. Apps that block the images look the same, so the person may have read it.  |
+| No way to know if they opened it | Apple Mail loads the images of every email. If the person opens it in another app, it is shown. |
+
+Loads in the first 5 seconds, and the ones that Gmail makes on its own, do not count. Once the person answers, the history no longer says that. An email that the channel sent to another address (`redirectedTo`) is not measured. The plugin saves only the time: no IP address and no browser. Say in your privacy policy that you measure it.
 
 ## Channels
 

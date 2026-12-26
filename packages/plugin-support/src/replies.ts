@@ -17,6 +17,7 @@ import { meetDeadlines, startReview, wroteAfter } from "./deadlines";
 import { report, SupportError } from "./errors";
 import { giveReplyCode, replyToOf } from "./inbox";
 import { assertKnown, assertRead, assertReopens, invalid, takeIfFree } from "./incidents";
+import { watched, withPixel } from "./opens";
 import { clockOf, firstName, stateOf } from "./options";
 import {
   all,
@@ -315,10 +316,18 @@ async function saveResult(
   );
   if (isSent) await openForReply(change, actor, now);
   change.set({ undelivered: isSent ? null : action.type });
+  // At another address, whoever opens it is not the person of the case.
+  const pixel = isSent && !result.redirectedTo ? watched(change.qb, action) : null;
   change.log(actor, isSent ? "sent" : "send_failed", {
     body: content.text ?? "",
-    data: { ...messageData(action), ...redirect, ...(error ? { error, bounced } : {}) },
+    data: {
+      ...messageData(action),
+      ...redirect,
+      ...(error ? { error, bounced } : {}),
+      ...pixel?.data,
+    },
     at: now,
+    ...(pixel ? { source: pixel.source } : {}),
   });
   if (isSent) waitForAnswer(change, action, actor, now);
   return saved as unknown as ActionRecord;
@@ -353,7 +362,7 @@ async function send(
   if (!incident) return action;
   let result: SendResult | null = null;
   try {
-    result = await deliver(channelOf(qb, action.type), action.content, {
+    result = await deliver(channelOf(qb, action.type), withPixel(qb, action), {
       to: action.recipient ?? "",
       idempotencyKey: `support-${action.id}`,
       incident,

@@ -4,7 +4,7 @@ import { emailColor, textToDocument } from "@quickben/plugin-templates/email";
 import { CAUSES, EVENTS, INCIDENTS } from "./collections";
 import { currentDeadline, isPending, reviewAt, reviews } from "./deadlines";
 import { workdayMinutes } from "./hours";
-import { cleanFacts, clockOf, isDefined, memberOf, stateOf, timeZoneOf } from "./options";
+import { cleanFacts, clockOf, isDefined, isSender, memberOf, stateOf, timeZoneOf } from "./options";
 import { deadlineKinds, isContact } from "./records";
 import { readDraft, readFailed, variablesOf } from "./replies";
 import { all, first, system } from "./store";
@@ -58,7 +58,11 @@ export async function readOptions(qb: Quickben, user: QuickbenUser): Promise<Sup
       section: fact.section ?? null,
     })),
     origins: namesOf(state.origins),
-    variables: entries(state.variables).map(([key, { label }]) => ({ key, label })),
+    variables: entries(state.variables).map(([key, variable]) => ({
+      key,
+      label: variable.label,
+      sender: isSender(key, variable),
+    })),
     links: state.links.map(({ label, url }) => ({ label, url })),
     workday: state.workingHours ? workdayMinutes(state.workingHours) : null,
     terms: state.terms,

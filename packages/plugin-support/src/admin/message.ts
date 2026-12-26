@@ -69,6 +69,18 @@ export function answerSubject({ events }: Pick<IncidentDetail, "events">): strin
   return last ? `Re: ${last}`.slice(0, MAX_SUBJECT).trim() : "";
 }
 
+/** Whether two messages say the same. The database changes the order of the keys. */
+function isSame(a: Written, b: Written): boolean {
+  const [one, other] = [a, b].map((message) =>
+    JSON.stringify(message, (_key, value: unknown) =>
+      typeof value === "object" && value !== null && !Array.isArray(value)
+        ? Object.fromEntries(Object.entries(value).toSorted(([x], [y]) => x.localeCompare(y)))
+        : value,
+    ),
+  );
+  return one === other;
+}
+
 /** What is proposed to write through a channel. Suggested replies are emails, for the first one. */
 export function propose(
   incident: IncidentDetail,
@@ -104,6 +116,8 @@ export type Saved = "untouched" | "saving" | "failed" | Date;
 /** The message of a case, saved as a draft of the user while they write. */
 export function useMessage(incident: IncidentDetail) {
   const { api, outbox } = useSupport();
+  const { variables } = useOptions();
+  const senders = variables.filter(({ sender }) => sender).map(({ key }) => key);
   const channels = useChannels(incident);
   const path = `${paths.incident(incident.id)}/draft`;
   const proposed = answerSubject(incident);
@@ -115,7 +129,14 @@ export function useMessage(incident: IncidentDetail) {
   /** A proposed subject alone is not a draft: nobody wrote it. */
   const isBlank = ({ subject, body }: Written) =>
     ["", proposed].includes(subject.trim()) && isEmptyDocument(body);
+  /** Nor is the suggested reply: another cause has another one, and the draft would hide it. */
+  const isUnwritten = (message: Written) => {
+    const channel = channels.find(({ id }) => id === message.channel);
+    return isBlank(message) || isSame(message, complete(propose(incident, channel)));
+  };
   const [written, setWritten] = useState(() => complete(firstMessage(incident, channels)));
+  /** The cause of the suggested reply. */
+  const [cause, setCause] = useState(incident.cause.id);
   /** Changes when the editor has to start again with other content. */
   const [version, setVersion] = useState(0);
   const [isUnfinished, setUnfinished] = useState(false);
@@ -125,6 +146,10 @@ export function useMessage(incident: IncidentDetail) {
   const [saved, setSaved] = useState<Saved>(
     incident.draft ? new Date(incident.draft.savedAt) : "untouched",
   );
+  /** Someone wrote it. Otherwise it is only what was proposed. */
+  const [isOwn, setOwn] = useState(incident.draft !== null);
+  /** The last save. The answer to an older one says nothing about the message of now. */
+  const turn = useRef(0);
   const pending = useRef<{ timer: ReturnType<typeof setTimeout>; save: () => void } | null>(null);
 
   const cancel = () => {
@@ -133,18 +158,23 @@ export function useMessage(incident: IncidentDetail) {
   };
   const save = (message: Written) => {
     cancel();
+    const isNew = isUnwritten(message);
+    turn.current += 1;
+    const own = turn.current;
+    const finish = (state: Saved) => {
+      if (own === turn.current) setSaved(state);
+    };
+    setOwn(!isNew);
     setSaved("saving");
     const send = () => {
       pending.current = null;
-      const work = isBlank(message)
-        ? request(api, "DELETE", path)
-        : request(api, "PUT", path, message);
+      const work = isNew ? request(api, "DELETE", path) : request(api, "PUT", path, message);
       work.then(
         () => {
-          setSaved(isBlank(message) ? "untouched" : new Date());
+          finish(isNew ? "untouched" : new Date());
         },
         () => {
-          setSaved("failed");
+          finish("failed");
         },
       );
     };
@@ -173,15 +203,22 @@ export function useMessage(incident: IncidentDetail) {
   };
   const clear = () => {
     cancel();
+    turn.current += 1;
+    setOwn(false);
     setSaved("untouched");
     replace(startFrom(written.channel));
   };
+  if (cause !== incident.cause.id) {
+    setCause(incident.cause.id);
+    const channel = channels.find(({ id }) => id === written.channel);
+    if (!isOwn) replace(propose(incident, channel));
+  }
   /** Add a question to the message, before the signature. */
   const ask = (datum: string, question: string, channel = written.channel) => {
     const { content } = written.body;
     const added = textToDocument(question).content;
     const signature = content.findLastIndex((block) =>
-      variablesOf("", { type: "doc", content: [block] }).includes("sender"),
+      variablesOf("", { type: "doc", content: [block] }).some((name) => senders.includes(name)),
     );
     const at = signature === -1 ? content.length : signature;
     const body: MessageDocument = {
@@ -209,6 +246,7 @@ export function useMessage(incident: IncidentDetail) {
     isUnfinished,
     requests,
     saved,
+    isOwn,
     change,
     replace,
     clear,

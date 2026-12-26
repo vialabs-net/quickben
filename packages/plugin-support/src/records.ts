@@ -186,6 +186,13 @@ export interface EventRecord extends System {
   readonly source: string | null;
 }
 
+/** `data.opened` of a `sent` event, when the email has the pixel. Empty: nobody opened it yet. */
+export interface Opened {
+  readonly at?: string;
+  /** Their mail app loads the images of every email, so there is no way to know. */
+  readonly hidden?: boolean;
+}
+
 /** A file of an email the person sent. Without `file`, only its name was kept. */
 export interface ReceivedFile {
   readonly name: string;

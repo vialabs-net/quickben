@@ -69,7 +69,7 @@ export const optionsOutput = z.object({
     }),
   ),
   origins: z.record(z.string(), named),
-  variables: z.array(z.object({ key: z.string(), label: localized })),
+  variables: z.array(z.object({ key: z.string(), label: localized, sender: z.boolean() })),
   links: z.array(z.object({ label: localized, url: z.string() })),
   /** Minutes of a day of support, or `null` when it never closes. */
   workday: z.number().nullable(),
