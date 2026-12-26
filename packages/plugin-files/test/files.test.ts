@@ -498,7 +498,7 @@ describe.each(databases)("files on %s", (_name, database) => {
     expect(await t.files.run({ limit: 4 })).toMatchObject({ deleted: 2, more: false });
 
     for (let i = 0; i < 6; i += 1) await t.archive.storage.put(`s${String(i)}`, bytes("x"));
-    t.archive.active.most = 0;
+    Object.assign(t.archive.active, { most: 0, ms: 50 });
     await Promise.all(
       Array.from({ length: 6 }, (_, i) =>
         t.files.copy({ store: "archive", key: `s${String(i)}` }, { kind: "scan" }),
