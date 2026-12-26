@@ -78,8 +78,10 @@
   inset-block-start: 0;
   z-index: 2;
   min-height: 3.5rem;
-  padding-block: 0.375rem;
-  background: var(--_qb-lane);
+  margin-inline: -4px;
+  padding: 0.375rem 4px;
+  /* 4px for the focus ring of the cards: covered at the sides, visible under the header. */
+  background: linear-gradient(var(--_qb-lane) 0 0) 0 0 / 100% calc(100% - 4px) no-repeat;
 }
 .qb-kanban-lane > header:has(p) {
   min-height: 4.125rem;
