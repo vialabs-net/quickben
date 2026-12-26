@@ -491,7 +491,7 @@ export function Composer({ incident, message, isWide, onWide, onContact, onNext 
   ];
   const startOver = (reply?: SavedReplyInfo) => {
     const before = written;
-    const isLost = message.saved !== "untouched" && !message.isBlank;
+    const isLost = message.isOwn;
     message.replace(startFrom(written.channel, reply, incident.variables), { keep: true });
     if (!isLost) return;
     notify({
@@ -511,10 +511,9 @@ export function Composer({ incident, message, isWide, onWide, onContact, onNext 
           value={written.channel}
           onChange={(id) => {
             if (id === written.channel) return;
-            const isMine = message.saved !== "untouched" && !message.isBlank;
             const next = channels.find((entry) => entry.id === id);
-            message.replace(isMine ? { ...written, channel: id } : propose(incident, next), {
-              keep: isMine,
+            message.replace(message.isOwn ? { ...written, channel: id } : propose(incident, next), {
+              keep: message.isOwn,
             });
           }}
         />

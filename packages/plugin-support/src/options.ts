@@ -299,9 +299,9 @@ export const defaultVariables = {
   },
 } as const satisfies Record<string, VariableDefinition>;
 
-/** Whether a variable is {@link defaultVariables}`.sender`, which can have another key. */
-export const isSender = ({ value }: VariableDefinition): boolean =>
-  value === defaultVariables.sender.value;
+/** Whether a variable is `sender`, or {@link defaultVariables}`.sender` with another key. */
+export const isSender = (key: string, { value }: VariableDefinition): boolean =>
+  key === "sender" || value === defaultVariables.sender.value;
 
 const HOUR = 60;
 const defaultTerms = {

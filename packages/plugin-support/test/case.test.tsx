@@ -443,6 +443,33 @@ describe("the page of a case", () => {
     expect((await editorOf()).getText()).toBe("Finish your order here.");
   });
 
+  it("knows who wrote the message while the server is slow", async () => {
+    const { qb, id, network } = await openCase();
+    const follow = async (code: string, text: string) => {
+      const { id: cause } = await causeByCode(qb, code);
+      const body = textToDocument(text);
+      await updateCause(qb, cause, { replies: [{ name: text, subject: text, body }] });
+      await confirmCause(qb, id, cause, actor);
+      await act(() => vi.advanceTimersByTimeAsync(20 * 1000));
+    };
+    const editor = await editorOf();
+    act(() => {
+      editor.commands.setContent("<p>My own words</p>");
+    });
+    await seen(/^Draft saved/);
+    const answer = network.hold("DELETE");
+    await choose("Suggested replies", /^Try another card/);
+    await follow("ORD-UNFINISHED", "Finish your order here.");
+    await seen("Saving…");
+    expect((await editorOf()).getText()).toBe("Finish your order here.");
+    type("Subject", "One more step");
+    await act(answer);
+    expect(screen.queryByText("Suggested reply, without changes")).toBeNull();
+    await follow("ORD-REJECTED", "Try again.");
+    expect((await editorOf()).getText()).toBe("Finish your order here.");
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Subject").value).toBe("One more step");
+  });
+
   it("starts from a blank page or from another reply, and brings back the draft", async () => {
     await openCase();
     await editorOf();
@@ -640,13 +667,17 @@ describe("the page of a case", () => {
     expect((await read()).assignee).toBe("leo");
   });
 
-  it("asks before the signature, whatever its variable is called", async () => {
-    const { sender, ...others } = defaultVariables;
-    await openCase({ support: { variables: { ...others, agent: sender } } });
+  const { sender: who, ...others } = defaultVariables;
+  const shouting = { label: "Who writes", value: () => "ANA" };
+  it.each([
+    ["agent", { ...others, agent: who }],
+    ["sender", { ...others, sender: shouting }],
+  ])("asks before the signature, when its variable is %s", async (key, variables) => {
+    await openCase({ support: { variables } });
     const editor = await editorOf();
     act(() => {
       editor.commands.setContent(
-        '<p>We need a number.</p><p><span data-variable="agent"></span></p>',
+        `<p>We need a number.</p><p><span data-variable="${key}"></span></p>`,
       );
     });
     click("button", "Edit Phone");
@@ -658,7 +689,7 @@ describe("the page of a case", () => {
     await seen("In the message");
     const texts = (await editorOf()).getJSON().content.map((block) => JSON.stringify(block));
     expect(texts[1]).toContain("What is your phone number?");
-    expect(texts[2]).toContain("agent");
+    expect(texts[2]).toContain(key);
   });
 
   it("leaves notes only for the team", async () => {

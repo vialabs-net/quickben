@@ -316,7 +316,8 @@ async function saveResult(
   );
   if (isSent) await openForReply(change, actor, now);
   change.set({ undelivered: isSent ? null : action.type });
-  const pixel = isSent ? watched(change.qb, action) : null;
+  // At another address, whoever opens it is not the person of the case.
+  const pixel = isSent && !result.redirectedTo ? watched(change.qb, action) : null;
   change.log(actor, isSent ? "sent" : "send_failed", {
     body: content.text ?? "",
     data: {

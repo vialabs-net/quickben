@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  defineChannel,
   minutes,
   previewReply,
   readIncident,
@@ -101,6 +102,19 @@ describe("the pixel of an email", () => {
     const { load, opened } = await sentEmail();
     expect((await load(GMAIL_OPENS, minute, "nothing")).status).toBe(200);
     expect(await opened()).toEqual({});
+  });
+
+  it("says nothing of an email that went to another address", async () => {
+    const redirecting = defineChannel({
+      id: "email",
+      label: "Email",
+      format: "email",
+      availability: () => ({ available: true, address: "person@example.com" }),
+      send: () => Promise.resolve({ status: "sent", redirectedTo: "test@shop.example" }),
+    });
+    const { load, opened } = await sentEmail({ openTracking, channels: [redirecting] });
+    await load(GMAIL_OPENS, 5 * minute);
+    expect(await opened()).toBeUndefined();
   });
 
   it("is still an image when saving fails", async () => {

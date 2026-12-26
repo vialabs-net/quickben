@@ -146,6 +146,10 @@ export function useMessage(incident: IncidentDetail) {
   const [saved, setSaved] = useState<Saved>(
     incident.draft ? new Date(incident.draft.savedAt) : "untouched",
   );
+  /** Someone wrote it. Otherwise it is only what was proposed. */
+  const [isOwn, setOwn] = useState(incident.draft !== null);
+  /** The last save. The answer to an older one says nothing about the message of now. */
+  const turn = useRef(0);
   const pending = useRef<{ timer: ReturnType<typeof setTimeout>; save: () => void } | null>(null);
 
   const cancel = () => {
@@ -154,17 +158,23 @@ export function useMessage(incident: IncidentDetail) {
   };
   const save = (message: Written) => {
     cancel();
+    const isNew = isUnwritten(message);
+    turn.current += 1;
+    const own = turn.current;
+    const finish = (state: Saved) => {
+      if (own === turn.current) setSaved(state);
+    };
+    setOwn(!isNew);
     setSaved("saving");
     const send = () => {
       pending.current = null;
-      const isNew = isUnwritten(message);
       const work = isNew ? request(api, "DELETE", path) : request(api, "PUT", path, message);
       work.then(
         () => {
-          setSaved(isNew ? "untouched" : new Date());
+          finish(isNew ? "untouched" : new Date());
         },
         () => {
-          setSaved("failed");
+          finish("failed");
         },
       );
     };
@@ -193,13 +203,15 @@ export function useMessage(incident: IncidentDetail) {
   };
   const clear = () => {
     cancel();
+    turn.current += 1;
+    setOwn(false);
     setSaved("untouched");
     replace(startFrom(written.channel));
   };
   if (cause !== incident.cause.id) {
     setCause(incident.cause.id);
     const channel = channels.find(({ id }) => id === written.channel);
-    if (saved === "untouched") replace(propose(incident, channel));
+    if (!isOwn) replace(propose(incident, channel));
   }
   /** Add a question to the message, before the signature. */
   const ask = (datum: string, question: string, channel = written.channel) => {
@@ -234,6 +246,7 @@ export function useMessage(incident: IncidentDetail) {
     isUnfinished,
     requests,
     saved,
+    isOwn,
     change,
     replace,
     clear,

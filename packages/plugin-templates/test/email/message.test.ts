@@ -181,6 +181,8 @@ describe("the message", () => {
     expect(html.indexOf("Hi Ana")).toBeLessThan(html.indexOf("logo.png"));
     expect(html).toContain('href="https://www.example.com/help"');
     expect(html).toContain(">example.com</a>");
+    const campaign = { team: "Acme support", url: "https://example.com?ref=email#top" };
+    expect(render("Hi", { ...signed, signature: campaign }).html).toContain(">example.com</a>");
     const { content } = textToDocument("Hi {{name}}\n\n{{sender}}\nAcme support");
     const body = { type: "doc", content: [...content, { type: "paragraph" }] } as MessageDocument;
     const spaced = renderEmail({ subject: "Hi", body }, { ...values, sender: "Zoe" }, signed);

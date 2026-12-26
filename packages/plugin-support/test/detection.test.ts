@@ -124,9 +124,9 @@ describe("a run", () => {
 
   describe("with a datum of the person", () => {
     const signal = { current: null as Signal | null };
-    const sees = (note: string, kind: "problem" | "done" = "problem") => {
+    const sees = (note: string, kind: "problem" | "done" = "problem", evidence = "payment:1") => {
       const data = { receipt: { value: "B-1", note } };
-      const problem = { cause: "ORD-REJECTED", evidence: note, summary: "It was rejected" };
+      const problem = { cause: "ORD-REJECTED", evidence, summary: "It was rejected" };
       signal.current =
         kind === "done" ? { kind, summary: "Solved", data } : { kind, ...problem, data };
     };
@@ -158,6 +158,17 @@ describe("a run", () => {
       await runSupport(qb);
       expect(await onlyIncident(qb)).toMatchObject({ status: "resolved" });
       expect(await receipt()).toMatchObject({ value: "B-1", note: "checked at the shop" });
+    });
+
+    it("does not bring back what support cleared, until there is another problem", async () => {
+      const { qb, id, receipt } = await withReceipt();
+      await saveDatum(qb, id, "receipt", null, actor);
+      sees("checked by phone");
+      await runSupport(qb);
+      expect(await receipt()).toEqual({});
+      sees("checked by phone", "problem", "payment:2");
+      await runSupport(qb);
+      expect(await receipt()).toMatchObject({ value: "B-1", note: "checked by phone" });
     });
 
     it("keeps what support wrote", async () => {

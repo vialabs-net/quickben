@@ -177,22 +177,27 @@ function moveStep(change: Change, step: string | null, now: Date) {
     .log({ kind: "customer" }, "step", { data: { step }, at: now });
 }
 
+/** The data after a signal. The same problem does not bring back what support cleared. */
+function dataAfter({ data, signalKey }: IncidentRecord, signal: Signal, now: Date) {
+  if (signal.kind === "progress") return data;
+  const isSame = signalKey === signalKeyOf(signal);
+  const detected = Object.entries(signal.data ?? {}).filter(
+    ([key]) => !isSame || data[key]?.source === "system",
+  );
+  return withDetected(data, Object.fromEntries(detected), now);
+}
+
 async function refresh(target: Target, change: Change, cause: CauseRecord | null) {
   const { signal } = target.observation;
   const { now } = target;
   const isNew = change.incident.signalKey !== signalKeyOf(signal);
+  const data = dataAfter(change.incident, signal, now);
   const { causeKept } = await keepOrChangeCause(target, change, cause);
   if (!causeKept) return;
-  change.set(latest(target, change));
+  change.set({ ...latest(target, change), data });
   moveStep(change, stepOf(signal, cause), now);
-  if (signal.kind === "done") {
-    change.set({ data: withDetected(change.incident.data, signal.data, now) });
-  }
   if (signal.kind !== "problem" || !cause || !isNew) return;
-  change.set({
-    ...problemFields(signal, cause, now),
-    data: withDetected(change.incident.data, signal.data, now),
-  });
+  change.set(problemFields(signal, cause, now));
   await logPast(change, signal.history);
   change.log(SYSTEM, "detected", {
     data: { cause: cause.title, reason: reasonOf(signal) },
@@ -277,6 +282,9 @@ function changes(holder: IncidentRecord | null, target: Target): boolean {
     holder.signalKey !== signalKeyOf(signal) ||
     (signal.step !== undefined && holder.step !== signal.step) ||
     !sameFacts(holder.facts, target.facts) ||
+    Object.entries(dataAfter(holder, signal, target.now)).some(
+      ([key, datum]) => holder.data[key] !== datum,
+    ) ||
     Object.entries(personFields(subject, holder)).some(
       ([field, value]) => holder[field as keyof IncidentRecord] !== value,
     )

@@ -61,7 +61,7 @@ export async function readOptions(qb: Quickben, user: QuickbenUser): Promise<Sup
     variables: entries(state.variables).map(([key, variable]) => ({
       key,
       label: variable.label,
-      sender: isSender(variable),
+      sender: isSender(key, variable),
     })),
     links: state.links.map(({ label, url }) => ({ label, url })),
     workday: state.workingHours ? workdayMinutes(state.workingHours) : null,

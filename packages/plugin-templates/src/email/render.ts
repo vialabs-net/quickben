@@ -176,7 +176,7 @@ function unsigned(body: MessageDocument, values: VariableValues, team: string) {
 }
 
 const domainOf = (url: string): string =>
-  url.replace(/^https?:\/\/(?:www\.)?/i, "").split("/")[0] ?? "";
+  url.replace(/^https?:\/\/(?:www\.)?/i, "").split(/[/?#]/)[0] ?? "";
 
 function signatureHtml(brand: EmailBrand, { team, url, background }: EmailSignature, name: string) {
   const table = `role="presentation" cellpadding="0" cellspacing="0" border="0"`;
