@@ -21,6 +21,16 @@ export {
 } from "./challenges";
 export { newTotpSecret, totpUri, verifyTotp } from "./totp";
 export {
+  CODES,
+  codesCollection,
+  codesPlugin,
+  confirmCode,
+  deleteExpiredCodes,
+  maskEmail,
+  readCode,
+  sendCode,
+} from "./codes";
+export {
   challengeAttemptsCollection,
   challengesCollection,
   sessionsCollection,
@@ -44,5 +54,14 @@ export type {
   CreatedChallenge,
 } from "./challenges";
 export type { TotpUriInput, VerifyTotpInput } from "./totp";
+export type {
+  CodeOwner,
+  CodesPluginOptions,
+  ConfirmCodeInput,
+  ConfirmCodeResult,
+  LiveCode,
+  SendCodeInput,
+  SendCodeResult,
+} from "./codes";
 export type { CookieOptions } from "./cookie";
 export type { SessionPluginOptions } from "./options";
