@@ -1,5 +1,11 @@
 # @quickben/plugin-templates
 
+## 0.4.11
+
+### Patch Changes
+
+- 4014a14: The brand of the emails takes a `signature`: a card at the end with the logo, who writes, the team and the site. When a message ends with a name and the team in the next line, the card takes them. `logoWidth` keeps the place of the logo until it loads.
+
 ## 0.4.10
 
 ### Patch Changes
