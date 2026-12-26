@@ -111,7 +111,7 @@ export const events = defineCollection({
     data: f.json({ schema: object, required: true, default: {} }),
     body: f.textarea(),
     at: f.datetime({ required: true }),
-    // The email it came from: the same one is kept once.
+    // The email it came from: the same one is kept once. In `sent`, the action its pixel names.
     source: f.text({ unique: true }),
   },
   access: closed,

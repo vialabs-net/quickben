@@ -8,6 +8,9 @@ import {
   Download,
   Footprints,
   Lock,
+  Mail,
+  MailOpen,
+  MailQuestionMark,
   MailX,
   Tag,
   UserRound,
@@ -28,11 +31,12 @@ import {
   factValues,
   firstName,
   isOnlyQuote,
+  moment,
 } from "./format";
 import { line, PlaceIcon } from "./icons";
 import { Avatar } from "./parts";
 
-import type { ReceivedData } from "../records";
+import type { Opened, ReceivedData } from "../records";
 import type { IncidentDetail, IncidentEvent } from "../schemas";
 import type { Api } from "./api";
 
@@ -48,9 +52,30 @@ const icons: Partial<Record<IncidentEvent["type"], LucideIcon>> = {
   handoff: ArrowRight,
 };
 
-function Message({ event }: Readonly<{ event: IncidentEvent }>) {
+/** Whether the person opened an email that has the pixel. An answer already says it. */
+function useOpening(event: IncidentEvent, events: IncidentDetail["events"]) {
+  const { i18n, t } = useText();
+  const opened = event.data.opened as Opened | undefined;
+  if (!opened) return null;
+  if (opened.at) {
+    const when = moment(i18n, opened.at, new Date());
+    return { icon: MailOpen, text: t("event.mailOpened", { when }) };
+  }
+  const isAnswer = ({ type, at, data }: IncidentEvent) =>
+    type === "received" && at > event.at && data.automatic !== true;
+  if (events.some(isAnswer)) return null;
+  return opened.hidden
+    ? { icon: MailQuestionMark, text: t("event.mailHidden"), hint: t("event.mailHiddenHint") }
+    : { icon: Mail, text: t("event.mailUnopened"), hint: t("event.mailUnopenedHint") };
+}
+
+function Message({
+  event,
+  events,
+}: Readonly<{ event: IncidentEvent; events: IncidentDetail["events"] }>) {
   const { i18n, t } = useText();
   const [isOpen, setOpen] = useState(false);
+  const opening = useOpening(event, events);
   const { data, body, actorName, at } = event;
   const isUnknown = data.unknown === true;
   const isFailed = event.type === "send_failed" && !isUnknown;
@@ -79,8 +104,19 @@ function Message({ event }: Readonly<{ event: IncidentEvent }>) {
               {t("event.redirected", { address: data.redirectedTo })}
             </span>
           )}
+          {opening && (
+            <span className="qbs-mail-state" data-done={!opening.hint} title={opening.hint}>
+              <opening.icon {...line(14)} />
+              {opening.text}
+            </span>
+          )}
         </button>
-        {isOpen && <div className="qbs-mail-body">{text}</div>}
+        {isOpen && (
+          <div className="qbs-mail-body">
+            {text}
+            {opening?.hint && <p>{opening.hint}</p>}
+          </div>
+        )}
       </article>
     </li>
   );
@@ -239,7 +275,11 @@ function Entry({ event, incident }: Readonly<{ event: IncidentEvent; incident: I
   const { type, actor, actorName, body, data, at } = event;
   if (type === "sent" || type === "send_failed") {
     const isPlain = options.channels.find(({ id }) => id === data.channel)?.format === "text";
-    return isPlain && type === "sent" ? <Bubble event={event} /> : <Message event={event} />;
+    return isPlain && type === "sent" ? (
+      <Bubble event={event} />
+    ) : (
+      <Message event={event} events={incident.events} />
+    );
   }
   if (type === "received") return <Received event={event} incident={incident.id} />;
   if (type === "note") {

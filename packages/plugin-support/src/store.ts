@@ -386,14 +386,12 @@ export function withDetected(
   const next: Record<string, DatumMap[string]> = { ...data };
   for (const [key, datum] of Object.entries(detected)) {
     const current = data[key];
-    if (!datum?.value || current?.source === "staff" || current?.value === datum.value) continue;
-    next[key] = {
-      ...current,
-      value: datum.value,
-      source: "system",
-      providedAt: iso(now),
-      ...(datum.note ? { note: datum.note } : {}),
-    };
+    if (!datum?.value || current?.source === "staff") continue;
+    const { value } = datum;
+    const note = datum.note ? { note: datum.note } : {};
+    if (current?.value === value && current.note === note.note) continue;
+    const asked = current?.requestedAt ? { requestedAt: current.requestedAt } : {};
+    next[key] = { ...asked, value, source: "system", providedAt: iso(now), ...note };
   }
   return next;
 }

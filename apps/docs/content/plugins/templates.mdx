@@ -164,7 +164,9 @@ Publishing is refused with an unknown variable, without a subject or without a r
 
 A kind can have a `footer` of its own. With `limit: false`, `limit` does not count its emails: use it for one that your app limits, such as a [one-time code](/docs/auth/session#one-time-codes).
 
-`brand` is `{ name, logoUrl, logoHeight, color, footer, lang }`. The logo needs an `https://` address that opens without signing in, as PNG or JPEG: Gmail does not show SVG. `logoHeight` is in pixels, 28 by default.
+`brand` is `{ name, logoUrl, logoWidth, logoHeight, color, footer, lang, signature }`. The logo needs an `https://` address that opens without signing in, as PNG or JPEG: Gmail does not show SVG. `logoHeight` is in pixels, 28 by default. With `logoWidth`, the email does not move when the logo loads.
+
+`signature` is `{ team, url, background }`: a card at the end of the email with the logo, who writes and the site, in place of the logo at the top. When the last paragraph is a name with `team` in the next line, the card takes both. Use a logo that can be read over `background` and over a light color: the dark mode of some mail apps changes the background.
 
 ## Content
 

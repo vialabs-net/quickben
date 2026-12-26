@@ -170,6 +170,14 @@
   gap: 4px;
   font-variant-numeric: tabular-nums;
 }
+.qbs-mail-text ~ .qbs-mail-state {
+  gap: 6px;
+  justify-self: start;
+  margin-top: 5px;
+}
+.qbs-mail-state[data-done="true"] {
+  color: var(--_ink);
+}
 .qbs-mail[data-bad] .qbs-mail-text {
   overflow-wrap: anywhere;
   white-space: normal;
@@ -178,6 +186,10 @@
   padding: 14px;
   border-top: var(--_border);
   line-height: 1.55;
+}
+.qbs-mail-body p {
+  margin-top: 12px;
+  color: var(--_mid);
 }
 .qbs-note {
   padding: 9px 14px;
@@ -339,6 +351,7 @@
 .qbs-choice-pair {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   gap: 0 16px;
 }
 .qbs-steps li {

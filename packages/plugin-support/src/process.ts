@@ -72,7 +72,7 @@ export type Signal =
   /** Neither stuck nor finished. */
   | { readonly kind: "progress"; readonly step?: string }
   /** It ended well: the open incident closes. */
-  | { readonly kind: "done"; readonly step?: string; readonly summary: string };
+  | ({ readonly kind: "done"; readonly step?: string } & Pick<Problem, "summary" | "data">);
 
 /** One observed subject. */
 export interface Observation extends SubjectWithFacts {

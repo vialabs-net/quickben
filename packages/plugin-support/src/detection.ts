@@ -185,6 +185,9 @@ async function refresh(target: Target, change: Change, cause: CauseRecord | null
   if (!causeKept) return;
   change.set(latest(target, change));
   moveStep(change, stepOf(signal, cause), now);
+  if (signal.kind === "done") {
+    change.set({ data: withDetected(change.incident.data, signal.data, now) });
+  }
   if (signal.kind !== "problem" || !cause || !isNew) return;
   change.set({
     ...problemFields(signal, cause, now),
