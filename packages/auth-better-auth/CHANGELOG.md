@@ -1,5 +1,9 @@
 # @quickben/auth-better-auth
 
+## 0.4.12
+
+No changes in this release.
+
 ## 0.4.11
 
 No changes in this release.

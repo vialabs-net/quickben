@@ -1,5 +1,13 @@
 # @quickben/plugin-support
 
+## 0.4.12
+
+### Patch Changes
+
+- 7d111ae: The history of a support case and its next email scroll as one page. An email that was sent can be read whole while another one is written.
+- Updated dependencies [7d111ae]
+  - @quickben/plugin-templates@0.4.12
+
 ## 0.4.11
 
 ### Patch Changes
