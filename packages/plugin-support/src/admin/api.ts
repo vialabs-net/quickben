@@ -70,13 +70,22 @@ export async function request<T>(
   throw new ApiError(message ?? response.statusText, response.status, reason, details ?? {});
 }
 
-/** Save a file of the API. A link would not carry the session that `send` adds. */
-export async function download(api: Api, path: string, name: string): Promise<void> {
+/** Read a file of the API. Its address alone would not carry the session that `send` adds. */
+export async function readFile(api: Api, path: string, signal?: AbortSignal): Promise<Blob> {
   const response = await api
-    .send(`${api.url}${path}`, { method: "GET", credentials: "same-origin" })
+    .send(`${api.url}${path}`, {
+      method: "GET",
+      credentials: "same-origin",
+      signal: signal ?? null,
+    })
     .catch(() => null);
   if (!response?.ok) throw new ApiError("The file did not arrive", response?.status ?? 0);
-  const url = URL.createObjectURL(await response.blob());
+  return response.blob();
+}
+
+/** Save a file of the API. */
+export async function download(api: Api, path: string, name: string): Promise<void> {
+  const url = URL.createObjectURL(await readFile(api, path));
   const link = Object.assign(document.createElement("a"), { href: url, download: name });
   link.click();
   setTimeout(() => {

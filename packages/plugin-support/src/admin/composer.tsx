@@ -35,7 +35,7 @@ import { ReviewMenu } from "./case-menus";
 import { calling, useOptions, useSupport, useText } from "./context";
 import { channelName, clock, firstName, moment, personName } from "./format";
 import { line } from "./icons";
-import { BLANK, isBlank, NOTE, propose, startFrom, useChannels, useMissing } from "./message";
+import { BLANK, NOTE, propose, startFrom, useChannels, useMissing } from "./message";
 import { useCaseOperations } from "./operations";
 import { ActionButton, BoxFooter, IconButton, Tabs } from "./parts";
 
@@ -491,7 +491,7 @@ export function Composer({ incident, message, isWide, onWide, onContact, onNext 
   ];
   const startOver = (reply?: SavedReplyInfo) => {
     const before = written;
-    const isLost = message.saved !== "untouched" && !isBlank(before);
+    const isLost = message.saved !== "untouched" && !message.isBlank;
     message.replace(startFrom(written.channel, reply, incident.variables), { keep: true });
     if (!isLost) return;
     notify({
@@ -511,7 +511,7 @@ export function Composer({ incident, message, isWide, onWide, onContact, onNext 
           value={written.channel}
           onChange={(id) => {
             if (id === written.channel) return;
-            const isMine = message.saved !== "untouched" && !isBlank(written);
+            const isMine = message.saved !== "untouched" && !message.isBlank;
             const next = channels.find((entry) => entry.id === id);
             message.replace(isMine ? { ...written, channel: id } : propose(incident, next), {
               keep: isMine,

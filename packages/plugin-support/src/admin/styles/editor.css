@@ -125,6 +125,10 @@ textarea.qbs-plain {
     border-radius: 0;
     box-shadow: none;
   }
+  .qbs-case .qbs-main > .qbs-composer:has(> .qbs-outcome-row) {
+    flex: none;
+    border-bottom: var(--_border);
+  }
   .qbs-composer > header > .qbs-icon-btn {
     display: none;
   }

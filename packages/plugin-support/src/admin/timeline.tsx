@@ -5,26 +5,36 @@ import {
   Check,
   CircleHelp,
   ClockAlert,
+  Download,
   Footprints,
   Lock,
   MailX,
-  Paperclip,
   Tag,
   UserRound,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { useAction } from "./action";
-import { download, paths } from "./api";
+import { download, paths, readFile } from "./api";
 import { calling, useOptions, useSupport, useText } from "./context";
 import { eventText } from "./event-text";
-import { capital, clock, dayName, dayOffset, excerptOf, factValues, firstName } from "./format";
+import {
+  capital,
+  clock,
+  dayName,
+  dayOffset,
+  excerptOf,
+  factValues,
+  firstName,
+  isOnlyQuote,
+} from "./format";
 import { line, PlaceIcon } from "./icons";
 import { Avatar } from "./parts";
 
 import type { ReceivedData } from "../records";
 import type { IncidentDetail, IncidentEvent } from "../schemas";
+import type { Api } from "./api";
 
 const isText = (value: unknown): value is string => typeof value === "string" && value !== "";
 
@@ -90,29 +100,92 @@ function Bubble({ event }: Readonly<{ event: IncidentEvent }>) {
   );
 }
 
-function ReceivedFiles({
-  incident,
-  files,
-}: Readonly<{ incident: string; files: ReceivedData["files"] }>) {
+const isPhoto = (name: string) => /\.(?:jpe?g|png|webp|gif)$/i.test(name);
+/** What every browser shows. The server decides the type from the content of the file. */
+const photoTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+
+async function readPhoto(api: Api, path: string, signal: AbortSignal): Promise<Blob> {
+  const photo = await readFile(api, path, signal);
+  if (!photoTypes.has(photo.type)) throw new TypeError(`Not a photo: ${photo.type}`);
+  // It fails with a damaged file. An `img` would show the part that arrived, and gray.
+  (await createImageBitmap(photo)).close();
+  return photo;
+}
+
+/** The address of a photo in memory, read when its place comes into view. `null`: it has none. */
+function usePhoto(place: RefObject<Element | null>, path: string) {
+  const { api } = useSupport();
+  const [url, setUrl] = useState<string | null>();
+  useEffect(() => {
+    if (!place.current) return;
+    const reading = new AbortController();
+    let kept = "";
+    const show = async () => {
+      const photo = await readPhoto(api, path, reading.signal).catch(() => null);
+      if (reading.signal.aborted) return;
+      if (photo) kept = URL.createObjectURL(photo);
+      setUrl(kept || null);
+    };
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some(({ isIntersecting }) => isIntersecting)) return;
+      observer.disconnect();
+      void show();
+    });
+    observer.observe(place.current);
+    return () => {
+      observer.disconnect();
+      reading.abort();
+      URL.revokeObjectURL(kept);
+    };
+  }, [api, path, place]);
+  return [url, setUrl] as const;
+}
+
+function Photo({ name, path }: Readonly<{ name: string; path: string }>) {
+  const { t } = useText();
+  const place = useRef<HTMLDivElement>(null);
+  const [url, setUrl] = usePhoto(place, path);
+  const [isLarge, setLarge] = useState<boolean>();
+  useEffect(() => {
+    if (isLarge !== undefined) place.current?.scrollIntoView({ block: "nearest" });
+  }, [isLarge]);
+  if (url === null) return null;
+  return (
+    <div ref={place} className="qbs-photo">
+      {url ? (
+        <input
+          type="image" // A button with the shape of the photo.
+          src={url}
+          alt={t("received.enlarge", { name })}
+          aria-pressed={isLarge === true}
+          onClick={calling(setLarge, !isLarge)}
+          onErrorCapture={calling(setUrl, null)} // When the page does not allow `blob:` images.
+        />
+      ) : (
+        <span className="qbs-bone" />
+      )}
+    </div>
+  );
+}
+
+function ReceivedFile({ name, path }: Readonly<{ name: string; path: string }>) {
   const { t } = useText();
   const { api } = useSupport();
   const { run, isBusy } = useAction();
-  return files.map(({ name, file }, index) =>
-    file ? (
+  return (
+    <>
+      {isPhoto(name) && <Photo name={name} path={path} />}
       <button
-        key={file}
         type="button"
         className="qbs-link"
         disabled={isBusy}
         title={t("received.download", { name })}
-        onClick={() => void run(() => download(api, paths.file(incident, file), name))}
+        onClick={() => void run(() => download(api, path, name))}
       >
-        <Paperclip {...line(13)} />
+        <Download {...line(13)} />
         <span className="qbs-cut">{name}</span>
       </button>
-    ) : (
-      <span key={`${String(index)}:${name}`}>{t("received.notKept", { name })}</span>
-    ),
+    </>
   );
 }
 
@@ -123,15 +196,28 @@ function Received({ event, incident }: Readonly<{ event: IncidentEvent; incident
   const { quoted, cut, from, unconfirmed, automatic, files, moreFiles, channel } =
     event.data as unknown as ReceivedData;
   const label = channels.find(({ id }) => id === channel)?.label;
+  const isQuote = quoted !== undefined && isOnlyQuote(quoted);
+  const isEmpty = event.body === null && files.length === 0 && (!quoted || isQuote);
   return (
     <li className="qbs-bubble-row" data-from="person" data-quiet={automatic}>
       <div>
-        {(event.body ?? !quoted) && <p>{event.body ?? <i>{t("received.empty")}</i>}</p>}
-        <ReceivedFiles incident={incident} files={files} />
+        {event.body && <p>{event.body}</p>}
+        {isEmpty && (
+          <p>
+            <i>{t("received.empty")}</i>
+          </p>
+        )}
+        {files.map(({ name, file }, index) =>
+          file ? (
+            <ReceivedFile key={file} name={name} path={paths.file(incident, file)} />
+          ) : (
+            <span key={`${String(index)}:${name}`}>{t("received.notKept", { name })}</span>
+          ),
+        )}
         {moreFiles && <span>{t("received.moreFiles", { count: moreFiles })}</span>}
         {quoted && (
-          <details open={event.body === null}>
-            <summary>{t("received.rest")}</summary>
+          <details open={event.body === null && !isQuote}>
+            <summary>{t(isQuote ? "received.quote" : "received.rest")}</summary>
             <p>{quoted}</p>
           </details>
         )}

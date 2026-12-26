@@ -211,11 +211,13 @@ For anything else, `detect` takes a function that returns observations, or a lis
 | ----------- | ---------------------------------------------------------------------------------------------------------- |
 | `label`     | Name.                                                                                                      |
 | `values`    | Names and icons of known values.                                                                           |
-| `card`      | Shown on the cards.                                                                                        |
+| `card`      | Shown on the cards. `"fallback"`: only when no other fact has a text there, after its label.               |
 | `filter`    | A filter of the board.                                                                                     |
 | `section`   | Title of its part of the case page. `false` leaves it out.                                                 |
 | `warn`      | `(value, facts) => { label, hint } \| null`: a notice on the card, such as an app version that is too old. |
 | `anonymous` | Says nothing about who the person is. Kept after `eraseSubject`.                                           |
+
+A card leaves out the facts that are not known.
 
 A variable without a value and without a `fallback` stops the message for that person until someone completes it. An empty `fallback` drops the variable: `Hi {{name}},` becomes `Hi,`.
 
@@ -320,7 +322,9 @@ Emails are read one at a time, in a thread of `node:worker_threads`, so a huge o
 
 On a server without threads, or when a bundler leaves out `mail-thread.js`, the app itself reads them, without the limits of time and memory, and logs it. Turbopack includes the file, and webpack does not.
 
-The screens show the text of an email, never its HTML. The earlier messages are folded.
+The screens show the text of an email, never its HTML, and its JPEG, PNG, WebP and GIF photos. The other files are links. The earlier messages are folded. The answer proposes the subject of the last email, after `Re:`.
+
+If your app sends a `Content-Security-Policy`, allow `blob:` in `img-src` to see the photos. Without it, they are links too.
 
 A person who wrote and waits for an answer is left out of the messages for a group.
 

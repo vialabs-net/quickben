@@ -63,8 +63,8 @@ export interface FactDefinition {
   readonly warn?: (value: string, facts: Facts) => Warning | null;
   /** Title of its part of the incident page. `false` leaves it out. Default: `Context`. */
   readonly section?: LocalizedText | false;
-  /** Shown on the cards of the board. */
-  readonly card?: boolean;
+  /** Shown on the cards of the board. `"fallback"`: only when no other fact has a text there. */
+  readonly card?: boolean | "fallback";
   /** A filter of the board. */
   readonly filter?: boolean;
   /**

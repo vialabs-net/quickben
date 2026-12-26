@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import {
   assignIncident,
@@ -17,7 +17,7 @@ import {
 import { choose, click, editorOf, gone, leave, openConsole, press, seen, type } from "./console";
 import { mailTo } from "./mail";
 import { causeByCode, incidentsIn } from "./read";
-import { actor, ago, hour, inbox, PNG, refusing, second } from "./setup";
+import { actor, ago, heif, hour, inbox, PNG, refusing, second } from "./setup";
 
 import type { App, OpenOptions } from "./console";
 
@@ -58,6 +58,30 @@ async function openCase({ prepare, ...options }: CaseOptions = {}) {
     return found;
   };
   return { ...app, id: ada.id, read, reload };
+}
+
+/** The photos of the page: `look` brings them into view, and a `broken` one cannot be drawn. */
+function photos({ isBroken = false } = {}) {
+  const views: (() => void)[] = [];
+  vi.stubGlobal("IntersectionObserver", function (tell: (entries: object[]) => void) {
+    views.push(() => {
+      tell([{ isIntersecting: true }]);
+    });
+    return { observe: vi.fn(), disconnect: vi.fn() };
+  });
+  vi.stubGlobal("createImageBitmap", () =>
+    isBroken ? Promise.reject(new Error("Damaged")) : Promise.resolve({ close: vi.fn() }),
+  );
+  const kept = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
+  const freed = vi.spyOn(URL, "revokeObjectURL").mockReturnValue();
+  onTestFinished(() => {
+    kept.mockRestore();
+    freed.mockRestore();
+  });
+  const look = () => {
+    for (const view of views) view();
+  };
+  return { look, kept, freed, places: () => history().querySelectorAll(".qbs-photo").length };
 }
 
 const history = () => screen.getByRole("region", { name: "History" });
@@ -117,7 +141,7 @@ describe("the page of a case", () => {
     expect(first?.textContent).toContain(
       "page.html was not kept: only images and PDF files are, up to 20 for each email.",
     );
-    expect(first?.textContent).toContain("It can include something the person wrote.");
+    expect(first?.textContent).toContain("The earlier message");
     expect(first?.textContent).not.toContain("Part of the email is missing");
     expect(first?.textContent).toMatch(/Email, \d/);
     expect(first?.textContent).not.toContain("another address");
@@ -128,6 +152,7 @@ describe("the page of a case", () => {
     expect(second?.textContent).toContain("It is not confirmed who sent it.");
     expect(third?.textContent).toContain("Automatic reply: the case did not change.");
     expect(fourth?.querySelector("details")?.open).toBe(true);
+    expect(fourth?.textContent).toContain("It can include something the person wrote.");
     expect(fourth?.textContent).not.toContain("The email has no text");
     expect(fourth?.textContent).toContain("Part of the email is missing");
     expect(first?.textContent).not.toContain("More files");
@@ -147,6 +172,102 @@ describe("the page of a case", () => {
     expect(await (keep.mock.calls[0]?.[0] as Blob).arrayBuffer()).toEqual(PNG.buffer);
     save.mockRestore();
     keep.mockRestore();
+  });
+
+  const quote = "On Fri, Dec 25, 2026 at 10:30 AM Acme wrote:\n\n> Hi\n> The shop";
+
+  it("shows a photo in the conversation once it is in view, and larger when pressed", async () => {
+    const { look, freed, places } = photos();
+    const file = { name: "photo.png", bytes: PNG };
+    const { network, go } = await openCase({
+      support: { inbox },
+      prepare: answered({ text: quote, files: [file] }),
+    });
+    const read = () => network.calls.filter((call) => call.includes("/files/"));
+    expect([places(), read()]).toEqual([1, []]);
+    expect(history().querySelector("details")?.open).toBe(false);
+    expect(history().textContent).not.toContain("The email has no text");
+    look();
+    const photo = await screen.findByRole("button", { name: "Enlarge photo.png" });
+    expect(photo.getAttribute("src")).toBe("blob:photo");
+    expect(read()).toHaveLength(1);
+    for (const isLarge of ["true", "false"]) {
+      fireEvent.click(photo);
+      expect(photo.getAttribute("aria-pressed")).toBe(isLarge);
+    }
+    expect(screen.getByRole("button", { name: "photo.png" })).toBeTruthy();
+    act(() => {
+      go("/causes");
+    });
+    await waitFor(() => {
+      expect(freed).toHaveBeenCalledWith("blob:photo");
+    });
+  });
+
+  it.each([
+    { why: "is damaged", name: "photo.png", bytes: PNG, isBroken: true },
+    { why: "is of a type that few browsers show", name: "photo.jpg", bytes: heif() },
+    { why: "does not arrive", name: "photo.png", bytes: PNG, isDown: true },
+  ])("leaves the link of a photo that $why", async ({ name, bytes, isBroken, isDown = false }) => {
+    const { look, kept, places } = photos({ isBroken });
+    const { network } = await openCase({
+      support: { inbox },
+      prepare: answered({ files: [{ name, bytes }] }),
+    });
+    network.isDown = isDown;
+    expect(places()).toBe(1);
+    look();
+    await waitFor(() => {
+      expect(places()).toBe(0);
+    });
+    expect(kept).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name })).toBeTruthy();
+  });
+
+  it("does not try to show a file that is not a photo", async () => {
+    const { places } = photos();
+    const pdf = new TextEncoder().encode("%PDF-1.7");
+    const files = [
+      { name: "photo.heic", bytes: heif() },
+      { name: "receipt.pdf", bytes: pdf },
+    ];
+    await openCase({ support: { inbox }, prepare: answered({ files }) });
+    expect(places()).toBe(0);
+    for (const { name } of files) expect(screen.getByRole("button", { name })).toBeTruthy();
+  });
+
+  it("proposes the subject to answer an email, which is not a draft until someone writes", async () => {
+    const { network, outbox } = await openCase({ support: { inbox }, prepare: answered({}) });
+    const editor = await editorOf();
+    const subject = () => screen.getByLabelText<HTMLInputElement>("Subject").value;
+    const drafts = () => network.calls.filter((call) => call.endsWith("/draft"));
+    expect(subject()).toBe("Re: Your order");
+    expect(sendButton().disabled).toBe(true);
+    await leave();
+    expect(drafts()).toEqual([]);
+    act(() => {
+      editor.commands.insertContent("It is on its way");
+    });
+    await seen(/^Draft saved/);
+    expect(sendButton().disabled).toBe(false);
+    act(() => {
+      editor.commands.clearContent(true);
+    });
+    await waitFor(() => {
+      expect(drafts().at(-1)).toMatch(/^DELETE/);
+    });
+    expect(sendButton().disabled).toBe(true);
+    act(() => {
+      editor.commands.insertContent("It is on its way");
+    });
+    type("Subject", "Your new card");
+    click("button", "Send email");
+    await leave();
+    await seen("Sent to Ada");
+    expect(outbox.messages.at(-1)).toMatchObject({ subject: "Your new card" });
+    click("button", "Write another");
+    await editorOf();
+    expect(subject()).toBe("Re: Your new card");
   });
 
   it("does not resolve a case with a message that is not on the screen", async () => {

@@ -41,6 +41,19 @@ function AppLink({ href, children }: Readonly<{ href: string; children: ReactNod
 
 const Unknown = () => <span className="qbs-soft">{useText().t("fact.unknown")}</span>;
 
+/** An address that goes to the next line at its `@`. */
+function Address({ email }: Readonly<{ email: string | null }>) {
+  if (!email) return <Unknown />;
+  const at = email.lastIndexOf("@");
+  return (
+    <>
+      {email.slice(0, at)}
+      <wbr />
+      {email.slice(at)}
+    </>
+  );
+}
+
 type Row = Readonly<{
   label: string;
   value: ReactNode;
@@ -137,7 +150,7 @@ export function SidePanel({ incident, now, asked, onAsk, onContact, children }: 
       label: t("contact.email"),
       value: (
         <>
-          {incident.email ?? <Unknown />}
+          <Address email={incident.email} />
           <IconButton
             icon={incident.email ? Pencil : Plus}
             size={13}
