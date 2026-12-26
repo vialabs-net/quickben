@@ -133,8 +133,7 @@
 }
 .qbs-item,
 .qbs-address,
-.qbs-bubble,
-.qbs-line {
+.qbs-bubble {
   display: flex;
   align-items: center;
 }
@@ -234,6 +233,9 @@
 }
 .qbs-primary:hover {
   background: var(--qb-accent-hover);
+}
+.qbs-primary:active:not(:disabled) {
+  background: color-mix(in oklab, var(--qb-accent-hover) 82%, var(--qb-accent-text));
 }
 .qbs-secondary,
 .qbs-danger {
@@ -431,6 +433,12 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .qbs-primary {
+    transition: scale 0.1s ease-out;
+  }
+  .qbs-primary:active:not(:disabled) {
+    scale: 0.97;
+  }
   .qbs-bone {
     animation: qbs-pulse 1.4s ease-in-out infinite alternate;
   }
@@ -555,17 +563,26 @@
   }
 }
 
+/* The label and what is written share the baseline, also with letters of another size. */
 .qbs-line {
+  display: grid;
   flex-shrink: 0;
+  grid-template-columns: 46px minmax(0, 1fr);
+  align-content: center;
+  align-items: baseline;
+  justify-items: start;
   gap: 8px;
   height: 38px;
   padding: 0 8px 0 var(--_side, 18px);
   border-bottom: var(--_border);
   color: var(--_soft);
 }
-.qbs-line > span:first-child {
-  flex-shrink: 0;
-  width: 46px;
+.qbs-line > * {
+  max-width: 100%;
+}
+.qbs-line > input {
+  width: 100%;
+  height: auto;
 }
 label.qbs-line:focus-within {
   border-color: var(--_focus);
