@@ -41,7 +41,7 @@ describe.each(adapters)("one-time codes on %s", (name, db) => {
     const { qb, outbox, send, confirm } = await setup(db);
     expect(await send()).toEqual({
       status: "sent",
-      expiresAt: "2026-01-01T00:10:00.000Z",
+      expiresIn: 600,
       resendIn: 60,
       remaining: 5,
     });
@@ -62,7 +62,7 @@ describe.each(adapters)("one-time codes on %s", (name, db) => {
     await send();
     time.advance(45);
     expect(await send()).toMatchObject({ status: "waiting", resendIn: 15 });
-    expect(await readCode(qb, owner)).toMatchObject({ resendIn: 15, remaining: 5 });
+    expect(await readCode(qb, owner)).toEqual({ expiresIn: 555, resendIn: 15, remaining: 5 });
     time.advance(15);
     expect(await send()).toMatchObject({ status: "sent", resendIn: 60 });
     expect(outbox).toHaveLength(2);
@@ -135,6 +135,14 @@ describe.each(adapters)("one-time codes on %s", (name, db) => {
     expect(docs).toHaveLength(4);
   });
 
+  it("keeps a code that lasts more than a day", async () => {
+    const { time, outbox, send, confirm } = await setup(db, { ttlSeconds: 2 * 24 * 60 * 60 });
+    await send();
+    time.advance(25 * 60 * 60);
+    await send({ subject: "u2", to: "grace@example.com" });
+    expect(await confirm(outbox[0] ?? "")).toEqual({ status: "confirmed" });
+  });
+
   // The in-memory adapter does not lock rows.
   it.runIf(name === "pglite")("keeps the limits when asked at once", async () => {
     const { outbox, send, confirm } = await setup(db);
@@ -183,7 +191,9 @@ describe("maskEmail", () => {
   it.each([
     ["ada.lovelace@gmail.com", "a•••••••@gmail.com"],
     ["ada@yahoo.co.uk", "a•••••••@yahoo.co.uk"],
+    ["ada@hotmail.cl", "a•••••••@hotmail.cl"],
     ["ada@example.com", "a•••••••@e•••••••.com"],
+    ["ada@gmail.example.com", "a•••••••@g•••••••.com"],
     ["a@mail.example.com", "•••••••@m•••••••.com"],
   ])("shows %s as %s", (address, masked) => {
     expect(maskEmail(address)).toBe(masked);

@@ -48,18 +48,18 @@ The in-memory adapter is for tests in one process. In production, use a persiste
 
 ## Options
 
-| Option                   | Default        | Purpose                                                                                                                                                             |
-| ------------------------ | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `idleTimeoutSeconds`     | `900` (15 min) | A session ends after this time without a request.                                                                                                                   |
-| `absoluteTimeoutSeconds` | `43200` (12 h) | A session ends this long after sign-in, used or not.                                                                                                                |
-| `touchIntervalSeconds`   | `60`           | `sessionAuth` writes the new idle expiry at most once per interval. Must be less than `idleTimeoutSeconds`; the default drops to half of it when that is under 120. |
-| `cookie.name`            | `qb_session`   | Session cookie.                                                                                                                                                     |
-| `cookie.challengeName`   | `qb_challenge` | Challenge cookie.                                                                                                                                                   |
-| `cookie.secure`          | see below      | `Secure` attribute. Default: set when `NODE_ENV` is `production`. `true` forces it.                                                                                 |
-| `cookie.sameSite`        | `lax`          | `lax` or `strict`.                                                                                                                                                  |
-| `cookie.path`            | `/`            |                                                                                                                                                                     |
-| `cookie.domain`          | host only      | Share the cookie with subdomains.                                                                                                                                   |
-| `now`                    | `new Date()`   | Clock, for tests.                                                                                                                                                   |
+| Option                   | Default            | Purpose                                                                                                                                                             |
+| ------------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `idleTimeoutSeconds`     | `900` (15 min)     | A session ends after this time without a request.                                                                                                                   |
+| `absoluteTimeoutSeconds` | `43200` (12 h)     | A session ends this long after sign-in, used or not.                                                                                                                |
+| `touchIntervalSeconds`   | `60`               | `sessionAuth` writes the new idle expiry at most once per interval. Must be less than `idleTimeoutSeconds`; the default drops to half of it when that is under 120. |
+| `cookie.name`            | `qb_session`       | Session cookie.                                                                                                                                                     |
+| `cookie.challengeName`   | `qb_challenge`     | Challenge cookie.                                                                                                                                                   |
+| `cookie.secure`          | see below          | `Secure` attribute. Default: set when `NODE_ENV` is `production`. `true` forces it.                                                                                 |
+| `cookie.sameSite`        | `lax`              | `lax` or `strict`.                                                                                                                                                  |
+| `cookie.path`            | `/`                |                                                                                                                                                                     |
+| `cookie.domain`          | host only          | Share the cookie with subdomains.                                                                                                                                   |
+| `now`                    | `() => new Date()` | Clock, for tests.                                                                                                                                                   |
 
 Both cookies are always `HttpOnly`.
 
@@ -150,22 +150,22 @@ export async function checkCode(userId: string, code: string) {
 
 | Function                                          | Returns                                                                                                                                                                                   |
 | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sendCode(qb, { purpose, subject, to, deliver })` | `sent`, or `waiting` when the last code went out moments ago, with `expiresAt`, `resendIn` and `remaining`. `limited` after the codes of a day. `failed` when `deliver` returned `false`. |
-| `readCode(qb, { purpose, subject })`              | `expiresAt`, `resendIn` and `remaining` of the code that the person can still type, or `null`.                                                                                            |
-| `confirmCode(qb, { purpose, subject, code, to })` | `confirmed` once, `wrong` with the attempts that `remain`, or `expired`. Pass `to` when the address could have changed after the code was sent.                                           |
+| `sendCode(qb, { purpose, subject, to, deliver })` | `sent`, or `waiting` when the last code went out moments ago, with `expiresIn`, `resendIn` and `remaining`. `limited` after the codes of a day. `failed` when `deliver` returned `false`. |
+| `readCode(qb, { purpose, subject })`              | `expiresIn`, `resendIn` and `remaining` of the code that the person can still type, or `null`.                                                                                            |
+| `confirmCode(qb, { purpose, subject, code, to })` | `confirmed` once, `wrong` with the `remaining` attempts, or `expired`. Pass `to` when the address could have changed after the code was sent.                                             |
 | `maskEmail(address)`                              | `a•••••••@gmail.com`. Other domains are hidden too: `a•••••••@e•••••••.com`.                                                                                                              |
 
-| Option          | Default        | Purpose                                                                                           |
-| --------------- | -------------- | ------------------------------------------------------------------------------------------------- |
-| `secret`        | required       | Signs the stored hashes. At least 16 characters.                                                  |
-| `digits`        | `6`            | 4 to 10.                                                                                          |
-| `ttlSeconds`    | `600` (10 min) | How long a code can be used.                                                                      |
-| `resendSeconds` | `60`           | Wait before the same person gets another code at the same address.                                |
-| `maxAttempts`   | `5`            | Wrong codes accepted before the code stops working.                                               |
-| `maxPerDay`     | `5`            | Codes that a subject can ask for, and that an address can get, in 24 hours, for the same purpose. |
-| `now`           | `new Date()`   | Clock, for tests.                                                                                 |
+| Option          | Default            | Purpose                                                                                           |
+| --------------- | ------------------ | ------------------------------------------------------------------------------------------------- |
+| `secret`        | required           | Signs the stored hashes. At least 16 characters.                                                  |
+| `digits`        | `6`                | 4 to 10.                                                                                          |
+| `ttlSeconds`    | `600` (10 min)     | How long a code can be used.                                                                      |
+| `resendSeconds` | `60`               | Wait before the same person gets another code at the same address.                                |
+| `maxAttempts`   | `5`                | Wrong codes accepted before the code stops working.                                               |
+| `maxPerDay`     | `5`                | Codes that a subject can ask for, and that an address can get, in 24 hours, for the same purpose. |
+| `now`           | `() => new Date()` | Clock, for tests.                                                                                 |
 
-The collection keeps an HMAC of each code and a SHA-256 of each address. `sendCode` deletes the rows older than a day, so it needs no scheduled job.
+The collection keeps an HMAC of each code and a SHA-256 of each address. `sendCode` deletes the rows that no longer count, so it needs no scheduled job. The limits also hold for requests that arrive at once, except with `memoryAdapter()`, which does not lock rows.
 
 Tell the person in the message who asked for the code and what it gives access to. Someone else can start a verification and ask them for the digits.
 

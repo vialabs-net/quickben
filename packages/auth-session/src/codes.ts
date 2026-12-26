@@ -198,7 +198,8 @@ async function deleteStale(qb: Quickben, now: number): Promise<void> {
 
 /** A code that the person can still type. */
 export interface LiveCode {
-  expiresAt: string;
+  /** Seconds it still works. Not a date: the clock of a phone can be wrong. */
+  expiresIn: number;
   /** Seconds before another one can go to the same address. */
   resendIn: number;
   /** Wrong codes accepted before it stops working. */
@@ -208,7 +209,7 @@ export interface LiveCode {
 function liveCode(row: DocumentData, now: number, settings: CodesSettings): LiveCode {
   const last = Math.max(...(row.sent as number[]));
   return {
-    expiresAt: row.expiresAt as string,
+    expiresIn: Math.ceil((Date.parse(row.expiresAt as string) - now) / 1000),
     resendIn: Math.max(0, Math.ceil((last - now) / 1000) + settings.resendSeconds),
     remaining: settings.maxAttempts - (row.attempts as number),
   };
@@ -239,7 +240,7 @@ export async function sendCode(qb: Quickben, input: SendCodeInput): Promise<Send
   const code = randomDigits(settings.digits);
   const codeHash = await hmac(settings.secret, `${key}:${code}`);
   const now = settings.now().getTime();
-  const staleAt = new Date(now + DAY_MS);
+  const staleAt = new Date(now + Math.max(DAY_MS, settings.ttlSeconds * 1000));
   await deleteStale(qb, now);
 
   const reserved = await transact(qb, async (tx): Promise<SendCodeResult> => {
@@ -355,9 +356,31 @@ export async function confirmCode(
   });
 }
 
-/** Domains that say nothing about the person. */
-const MAILBOX_PROVIDERS =
-  /^(?:aol|gmail|gmx|googlemail|hotmail|icloud|live|mac|me|msn|outlook|pm|proton|protonmail|yahoo|ymail|zoho)\.[a-z.]+$/i;
+/** They say nothing about the person: `gmail.com`, `yahoo.co.uk`. */
+const MAILBOX_PROVIDERS = new Set([
+  "aol",
+  "gmail",
+  "gmx",
+  "googlemail",
+  "hotmail",
+  "icloud",
+  "live",
+  "mac",
+  "me",
+  "msn",
+  "outlook",
+  "pm",
+  "proton",
+  "protonmail",
+  "yahoo",
+  "ymail",
+  "zoho",
+]);
+
+function isMailboxProvider(domain: string): boolean {
+  const [name = "", ...rest] = domain.toLowerCase().split(".");
+  return MAILBOX_PROVIDERS.has(name) && /^(?:com?\.)?[a-z]{2,3}$/.test(rest.join("."));
+}
 
 /** The same dots for every length, so they do not tell it. */
 const hide = (text: string) => `${text.length > 1 ? (text[0] ?? "") : ""}•••••••`;
@@ -370,7 +393,7 @@ export function maskEmail(address: string): string {
   const at = address.lastIndexOf("@");
   const name = address.slice(0, at);
   const domain = address.slice(at + 1);
-  if (MAILBOX_PROVIDERS.test(domain)) return `${hide(name)}@${domain}`;
+  if (isMailboxProvider(domain)) return `${hide(name)}@${domain}`;
   const dot = domain.lastIndexOf(".");
   return `${hide(name)}@${hide(domain.slice(0, dot))}${domain.slice(dot)}`;
 }
