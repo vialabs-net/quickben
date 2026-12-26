@@ -1,6 +1,6 @@
 {
   "name": "@quickben/auth-session",
-  "version": "0.4.9",
+  "version": "0.4.10",
   "description": "Server sessions, two-step login challenges, TOTP and one-time codes for Quickben apps that verify credentials themselves. Stores no passwords.",
   "keywords": [
     "quickben",

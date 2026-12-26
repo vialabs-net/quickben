@@ -1,5 +1,12 @@
 # @quickben/plugin-templates
 
+## 0.4.10
+
+### Patch Changes
+
+- 3ad129d: The subject of an email is on the same baseline as its label. The main buttons show when they are pressed.
+- 0804963: A kind of email can have its own `footer`, and `limit: false` leaves its emails out of `templates({ emails: { limit } })`. A text variable can be `required` too: the email is not published without it.
+
 ## 0.4.9
 
 ### Patch Changes

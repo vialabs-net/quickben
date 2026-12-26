@@ -1,5 +1,11 @@
 # @quickben/next
 
+## 0.4.10
+
+### Patch Changes
+
+- @quickben/openapi@0.4.10
+
 ## 0.4.9
 
 ### Patch Changes
