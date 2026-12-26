@@ -88,7 +88,7 @@ export interface EmailVariable {
   sample: string;
   /** `link`: the address of a button or a link. Default `text`. */
   type?: "text" | "link";
-  /** `link` only: the email cannot be published without a button that opens it. */
+  /** The email cannot be published without it, or without a button that opens it for a `link`. */
   required?: boolean;
 }
 

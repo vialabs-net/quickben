@@ -72,6 +72,12 @@ export function sampleOf(content: TemplateNode, email: ResolvedEmail) {
   };
 }
 
+/** A link counts when a button opens it. */
+const hasVariable = ({ name, type }: EmailVariable, body: MessageDocument): boolean =>
+  type === "link"
+    ? body.content.some((node) => node.type === "button" && linkVariable(node.attrs.href) === name)
+    : variablesOf("", body).includes(name);
+
 /** Every problem that keeps an email from being published. */
 export function validateEmail(content: TemplateNode, email: ResolvedEmail): TemplateIssue[] {
   const issues: TemplateIssue[] = [];
@@ -101,13 +107,11 @@ export function validateEmail(content: TemplateNode, email: ResolvedEmail): Temp
   if (unknown.length === 0 && hasLooseVariable(subject, filled)) {
     add("loose", "A variable is not complete");
   }
-  for (const { name, label, required } of email.variables) {
-    const hasButton = body.content.some(
-      (node) => node.type === "button" && linkVariable(node.attrs.href) === name,
-    );
-    if (required && !hasButton) {
-      add("button", `Add a button that opens "${localize(label)}"`, label);
-    }
+  for (const variable of email.variables) {
+    if (!variable.required || hasVariable(variable, body)) continue;
+    const { name, label, type } = variable;
+    if (type === "link") add("button", `Add a button that opens "${localize(label)}"`, label);
+    else add("missing", `Write the variable "${name}" in the message`, name);
   }
   return issues;
 }

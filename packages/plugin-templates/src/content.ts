@@ -35,7 +35,7 @@ export interface TemplateIssue {
 
 /** Problems that keep an email from being published. */
 export type EmailIssueCode =
-  "subject" | "empty" | "format" | "unfinished" | "variable" | "loose" | "button";
+  "subject" | "empty" | "format" | "unfinished" | "variable" | "loose" | "missing" | "button";
 
 /** Block nodes a template may use. */
 export const BLOCK_NODES = [

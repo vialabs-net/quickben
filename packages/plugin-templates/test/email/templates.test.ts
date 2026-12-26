@@ -3,6 +3,7 @@ import { memoryAdapter } from "@quickben/db-memory";
 import { describe, expect, it } from "vitest";
 
 import {
+  defineEmailKind,
   getTemplate,
   publishTemplate,
   renderEmailTemplate,
@@ -19,7 +20,7 @@ import { invoice, system } from "../fixtures";
 
 import { brand, button, email, invitation, paragraph, text, values, variable } from "./fixtures";
 
-import type { EmailKindDefinition, TemplatesOptions } from "../../src";
+import type { EmailKindDefinition, TemplateNode, TemplatesOptions } from "../../src";
 import type { DatabaseAdapter } from "@quickben/core";
 
 const opened = databases("templates_email");
@@ -96,6 +97,22 @@ describe("the problems of an email", () => {
     const qb = await start();
     const issues = validateTemplate(qb, "invitation", content);
     expect(issues.map(({ code }) => code)).toEqual(codes);
+  });
+
+  it("finds a required text only in the message", async () => {
+    const code = { name: "code", label: "Code", sample: "123456", required: true };
+    const codeEmail = defineEmailKind({
+      kind: "code",
+      label: "Code",
+      variables: [code],
+      subject: "{{code}} is your code",
+      body: "{{code}}",
+    });
+    const qb = await start({ emails: { brand, kinds: [codeEmail] } });
+    const check = (content: TemplateNode[]) =>
+      validateTemplate(qb, "code", email("{{code}}", content)).map(({ code: issue }) => issue);
+    expect(check([paragraph(variable("code"))])).toEqual([]);
+    expect(check([paragraph(text("Hello"))])).toEqual(["missing"]);
   });
 });
 
