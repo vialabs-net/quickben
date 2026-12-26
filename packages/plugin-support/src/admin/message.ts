@@ -40,9 +40,6 @@ export const startFrom = (
   reply: reply?.id ?? null,
 });
 
-export const isBlank = ({ subject, body }: Written): boolean =>
-  subject.trim() === "" && isEmptyDocument(body);
-
 /** Labels of the variables the message uses and the person does not have. */
 export function useMissing({ subject, body }: Written, values: VariableValues | null) {
   const { variables } = useOptions();
@@ -59,6 +56,18 @@ export function useChannels({ process }: IncidentDetail) {
 
 export const isAnswered = ({ events }: Pick<IncidentDetail, "events">): boolean =>
   events.some(({ type }) => type === "sent");
+
+const MAX_SUBJECT = 200;
+
+/** The subject to answer the last email of a case. Empty when it has none. */
+export function answerSubject({ events }: Pick<IncidentDetail, "events">): string {
+  const last = events
+    .filter(({ type, data }) => ["sent", "received"].includes(type) && data.automatic !== true)
+    .map(({ data: { subject } }) => (typeof subject === "string" ? subject : ""))
+    .map((subject) => subject.replace(/^\s*(?:re\s*:\s*)*/i, "").trim())
+    .findLast((subject) => subject !== "");
+  return last ? `Re: ${last}`.slice(0, MAX_SUBJECT).trim() : "";
+}
 
 /** What is proposed to write through a channel. Suggested replies are emails, for the first one. */
 export function propose(
@@ -97,7 +106,16 @@ export function useMessage(incident: IncidentDetail) {
   const { api, outbox } = useSupport();
   const channels = useChannels(incident);
   const path = `${paths.incident(incident.id)}/draft`;
-  const [written, setWritten] = useState(() => firstMessage(incident, channels));
+  const proposed = answerSubject(incident);
+  /** With the proposed subject, when it is an email without one. */
+  const complete = (message: Written): Written => {
+    const isEmail = channels.some(({ id, format }) => id === message.channel && format === "email");
+    return isEmail && message.subject === "" ? { ...message, subject: proposed } : message;
+  };
+  /** A proposed subject alone is not a draft: nobody wrote it. */
+  const isBlank = ({ subject, body }: Written) =>
+    ["", proposed].includes(subject.trim()) && isEmptyDocument(body);
+  const [written, setWritten] = useState(() => complete(firstMessage(incident, channels)));
   /** Changes when the editor has to start again with other content. */
   const [version, setVersion] = useState(0);
   const [isUnfinished, setUnfinished] = useState(false);
@@ -145,7 +163,8 @@ export function useMessage(incident: IncidentDetail) {
     setUnfinished(unfinished);
     save(message);
   };
-  const replace = (message: Written, { keep = false }: { readonly keep?: boolean } = {}) => {
+  const replace = (next: Written, { keep = false }: { readonly keep?: boolean } = {}) => {
+    const message = complete(next);
     setWritten(message);
     setUnfinished(false);
     setRequests([]);
@@ -171,10 +190,11 @@ export function useMessage(incident: IncidentDetail) {
         ? added
         : [...content.slice(0, at), ...added, ...content.slice(at)],
     };
+    const message = complete({ ...written, channel, body });
     setRequests([...new Set([...requests, datum])]);
-    setWritten({ ...written, channel, body });
+    setWritten(message);
     setVersion((current) => current + 1);
-    save({ ...written, channel, body });
+    save(message);
   };
   /** Show what happened with the last message in place of the editor. */
   const hasOutcome =
@@ -184,6 +204,7 @@ export function useMessage(incident: IncidentDetail) {
     hasOutcome,
     setRewriting,
     written,
+    isBlank: isBlank(written),
     version,
     isUnfinished,
     requests,

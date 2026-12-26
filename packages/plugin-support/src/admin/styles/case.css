@@ -209,6 +209,7 @@
 }
 .qbs-bubble-row[data-from="person"] > div {
   display: grid;
+  grid-template-columns: minmax(0, auto);
   justify-items: start;
   gap: 2px;
   border-radius: 12px 12px 12px 4px;
@@ -225,6 +226,40 @@
   color: var(--_mid);
 }
 .qbs-bubble-row .qbs-link {
+  max-width: 100%;
+}
+/* The place has this size from the start, so the conversation stays still when a photo arrives. */
+.qbs-photo {
+  width: 320px;
+  max-width: 100%;
+  margin-block: 4px 2px;
+  aspect-ratio: 4 / 3;
+}
+.qbs-link + .qbs-photo {
+  margin-top: 10px;
+}
+.qbs-photo > * {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 8px;
+}
+.qbs-photo > .qbs-bone {
+  height: 100%;
+}
+.qbs-photo > input {
+  box-shadow: 0 0 0 1px var(--_line);
+  cursor: zoom-in;
+}
+.qbs-photo > [aria-pressed="true"] {
+  max-height: 100vh;
+  cursor: zoom-out;
+}
+.qbs-photo:has(> [aria-pressed="true"]) {
+  width: auto;
+  aspect-ratio: auto;
+}
+.qbs-bubble-row > div:has(> .qbs-photo > [aria-pressed="true"]) {
   max-width: 100%;
 }
 .qbs-bubble-row .qbs-link span {
@@ -271,6 +306,14 @@
 }
 .qbs-facts dd {
   overflow-wrap: anywhere;
+}
+.qbs-facts dd :is(.qbs-with-icon, .qbs-link) {
+  align-items: flex-start;
+  text-align: start;
+  white-space: normal;
+}
+.qbs-facts dd :is(.qbs-with-icon, .qbs-link) > svg {
+  margin-top: 3px;
 }
 .qbs-facts dd i {
   display: block;

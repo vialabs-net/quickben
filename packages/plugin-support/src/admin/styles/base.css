@@ -358,6 +358,9 @@ main:has(> .qbs) {
   vertical-align: 3px;
   content: "";
 }
+.qbs-from .qbs-tally + .qbs-tally::before {
+  margin-inline-end: 1px;
+}
 
 /* Menus */
 .qbs-matches .qbs-item:hover {

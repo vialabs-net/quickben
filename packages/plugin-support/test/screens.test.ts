@@ -6,7 +6,16 @@ import { describe, expect, it } from "vitest";
 import { cleanEmail, firstName } from "../src";
 import { SupportConsole, supportAdmin, supportMessages } from "../src/admin";
 import { eventText } from "../src/admin/event-text";
-import { dueOf, duration, excerptOf, term } from "../src/admin/format";
+import {
+  dueOf,
+  duration,
+  excerptOf,
+  isOnlyQuote,
+  placeOf,
+  tallyOf,
+  term,
+} from "../src/admin/format";
+import { answerSubject } from "../src/admin/message";
 import { rankCauses, similarTo } from "../src/admin/search";
 
 const i18n = createAdminI18n({ locale: "en", timeZone: "America/New_York", overrides: {} });
@@ -87,6 +96,98 @@ describe("the text of the screens", () => {
     expect(tell("contact", {})).toBe("corrected the contact data.");
     expect(tell("erased", {})).toBe("deleted the data of the person.");
     expect(tell("sent", {})).toBe("");
+  });
+});
+
+describe("where a case comes from", () => {
+  const fact = { values: {}, filter: false, section: null };
+  const ios = { label: "iPhone", icon: "apple" } as const;
+  const facts = [
+    { ...fact, key: "device", label: "Device", card: true, values: { ios } },
+    { ...fact, key: "store", label: "Store", card: true },
+    { ...fact, key: "signIn", label: "Signs in with", card: "fallback" as const },
+    { ...fact, key: "locale", label: "Language", card: false },
+  ];
+  const origins = { app: { label: "App", icon: null } };
+
+  it("says on the card what is known, and nothing of the rest", () => {
+    const place = (known: Record<string, string>, origin: string | null = "app") =>
+      placeOf(i18n, { facts, origins }, { origin, facts: known });
+    const all = { device: "ios", store: "Springfield", signIn: "Google", locale: "es" };
+    expect(place(all)).toEqual({
+      icons: ["apple"],
+      texts: ["Springfield"],
+      title: "App, Device: iPhone, Store: Springfield, Signs in with: Google",
+    });
+    expect(place({ device: "ios", signIn: "Google" }).texts).toEqual(["Signs in with Google"]);
+    expect(place({ device: "ios" })).toMatchObject({ icons: ["apple"], texts: [] });
+    expect(place({}).texts).toEqual(["App"]);
+    expect(place({}, null)).toEqual({ icons: [], texts: [], title: "" });
+  });
+
+  it("counts in a group the first fact that is known", () => {
+    const count = (...known: Record<string, string>[]) =>
+      tallyOf(
+        i18n,
+        { facts },
+        known.map((entry) => ({ facts: entry })),
+      ).map(({ value, count: many }) => [value, many]);
+    const [google, apple] = [{ signIn: "Google" }, { signIn: "Apple" }];
+    expect(count({ ...google, device: "ios" }, google)).toEqual([["iPhone", 1]]);
+    expect(count(apple, google, {}, google)).toEqual([
+      ["Google", 2],
+      ["Apple", 1],
+    ]);
+    expect(count({}, {})).toEqual([]);
+  });
+});
+
+describe("an email the person sent", () => {
+  const quote = "> Hi Ada:\n>\n>> It failed\n> The shop";
+
+  it.each([
+    "",
+    "On Sat, Dec 26, 2026 at 9:12 AM Acme <help@example.com> wrote:\n\n",
+    "On Sat, Dec 26, 2026 at 9:12 AM The support team of Acme\n<help@example.com> wrote:\n",
+    "El sáb, 26 dic 2026 a la(s) 9:12 a.m., Acme (<help@example.com>) escribió:\n\n",
+    "El 26-12-2026, a la(s) 09:12, Acme <help@example.com> escribió:\n",
+  ])("is only an earlier message after %j", (start) => {
+    expect(isOnlyQuote(`${start}${quote}\n`)).toBe(true);
+  });
+
+  it.each([
+    `It fails\n${quote}`,
+    `${quote}\nIt fails`,
+    `${quote}\nIt fails\n${quote}`,
+    `Sent from my phone\n${quote}`,
+    `It fails\nOn Sat, Dec 26, 2026 at 9:12 AM Acme wrote:\n${quote}`,
+    `El 24 no pude entrar y mi hermano me escribió:\n${quote}`,
+    "From: Acme <help@example.com>\nSent: Saturday, 9:12\nSubject: Hi\n\nHi Ada:",
+    "On Sat, Dec 26, 2026 at 9:12 AM Acme wrote:",
+  ])("can have something of the person in %j", (text) => {
+    expect(isOnlyQuote(text)).toBe(false);
+  });
+});
+
+describe("the subject of an answer", () => {
+  const event = (type: "sent" | "received" | "note", data: Record<string, unknown>) => ({
+    ...{ id: "1", type, data, at: now.toISOString(), actor: "staff" as const },
+    ...{ actorName: null, body: null },
+  });
+  const subjectAfter = (...events: ReturnType<typeof event>[]) => answerSubject({ events });
+
+  it("is the one of the last email", () => {
+    expect(subjectAfter()).toBe("");
+    expect(subjectAfter(event("note", { subject: "A note" }))).toBe("");
+    const sent = event("sent", { subject: "Your order" });
+    expect(subjectAfter(sent)).toBe("Re: Your order");
+    expect(subjectAfter(sent, event("sent", { subject: "" }))).toBe("Re: Your order");
+    expect(subjectAfter(sent, event("received", { subject: "RE: re : My card" }))).toBe(
+      "Re: My card",
+    );
+    const away = event("received", { subject: "On holiday", automatic: true });
+    expect(subjectAfter(sent, away)).toBe("Re: Your order");
+    expect(subjectAfter(event("sent", { subject: "a".repeat(200) }))).toHaveLength(200);
   });
 });
 

@@ -63,7 +63,7 @@ export const optionsOutput = z.object({
       key: z.string(),
       label: localized,
       values: z.record(z.string(), named),
-      card: z.boolean(),
+      card: z.union([z.boolean(), z.literal("fallback")]),
       filter: z.boolean(),
       section: z.union([localized, z.literal(false)]).nullable(),
     }),

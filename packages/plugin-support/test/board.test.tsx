@@ -190,6 +190,29 @@ describe("the board", () => {
     await screen.findByRole("heading", { name: "5 people with the same cause" });
   });
 
+  it("says how the people of a group sign in when their device is not known", async () => {
+    await openConsole({
+      fill: (shop) => {
+        const ids = ["ada", "grace", "hedy", "tim", "alan"];
+        for (const id of ids) {
+          shop.person(id, { platform: "", city: id === "ada" ? "Apple" : "Google" });
+          shop.order(id, "rejected", ago(hour));
+        }
+      },
+      support: {
+        facts: {
+          platform: { label: "Device" },
+          city: { label: { en: "Signs in with" }, card: "fallback" },
+        },
+      },
+    });
+    const group = await screen.findByRole("article", {
+      name: "The payment was rejected, 5 people",
+    });
+    expect(group.textContent).toContain("Signs in with Google 4Apple 1");
+    expect(group.textContent).not.toContain("not known");
+  });
+
   it("has a board by step for a process", async () => {
     await openConsole({ path: "?process=orders" });
     await seen("Ada Lovelace");

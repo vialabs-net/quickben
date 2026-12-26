@@ -214,10 +214,10 @@ function GroupTile({
         <span className="qbs-from">
           {tallyOf(i18n, useOptions(), cards)
             .slice(0, 2)
-            .map(({ value, icon, count }) => (
+            .map(({ label, value, icon, card, count }, index) => (
               <span key={value} className="qbs-tally">
                 {icon && <PlaceIcon name={icon} />}
-                {value} <b>{count}</b>
+                {index === 0 && card === "fallback" ? `${label} ${value}` : value} <b>{count}</b>
               </span>
             ))}
         </span>
