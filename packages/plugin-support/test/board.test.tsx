@@ -37,6 +37,21 @@ describe("the board", () => {
     expect(lane("Resolved today").textContent).toContain("Nothing resolved yet");
   });
 
+  it("puts first who waits longest, of the ones due at the same time", async () => {
+    await openConsole({
+      before: async ({ qb }) => {
+        const deadlines = { solution: { dueAt: ago(-hour).toISOString() } };
+        for (const [index, { id }] of (await incidentsIn(qb)).entries()) {
+          const openedAt = ago((index + 1) * hour).toISOString();
+          await qb.update("support-incidents", id, { deadlines, openedAt }, system);
+        }
+      },
+    });
+    await seen("Ada Lovelace");
+    const names = cardsOf("New").map((label) => label?.split(".")[0]);
+    expect(names).toEqual(["Linus Torvalds", "Grace Hopper", "Ada Lovelace"]);
+  });
+
   it("says who wrote and has no answer yet", async () => {
     await openConsole({
       support: { inbox },
