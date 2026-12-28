@@ -245,7 +245,7 @@ export function SidePanel({ incident, now, asked, onAsk, onContact, children }: 
               label: labelOf(entry.key),
               value: (
                 <>
-                  {entry.value}
+                  {entry.href ? <AppLink href={entry.href}>{entry.value}</AppLink> : entry.value}
                   <IconButton
                     icon={Pencil}
                     size={13}

@@ -102,9 +102,10 @@ describe("the page of a case", () => {
       expect(data).toContain(text);
     }
     expect(within(panel()).getByRole("link", { name: "Open" })).toBeTruthy();
-    expect(within(panel()).getByRole("link", { name: "Order o1" }).getAttribute("href")).toBe(
-      "/orders/o1",
-    );
+    for (const name of ["Order o1", "555-0100"]) {
+      const link = within(panel()).getByRole("link", { name });
+      expect(link.getAttribute("href")).toBe("/orders/o1");
+    }
   });
 
   /** What Ada answers to the first email of support. */

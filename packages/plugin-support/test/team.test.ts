@@ -196,8 +196,12 @@ describe.each([
     expect(seenBy).toEqual([user.id]);
     expect(data).toMatchObject(
       level === "lead"
-        ? { person: { href: "/people/u1" }, related: { href: "/orders/o1" } }
-        : { person: { href: null }, related: null },
+        ? {
+            person: { href: "/people/u1" },
+            related: { href: "/orders/o1" },
+            data: [{ value: "555-0100", href: "/orders/o1" }],
+          }
+        : { person: { href: null }, related: null, data: [{ value: "555-0100", href: null }] },
     );
   });
 });

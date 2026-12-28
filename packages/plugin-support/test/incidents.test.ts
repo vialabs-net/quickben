@@ -318,7 +318,9 @@ describe("what the screens read", () => {
         { id: "delivered", state: "pending", at: null },
       ],
       deadlines: [{ kind: "firstResponse" }, { kind: "solution" }],
-      data: [{ key: "phone", required: true, value: "555-0100", source: "system" }],
+      data: [
+        { key: "phone", required: true, value: "555-0100", source: "system", href: "/orders/o1" },
+      ],
       sameCause: { count: 1, incidents: [{ name: "Person u2" }] },
       otherIncidents: [{ process: "returns", cause: "Unclassified" }],
       channels: [
@@ -351,6 +353,9 @@ describe("what the screens read", () => {
     shop.order("u1", "rejected");
     await runSupport(qb);
     const [card] = (await readBoard(qb)).incidents;
-    expect((await readIncident(qb, card!.id, actor)).related).toBeNull();
+    expect(await readIncident(qb, card!.id, actor)).toMatchObject({
+      related: null,
+      data: [{ value: "555-0100", href: null }],
+    });
   });
 });

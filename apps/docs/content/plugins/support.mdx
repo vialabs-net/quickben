@@ -181,6 +181,8 @@ With `overdueEmails`, each run sends at most one email to each person, with ever
 
 `evidence` identifies the problem. After staff closes a case, the same evidence does not open it again. New evidence does.
 
+`data` gives what the detector already knows, by the keys of the `data` option: `{ value, note, related }`. `related` is the record of the datum, as `{ type, id }`: the panel links to it with `relatedLink`.
+
 For anything else, `detect` takes a function that returns observations, or a list of functions.
 
 ## Options
@@ -202,7 +204,7 @@ For anything else, `detect` takes a function that returns observations, or a lis
 | `workingHours`  | day and night              | `{ days, from, to, holidays }`. Deadlines count only these hours, in `admin.timeZone`.                                          |
 | `terms`         | 1, 4 and 8 hours to answer | Deadlines of each severity, for a case whose cause has another one.                                                             |
 | `closing`       | none                       | `{ subject, text }`: the email that tells a person the case is solved. Staff chooses to send it.                                |
-| `relatedLink`   | shows the id               | Link to the record of a case. `null` hides the record.                                                                          |
+| `relatedLink`   | shows the id               | Link to the record of a case or of a datum. With `null` the record is hidden, and the datum has no link.                        |
 | `images`        | off                        | Upload images for the emails. See below.                                                                                        |
 | `inbox`         | off                        | Receive the answers to the emails, each one in its case. See below.                                                             |
 | `openTracking`  | off                        | `{ publicUrl }`: know when a person opens an email. See below.                                                                  |

@@ -28,7 +28,7 @@ export interface SubjectWithFacts {
   readonly facts?: Facts;
 }
 
-/** The record an incident is about. `relatedLink` turns it into a link. */
+/** The record an incident or a datum is about. `relatedLink` turns it into a link. */
 export interface Related {
   readonly type: string;
   readonly id: string;
@@ -45,6 +45,7 @@ export interface DetectedDatum {
   readonly value: string;
   /** Where it comes from, e.g. `from their account`. */
   readonly note?: string;
+  readonly related?: Related;
 }
 
 /** The subject is stuck. */

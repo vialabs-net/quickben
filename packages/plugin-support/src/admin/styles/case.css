@@ -345,6 +345,9 @@
 .qbs-facts dl > div:is(:hover, :focus-within) .qbs-icon-btn {
   opacity: 1;
 }
+.qbs-facts dd > .qbs-link:has(+ .qbs-icon-btn) {
+  margin-inline-end: 18px;
+}
 .qbs-choice-pair {
   display: flex;
   flex-wrap: wrap;

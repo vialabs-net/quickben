@@ -227,7 +227,10 @@ export interface SupportOptions {
   readonly terms?: Partial<Readonly<Record<Severity, Terms>>>;
   /** The email that tells a person their incident is solved. Without it, nobody is told. */
   readonly closing?: Pick<ReplySeed, "subject" | "text">;
-  /** Link to the record, if `viewer` can open it. `null` hides it; without this, its id shows. */
+  /**
+   * Link to the record of an incident or of a datum, if `viewer` can open it. With `null`, the
+   * record is hidden and the datum has no link. Without this, the id of the record shows.
+   */
   readonly relatedLink?: (
     related: Related,
     qb: Quickben,

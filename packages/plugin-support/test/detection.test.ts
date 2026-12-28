@@ -6,6 +6,7 @@ import {
   days,
   defineProcess,
   minutes,
+  readIncident,
   runSupport,
   saveDatum,
 } from "../src";
@@ -14,7 +15,7 @@ import { decide } from "../src/detection";
 import { causeByCode, eventsIn, incidentsIn, onlyIncident, typesIn } from "./read";
 import { actor, ago, options, setup, Shop, withIncident } from "./setup";
 
-import type { Detector, Signal } from "../src";
+import type { Detector, Related, Signal } from "../src";
 
 describe("decide", () => {
   const now = new Date("2026-05-31T12:00:00Z");
@@ -124,8 +125,13 @@ describe("a run", () => {
 
   describe("with a datum of the person", () => {
     const signal = { current: null as Signal | null };
-    const sees = (note: string, kind: "problem" | "done" = "problem", evidence = "payment:1") => {
-      const data = { receipt: { value: "B-1", note } };
+    const sees = (
+      note: string,
+      kind: "problem" | "done" = "problem",
+      evidence = "payment:1",
+      related?: Related,
+    ) => {
+      const data = { receipt: { value: "B-1", note, ...(related && { related }) } };
       const problem = { cause: "ORD-REJECTED", evidence, summary: "It was rejected" };
       signal.current =
         kind === "done" ? { kind, summary: "Solved", data } : { kind, ...problem, data };
@@ -158,6 +164,17 @@ describe("a run", () => {
       await runSupport(qb);
       expect(await onlyIncident(qb)).toMatchObject({ status: "resolved" });
       expect(await receipt()).toMatchObject({ value: "B-1", note: "checked at the shop" });
+    });
+
+    it("links it to its record as soon as it is known, until support writes another", async () => {
+      const { qb, id } = await withReceipt();
+      const link = async () => (await readIncident(qb, id, actor)).data[1]?.href;
+      expect(await link()).toBeNull();
+      sees("not checked", "problem", "payment:1", { type: "receipt", id: "B-1" });
+      expect((await runSupport(qb)).detection[0]).toMatchObject({ opened: 0, failed: 0 });
+      expect(await link()).toBe("/orders/B-1");
+      await saveDatum(qb, id, "receipt", "B-2", actor);
+      expect(await link()).toBeNull();
     });
 
     it("does not bring back what support cleared, until there is another problem", async () => {

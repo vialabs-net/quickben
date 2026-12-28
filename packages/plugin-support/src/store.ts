@@ -387,11 +387,25 @@ export function withDetected(
   for (const [key, datum] of Object.entries(detected)) {
     const current = data[key];
     if (!datum?.value || current?.source === "staff") continue;
-    const { value } = datum;
+    const { value, related } = datum;
     const note = datum.note ? { note: datum.note } : {};
-    if (current?.value === value && current.note === note.note) continue;
+    if (
+      current?.value === value &&
+      current.note === note.note &&
+      current.related?.type === related?.type &&
+      current.related?.id === related?.id
+    ) {
+      continue;
+    }
     const asked = current?.requestedAt ? { requestedAt: current.requestedAt } : {};
-    next[key] = { ...asked, value, source: "system", providedAt: iso(now), ...note };
+    next[key] = {
+      ...asked,
+      value,
+      source: "system",
+      providedAt: iso(now),
+      ...note,
+      ...(related ? { related } : {}),
+    };
   }
   return next;
 }
