@@ -31,9 +31,12 @@ test("a file opens from the menu next to the viewer", async ({ page }) => {
 });
 
 test("the timeline stays under the pointer while the date is dragged", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 800 });
+  // So narrow that a date in the header takes a second line.
+  await page.setViewportSize({ width: 320, height: 800 });
   await page.goto("/ui/record");
   const board = page.getByRole("region", { name: "Roles" });
+  const header = async () => (await board.getByText("Who has a role on").boundingBox())?.height;
+  const short = await header();
   const date = board.getByRole("slider");
   await date.scrollIntoViewIfNeeded();
   const top = async () => (await date.boundingBox())?.y ?? 0;
@@ -49,6 +52,7 @@ test("the timeline stays under the pointer while the date is dragged", async ({ 
     await page.mouse.move(x + width * share, y + height / 2, { steps: 4 });
     await expect(board.locator(".qb-record-relations [data-wire]")).toHaveCount(roles);
     expect(await top()).toBeCloseTo(start, 1);
+    expect(await header()).toBeGreaterThan(short ?? 0);
   }
   await page.mouse.up();
 });

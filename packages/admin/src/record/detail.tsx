@@ -1,14 +1,12 @@
 import Link from "next/link";
 
 import { cn } from "../ui/cn";
+import { isEmpty } from "../ui/empty";
 
 import type { CSSProperties, ReactNode } from "react";
 
 /** A label and its value. Entries without a value are left out. */
 export type RecordFact = readonly [label: string, value: ReactNode];
-
-const isEmpty = (value: ReactNode) =>
-  value === null || value === undefined || value === "" || value === false;
 
 /** Facts of a record: in rows, or in columns with the label over the value. */
 export function RecordFacts({
@@ -160,8 +158,8 @@ export function RecordList({ items }: Readonly<{ items: readonly RecordListItem[
           <>
             {item.mark}
             <strong>{item.title}</strong>
-            {item.detail ? <small>{item.detail}</small> : null}
-            {item.end ? <span>{item.end}</span> : null}
+            {isEmpty(item.detail) ? null : <small>{item.detail}</small>}
+            {isEmpty(item.end) ? null : <span>{item.end}</span>}
           </>
         );
         const props = { "data-mark": Boolean(item.mark) };
@@ -235,7 +233,7 @@ export function RecordMenu({
               }}
             >
               <strong>{item.title}</strong>
-              {item.detail ? <small>{item.detail}</small> : null}
+              {isEmpty(item.detail) ? null : <small>{item.detail}</small>}
               {item.badge}
             </button>
           </li>
@@ -250,6 +248,7 @@ export function RecordMenu({
           <details key={title} open={items.some((item) => item.id === current)}>
             <summary>{title}</summary>
             {list(items)}
+            {note ? <RecordNote>{note}</RecordNote> : null}
           </details>
         ) : (
           <section key={title}>

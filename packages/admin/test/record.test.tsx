@@ -37,18 +37,26 @@ import type { RecordTimelineProps, TimelineLane } from "../src/record";
 const zone = "America/Santiago";
 const today = "2026-12-06";
 
-const resize = { run: vi.fn<() => void>(), stop: vi.fn<() => void>() };
+const resize = {
+  run: vi.fn<() => void>(),
+  stop: vi.fn<() => void>(),
+  observe: vi.fn<(target: Element) => void>(),
+};
 
 beforeEach(() => {
-  resize.run = vi.fn();
+  const callbacks: (() => void)[] = [];
+  resize.run = vi.fn(() => {
+    for (const callback of callbacks) callback();
+  });
   resize.stop = vi.fn();
+  resize.observe = vi.fn();
   vi.stubGlobal(
     "ResizeObserver",
     class {
       constructor(callback: () => void) {
-        resize.run.mockImplementation(callback);
+        callbacks.push(callback);
       }
-      observe = vi.fn();
+      observe = resize.observe;
       disconnect = resize.stop;
     },
   );
@@ -69,6 +77,7 @@ describe("days", () => {
     expect(dayOf("2026-07-24", zone)).toBe("2026-07-24");
     expect(isDay("2026-07-23")).toBe(true);
     expect(isDay("2026-13-40")).toBe(false);
+    expect(isDay("2026-02-30")).toBe(false);
     expect(isDay(null)).toBe(false);
   });
 
@@ -79,6 +88,10 @@ describe("days", () => {
     expect(daysBetween("2026-04-05", "2026-04-04")).toBe(-1);
     expect(dayEnd("2026-12-06", zone)).toBe(Date.parse("2026-12-06T23:59:59-03:00"));
     expect(dayEnd("2026-07-06", zone)).toBe(Date.parse("2026-07-06T23:59:59-04:00"));
+    // At midnight the clocks go back to 23:00 in April, and to 01:00 in September.
+    expect(dayEnd("2026-04-04", zone)).toBe(Date.parse("2026-04-04T23:59:59-04:00"));
+    expect(dayEnd("2026-09-05", zone)).toBe(Date.parse("2026-09-05T23:59:59-04:00"));
+    expect(dayEnd("2026-10-31", "America/New_York")).toBe(Date.parse("2026-10-31T23:59:59-04:00"));
   });
 
   it("ends a period on the day the next one starts", () => {
@@ -150,6 +163,21 @@ describe("RecordTimeline", () => {
     expect(labels()).toEqual(["jun 2026", "jul", "ago", "sept", "oct", "nov", "dic"]);
     rerender(timeline(since("2026-12-01T12:00:00Z")));
     expect(labels()).toContain("Nov 15");
+    // It is already Sunday the 6th in UTC when Saturday ends here.
+    rerender(timeline({ ...since("2026-11-20"), today: "2026-12-05", cut: "2026-12-05" }));
+    expect(labels()).toEqual(["Nov 8", "Nov 15", "Nov 22", "Nov 29"]);
+  });
+
+  it("draws a day from its first moment in the time zone", () => {
+    const markers = ["2026-11-20", "2026-11-20T03:00:00Z"].map((at) => ({
+      id: at,
+      kind: "file",
+      at,
+      label: at,
+    }));
+    render(timeline({ lanes: [], markers }));
+    const [day, moment] = queryAll(".qb-record-marker").map((marker) => marker.style.left);
+    expect(day).toBe(moment);
   });
 
   it("covers the last year when nothing has a date", () => {
@@ -246,6 +274,24 @@ describe("RecordTimeline", () => {
     expect(query(".qb-record-markers")!.style.getPropertyValue("--_qb-levels")).toBe("3");
   });
 
+  it("leaves the width of a marker between them on a narrow scale", () => {
+    const markers = ["2024-03-15", "2024-04-20"].map((at) => ({
+      id: at,
+      kind: "file",
+      at,
+      label: at,
+    }));
+    render(timeline({ markers }));
+    const levels = () => query(".qb-record-markers")!.style.getPropertyValue("--_qb-levels");
+    act(resize.run);
+    expect(levels()).toBe("1");
+    Object.defineProperty(query(".qb-record-markers .qb-record-track")!, "clientWidth", {
+      value: 300,
+    });
+    act(resize.run);
+    expect(levels()).toBe("2");
+  });
+
   it("explains how each status is drawn only when there is more than one", () => {
     const [first, second] = owners.rows!;
     const lanes = [{ ...owners, rows: [{ ...first!, status: "proposed" as const }] }];
@@ -283,6 +329,7 @@ describe("RecordCanvas", () => {
       resize.run();
     });
     expect(lines()).toEqual(["M-200 100H0", "M0 100C36 100 36 130 72 130"]);
+    expect(resize.observe).toHaveBeenCalledWith(query('[data-wire="owner"]'));
     expect(query("[data-selected]")).not.toBeNull();
     expect(screen.getByText("Pictures of the model")).toBeDefined();
     expect(screen.getByRole("region", { name: "Owner" }).textContent).toContain("2 of them");
@@ -368,7 +415,8 @@ describe("RecordBoard", () => {
   });
 
   it("keeps the timeline under the pointer while the date is dragged", () => {
-    /** In pixels: the canvas and, under it, the timeline. */
+    /** In pixels: the header, the canvas and, under them, the timeline. */
+    let header = 0;
     let canvas = 300;
     const minimum = () => query(".qb-record-main")!.style.minHeight;
     const height = () => Math.max(canvas, Number.parseFloat(minimum()) || 0);
@@ -398,9 +446,10 @@ describe("RecordBoard", () => {
     const place = (selector: string, rect: () => DOMRect) => {
       query(selector)!.getBoundingClientRect = rect;
     };
-    place(".qb-record-columns", () => new DOMRect(0, -page.scrollTop, 900, 1000));
-    place(".qb-record-main", () => new DOMRect(0, -page.scrollTop, 900, height()));
-    place(".qb-record-timeline", () => new DOMRect(0, height() - page.scrollTop, 900, 200));
+    const top = () => header - page.scrollTop;
+    place(".qb-record-columns", () => new DOMRect(0, top(), 900, 1000));
+    place(".qb-record-main", () => new DOMRect(0, top(), 900, height()));
+    place(".qb-record-timeline", () => new DOMRect(0, top() + height(), 900, 200));
     const seen = () => query(".qb-record-timeline")!.getBoundingClientRect().top;
     const drag = (size: number) => {
       canvas = size;
@@ -421,9 +470,13 @@ describe("RecordBoard", () => {
     drag(340.4);
     expect([seen(), minimum(), page.scrollTop]).toEqual([200, "341px", 141]);
     expect(whole.style.minHeight).toBe("1241px");
+    // The date takes a second line in the header.
+    header = 20;
+    drag(340.4);
+    expect([seen(), minimum(), page.scrollTop]).toEqual([200, "341px", 161]);
     drag(250);
     fireEvent.pointerUp(document.body);
-    expect([seen(), minimum(), page.scrollTop]).toEqual([200, "", 50]);
+    expect([seen(), minimum(), page.scrollTop]).toEqual([200, "", 70]);
     expect(whole.style.minHeight).toBe("");
     expect(page.style.getPropertyValue("overflow-anchor")).toBe("");
     drag(260);
@@ -503,7 +556,7 @@ describe("RecordTabs", () => {
         tabs={[
           { id: "files", label: "Files", count: 1200 },
           { id: "sales", label: "Sales" },
-          { id: "notes", label: "Notes" },
+          { id: 'notes "2026"', label: "Notes" },
         ]}
         current="files"
         onChange={onChange}
@@ -516,9 +569,12 @@ describe("RecordTabs", () => {
     expect(files!.textContent).toBe("Files1,200");
     expect([files, sales, notes].map((tab) => tab!.tabIndex)).toEqual([0, -1, -1]);
     expect(screen.getByRole("tabpanel").getAttribute("aria-labelledby")).toBe(files!.id);
-    for (const key of ["ArrowRight", "ArrowLeft", "End", "Home", "a"])
+    const reached = ["ArrowRight", "ArrowLeft", "End", "Home", "a"].map((key) => {
       fireEvent.keyDown(files!, { key });
-    expect(onChange.mock.calls).toEqual([["sales"], ["notes"], ["notes"], ["files"]]);
+      return document.activeElement;
+    });
+    expect(reached).toEqual([sales, notes, notes, files, files]);
+    expect(onChange.mock.calls.flat()).toEqual(["sales", 'notes "2026"', 'notes "2026"', "files"]);
     fireEvent.click(sales!);
     expect(onChange).toHaveBeenLastCalledWith("sales");
     expect(screen.getByRole("button", { name: "Refresh" })).toBeDefined();
@@ -597,7 +653,7 @@ describe("header and detail", () => {
           <RecordList
             items={[
               { id: "1", title: "Sale 1", detail: "Lathe", end: "May 2024", href: "/s/1" },
-              { id: "2", title: "Sale 2", mark: <b>2</b> },
+              { id: "2", title: "Sale 2", mark: <b>2</b>, end: 0 },
             ]}
           />
         </RecordSection>
@@ -608,7 +664,7 @@ describe("header and detail", () => {
     expect(onSelect).toHaveBeenCalledOnce();
     expect(queryAll("[data-disputes]")).toHaveLength(1);
     expect(screen.getByRole("link", { name: "Sale 1 Lathe May 2024" })).toBeDefined();
-    expect(query('[data-mark="true"]')!.textContent).toBe("2Sale 2");
+    expect(query('[data-mark="true"]')!.textContent).toBe("2Sale 20");
   });
 
   it("opens a folded group only when the current entry is in it", () => {
@@ -625,6 +681,7 @@ describe("header and detail", () => {
             title: "Technical (1)",
             folded: true,
             items: [{ id: "log", title: "Log", badge: "x" }],
+            note: "Kept for a year.",
           },
         ]}
       >
@@ -640,6 +697,7 @@ describe("header and detail", () => {
     expect(onSelect).toHaveBeenCalledWith("log");
     rerender(menu("log"));
     expect(folded().open).toBe(true);
+    expect(folded().textContent).toContain("Kept for a year.");
     expect(screen.getByRole("navigation", { name: "Files" })).toBeDefined();
   });
 });
@@ -658,9 +716,10 @@ describe("useAddress", () => {
     rerender(<Page tab="files" at="2024-02-01" />);
     rerender(<Page tab="files" at="2024-03-01" />);
     vi.advanceTimersByTime(250);
-    expect(replace).toHaveBeenCalledOnce();
+    // With another state, Next does not read the address.
+    expect(replace).toHaveBeenCalledExactlyOnceWith(null, "", expect.any(URL));
     expect(globalThis.location.search).toBe("?from=list&at=2024-03-01&tab=files");
-    rerender(<Page tab={null} at={null} />);
+    rerender(<Page tab="" at={null} />);
     vi.advanceTimersByTime(250);
     expect(globalThis.location.search).toBe("?from=list");
   });

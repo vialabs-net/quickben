@@ -8,6 +8,7 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardBody, CardHeader } from "../ui/card";
 import { cn } from "../ui/cn";
+import { isEmpty } from "../ui/empty";
 import { Input } from "../ui/input";
 
 import { isDay } from "./days";
@@ -46,7 +47,7 @@ export function RecordHeader({
   meta = [],
   aside,
 }: Readonly<RecordHeaderProps>) {
-  const shown = meta.filter((entry) => entry !== null && entry !== undefined && entry !== "");
+  const shown = meta.filter((entry) => !isEmpty(entry));
   return (
     <header className="qb-record-header">
       {back ? (
@@ -261,11 +262,14 @@ export function RecordTabs<Id extends string>({
       Home: 0,
       End: tabs.length - 1,
     }[event.key];
-    const next = target === undefined ? undefined : tabs[(target + tabs.length) % tabs.length];
+    if (target === undefined) return;
+    const position = (target + tabs.length) % tabs.length;
+    const next = tabs[position];
     if (!next) return;
     event.preventDefault();
     choose(next.id);
-    list.current?.querySelector<HTMLElement>(`[data-tab="${next.id}"]`)?.focus();
+    const button = list.current?.children[position];
+    if (button instanceof HTMLElement) button.focus();
   };
   return (
     <section ref={section} className="qb-record-tabs" aria-labelledby={id}>
@@ -281,7 +285,6 @@ export function RecordTabs<Id extends string>({
                 type="button"
                 role="tab"
                 id={`${id}-${tab.id}`}
-                data-tab={tab.id}
                 aria-selected={tab.id === current}
                 tabIndex={tab.id === current ? 0 : -1}
                 onClick={() => {

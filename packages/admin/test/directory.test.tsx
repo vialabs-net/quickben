@@ -353,7 +353,7 @@ describe("page and cells", () => {
           href="/customers/a"
           title="Ana"
           hint="ANA"
-          details={["ana@example.com", null, "555"]}
+          details={["ana@example.com", null, 0]}
         />
         <DirectoryIdentity href="/customers/b" title="Berta" />
         <DirectoryStatus tone="success">Active</DirectoryStatus>
@@ -365,7 +365,7 @@ describe("page and cells", () => {
     expect(screen.getByRole("link", { name: "Ana" }).getAttribute("title")).toBe("ANA");
     expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
       "ana@example.com",
-      "555",
+      "0",
     ]);
     expect(screen.getByText("Active").dataset.tone).toBe("success");
     expect(screen.getByText("New", { selector: "span" }).dataset.tone).toBe("neutral");

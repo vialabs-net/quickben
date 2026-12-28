@@ -410,6 +410,11 @@
     grid-column: 1 / -1;
   }
   .qb-directory-results td:last-child:not(:only-child) {
+    align-self: center;
+    justify-self: end;
+  }
+  /* The name is already the link. */
+  .qb-directory-results tr:has(.qb-directory-identity) > td:last-child {
     display: none;
   }
   .qb-directory-results tbody td.qb-directory-empty {

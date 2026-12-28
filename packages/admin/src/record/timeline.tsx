@@ -2,10 +2,11 @@
 
 import { utcTicks } from "d3-time";
 import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useAdminI18n } from "../i18n/context";
 
-import { addDays, dayEnd, dayOf, daysBetween, phaseAt } from "./days";
+import { addDays, dayEnd, dayOf, daysBetween, phaseAt, timeOf } from "./days";
 import { dayLabel } from "./labels";
 
 import type { AdminI18n } from "../i18n/translator";
@@ -69,17 +70,18 @@ function domainOf(
   lanes: readonly TimelineLane[],
   markers: readonly TimelineMarker[],
   end: number,
+  timeZone: string,
 ): Domain {
   const dates = [
     ...lanes.flatMap((lane) => [
       ...(lane.rows ?? []).flatMap((row) => [row.from, row.to]),
-      ...(lane.totals ?? []).map((entry) => entry.day),
+      lane.totals?.[0]?.day,
     ]),
     ...markers.map((marker) => marker.at),
   ];
   const known = dates
     .filter((value): value is string => Boolean(value))
-    .map((value) => Date.parse(value))
+    .map((value) => timeOf(value, timeZone))
     .filter((time) => Number.isFinite(time) && time < end);
   const day = 86_400_000;
   const first = known.reduce((least, time) => Math.min(least, time), end - 30 * day);
@@ -100,18 +102,21 @@ interface Tick {
 }
 
 /** Years by number and the months between them by name; days when the scale is that short. */
-function ticksOf(domain: Domain, locale: string): Tick[] {
-  const ticks = utcTicks(new Date(domain[0]), new Date(domain[1]), 5);
-  const daily = ticks.some((tick) => tick.getUTCDate() !== 1);
+function ticksOf(domain: Domain, { locale, timeZone }: AdminI18n): Tick[] {
+  const [start, end] = domain;
+  const ticks = utcTicks(new Date(start), new Date(end), 5)
+    .map((tick) => ({ tick, time: timeOf(tick.toISOString().slice(0, 10), timeZone) }))
+    .filter(({ time }) => time >= start && time <= end);
+  const daily = ticks.some(({ tick }) => tick.getUTCDate() !== 1);
   const month = new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" });
   const date = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" });
-  return ticks.map((tick, index) => {
+  return ticks.map(({ tick, time }, index) => {
     const year = String(tick.getUTCFullYear());
     let label = month.format(tick);
     if (daily) label = date.format(tick);
     else if (tick.getUTCMonth() === 0) label = year;
     else if (index === 0) label += ` ${year}`;
-    return { left: position(domain, tick.getTime()), label: label.replaceAll(".", "") };
+    return { left: position(domain, time), label: label.replaceAll(".", "") };
   });
 }
 
@@ -130,8 +135,8 @@ function Row({
   timeZone: string;
   onSelect: ((id: string) => void) | undefined;
 }>) {
-  const left = row.from ? position(domain, Date.parse(row.from)) : 0;
-  const right = row.to ? position(domain, Date.parse(row.to)) : 100;
+  const left = row.from ? position(domain, timeOf(row.from, timeZone)) : 0;
+  const right = row.to ? position(domain, timeOf(row.to, timeZone)) : 100;
   const select = () => {
     onSelect?.(row.id);
   };
@@ -170,20 +175,31 @@ function Row({
 
 /** Totals over time as steps, drawn in a box of 100 × 100 that stretches to the track. */
 function Totals({
-  lane,
-  domain,
+  totals,
+  label,
+  domain: [start, end],
   cut,
-}: Readonly<{ lane: TimelineLane; domain: Domain; cut: string }>) {
-  const { locale } = useAdminI18n();
-  const totals = (lane.totals ?? []).filter((entry) => Date.parse(entry.day) < domain[1]);
-  const top = totals.reduce((most, entry) => Math.max(most, entry.total), 1);
-  let line = "";
-  for (const { day, total } of totals) {
-    const x = position(domain, Date.parse(day));
-    line += `${line ? "H" : "M0 100H"}${String(x)}V${String(100 - (total / top) * 100)}`;
-  }
+}: Readonly<{
+  totals: readonly TimelineTotal[];
+  label: TimelineLane["totalLabel"];
+  domain: Domain;
+  cut: string;
+}>) {
+  const { locale, timeZone } = useAdminI18n();
+  // There can be thousands of days, and the date changes many times while it is dragged.
+  const line = useMemo(() => {
+    const steps = totals
+      .map(({ day, total }) => ({ time: timeOf(day, timeZone), total }))
+      .filter(({ time }) => time < end);
+    const top = steps.reduce((most, { total }) => Math.max(most, total), 1);
+    const path = steps.map(({ time, total }) => {
+      const [x, y] = [position([start, end], time), 100 - (total / top) * 100];
+      return `H${String(x)}V${String(y)}`;
+    });
+    return `M0 100${path.join("")}`;
+  }, [totals, timeZone, start, end]);
   const now = totals.findLast((entry) => entry.day <= cut)?.total ?? 0;
-  const text = lane.totalLabel?.(now) ?? new Intl.NumberFormat(locale).format(now);
+  const text = label?.(now) ?? new Intl.NumberFormat(locale).format(now);
   return (
     <div className="qb-record-row qb-record-totals">
       <strong className="qb-record-row-name">{text}</strong>
@@ -197,8 +213,9 @@ function Totals({
   );
 }
 
-/** The percentage of the scale under which one marker covers the next. */
+/** From one marker to the next on the same level: a part of the scale, at least their width. */
 const markerGap = 2;
+const markerWidth = 12;
 
 interface PlacedMarker {
   marker: TimelineMarker;
@@ -207,13 +224,18 @@ interface PlacedMarker {
 }
 
 /** The markers in order. Those that would cover each other go one over the other. */
-function placeMarkers(markers: readonly TimelineMarker[], domain: Domain) {
+function placeMarkers(
+  markers: readonly TimelineMarker[],
+  domain: Domain,
+  gap: number,
+  timeZone: string,
+) {
   const ends: number[] = [];
   const placed = markers
-    .map((marker) => ({ marker, left: position(domain, Date.parse(marker.at)) }))
+    .map((marker) => ({ marker, left: position(domain, timeOf(marker.at, timeZone)) }))
     .sort((a, b) => a.left - b.left)
     .map(({ marker, left }): PlacedMarker => {
-      const free = ends.findIndex((end) => left - end >= markerGap);
+      const free = ends.findIndex((end) => left - end >= gap);
       const level = free === -1 ? ends.length : free;
       ends[level] = left;
       return { marker, left, level };
@@ -239,6 +261,53 @@ function Marker({
   };
   if (marker.href) return <Link href={marker.href} {...props} />;
   return <button type="button" onClick={marker.onOpen} {...props} />;
+}
+
+function Markers({
+  label,
+  markers,
+  kinds,
+  domain,
+}: Readonly<{
+  label: string;
+  markers: readonly TimelineMarker[];
+  kinds: Readonly<Record<string, TimelineMarkerKind>>;
+  domain: Domain;
+}>) {
+  const { timeZone } = useAdminI18n();
+  const track = useRef<HTMLDivElement>(null);
+  const [gap, setGap] = useState(markerGap);
+  useEffect(() => {
+    const element = track.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => {
+      const width = element.clientWidth || Infinity;
+      setGap(Math.max(markerGap, (markerWidth / width) * 100));
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+  const { placed, levels } = placeMarkers(markers, domain, gap, timeZone);
+  return (
+    <div
+      className="qb-record-row qb-record-markers"
+      style={{ "--_qb-levels": levels } as CSSProperties}
+    >
+      <span className="qb-record-row-name">{label}</span>
+      <div ref={track} className="qb-record-track">
+        {placed.map((entry) => (
+          <Marker
+            key={entry.marker.id}
+            placed={entry}
+            levels={levels}
+            kind={kinds[entry.marker.kind]}
+          />
+        ))}
+      </div>
+    </div>
+  );
 }
 
 function Legend({
@@ -309,18 +378,17 @@ export function RecordTimeline({
 }: Readonly<RecordTimelineProps>) {
   const i18n = useAdminI18n();
   const { timeZone } = i18n;
-  const domain = domainOf(lanes, markers, dayEnd(today, timeZone));
+  const domain = domainOf(lanes, markers, dayEnd(today, timeZone), timeZone);
   const firstDay = dayOf(domain[0], timeZone);
   const lastStep = Math.max(1, daysBetween(firstDay, today));
   const cutAt = position(domain, dayEnd(cut, timeZone));
   let align = "center";
   if (cutAt > 90) align = "end";
   if (cutAt < 10) align = "start";
-  const ticks = ticksOf(domain, i18n.locale);
+  const ticks = ticksOf(domain, i18n);
   const used = Object.keys(markerKinds).filter((key) =>
     markers.some((marker) => marker.kind === key),
   );
-  const { placed, levels } = placeMarkers(markers, domain);
   const statuses = new Set(lanes.flatMap((lane) => (lane.rows ?? []).map((row) => row.status)));
   return (
     <div className="qb-record-timeline" style={{ "--_qb-cut": percent(cutAt) } as CSSProperties}>
@@ -365,7 +433,9 @@ export function RecordTimeline({
               <i />
               {lane.label}
             </p>
-            {lane.totals ? <Totals lane={lane} domain={domain} cut={cut} /> : null}
+            {lane.totals ? (
+              <Totals totals={lane.totals} label={lane.totalLabel} domain={domain} cut={cut} />
+            ) : null}
             {lane.rows?.map((row) => (
               <Row
                 key={row.id}
@@ -380,22 +450,12 @@ export function RecordTimeline({
           </div>
         ))}
         {markers.length > 0 ? (
-          <div
-            className="qb-record-row qb-record-markers"
-            style={{ "--_qb-levels": levels } as CSSProperties}
-          >
-            <span className="qb-record-row-name">{markersLabel ?? i18n.t("record.markers")}</span>
-            <div className="qb-record-track">
-              {placed.map((entry) => (
-                <Marker
-                  key={entry.marker.id}
-                  placed={entry}
-                  levels={levels}
-                  kind={markerKinds[entry.marker.kind]}
-                />
-              ))}
-            </div>
-          </div>
+          <Markers
+            label={markersLabel ?? i18n.t("record.markers")}
+            markers={markers}
+            kinds={markerKinds}
+            domain={domain}
+          />
         ) : null}
       </div>
       <Legend

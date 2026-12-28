@@ -45,7 +45,7 @@ function scrollerOf(element: Element): HTMLElement {
 interface Drag {
   scroller: HTMLElement;
   page: HTMLElement | null;
-  /** From the top of the board to the timeline. */
+  /** From the start of what scrolls to the timeline. */
   offset: number;
   /** Height of the page without `offset`. */
   rest: number;
@@ -66,17 +66,16 @@ export function useSteadyTimeline() {
   const canvas = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
 
-  const offset = () => {
+  const offsetIn = (scroller: HTMLElement) => {
     const timeline = board.current?.querySelector(".qb-record-timeline");
-    if (!board.current || !timeline) return 0;
-    return timeline.getBoundingClientRect().top - board.current.getBoundingClientRect().top;
+    return (timeline?.getBoundingClientRect().top ?? 0) + scroller.scrollTop;
   };
   const setHeight = (height: string) => canvas.current?.style.setProperty("min-height", height);
 
   useLayoutEffect(() => {
     if (!drag.current || !canvas.current) return;
     setHeight("");
-    const moved = offset() - drag.current.offset;
+    const moved = offsetIn(drag.current.scroller) - drag.current.offset;
     // A page scrolls by whole pixels.
     const grown = Math.max(0, Math.ceil(moved));
     const { height } = canvas.current.getBoundingClientRect();
@@ -94,17 +93,17 @@ export function useSteadyTimeline() {
     const anchored = scroller === document.documentElement ? document.body : scroller;
     anchored.style.setProperty("overflow-anchor", "none");
     const page = event.currentTarget.closest<HTMLElement>(".qb-record");
-    const start = offset();
+    const start = offsetIn(scroller);
     drag.current = { scroller, page, offset: start, rest: (page?.offsetHeight ?? 0) - start };
     holdHeight(drag.current);
     const events = new AbortController();
     const release = () => {
       events.abort();
       drag.current = null;
-      const before = offset();
+      const before = offsetIn(scroller);
       setHeight("");
       page?.style.removeProperty("min-height");
-      scroller.scrollTop += offset() - before;
+      scroller.scrollTop += offsetIn(scroller) - before;
       anchored.style.removeProperty("overflow-anchor");
     };
     for (const type of ["pointerup", "pointercancel"])

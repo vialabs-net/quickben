@@ -93,8 +93,9 @@ export const fleet: TimelineLane = {
   totalLabel: (total) => `${String(total)} vehicles`,
 };
 
+/** One count for each entry of the totals of the fleet. */
 export const models = [
-  { id: "courier", name: "Northwind Courier", count: 24 },
-  { id: "atlas", name: "Northwind Atlas", count: 13 },
-  { id: "pico", name: "Harbor Pico", count: 9 },
+  { id: "courier", name: "Northwind Courier", counts: [8, 18, 30, 24] },
+  { id: "atlas", name: "Northwind Atlas", counts: [0, 8, 17, 13] },
+  { id: "pico", name: "Harbor Pico", counts: [0, 5, 11, 9] },
 ];

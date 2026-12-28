@@ -726,7 +726,11 @@ export function Customers({
       next={(last) =>
         last?.hasNext ? directoryHref("/api/customers", query, { page: `${last.page + 1}` }) : null
       }
-      load={(address): Promise<CustomersPage> => fetch(address).then((answer) => answer.json())}
+      load={async (address): Promise<CustomersPage> => {
+        const answer = await fetch(address);
+        if (!answer.ok) throw new Error(answer.statusText);
+        return answer.json();
+      }}
       getItemId={(customer) => customer.id}
       row={({ id, name, email, plan, joined }) => ({
         href: `/customers/${id}`,

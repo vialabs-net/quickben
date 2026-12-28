@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { cn } from "../ui/cn";
+import { isEmpty } from "../ui/empty";
 
 import type { ReactNode } from "react";
 
@@ -46,7 +47,7 @@ export function DirectoryIdentity({
   hint?: string;
   details?: readonly ReactNode[];
 }>) {
-  const shown = details?.filter(Boolean) ?? [];
+  const shown = details?.filter((detail) => !isEmpty(detail)) ?? [];
   return (
     <div className="qb-directory-identity">
       {media}

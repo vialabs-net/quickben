@@ -79,7 +79,7 @@ export function VehicleRecord({
   initial,
 }: Readonly<{ initial: { at?: string; role?: string; tab?: string } }>) {
   const i18n = useAdminI18n();
-  const [day, setDay] = useState(isDay(initial.at) ? initial.at : null);
+  const [day, setDay] = useState(isDay(initial.at) && initial.at < today ? initial.at : null);
   const [chosen, setChosen] = useState(initial.role ?? null);
   const [tab, setTab] = useState(tabs.find(({ id }) => id === initial.tab)?.id ?? "files");
   useAddress({ at: day, role: chosen, tab: tab === "files" ? null : tab });
@@ -237,7 +237,11 @@ export function FleetRecord() {
   const i18n = useAdminI18n();
   const [day, setDay] = useState<string | null>(null);
   const cut = day ?? today;
-  const total = fleet.totals?.findLast((entry) => entry.day <= cut)?.total ?? 0;
+  const step = fleet.totals?.findLastIndex((entry) => entry.day <= cut) ?? -1;
+  const total = fleet.totals?.[step]?.total ?? 0;
+  const held = models
+    .map(({ id, name, counts }) => ({ id, name, count: counts[step] ?? 0 }))
+    .filter(({ count }) => count > 0);
   return (
     <RecordPage>
       <RecordBoard
@@ -264,10 +268,16 @@ export function FleetRecord() {
           }
           wires={[{ id: "models", status: "confirmed" }]}
           emphasis="relations"
+          message={held.length === 0 && "No vehicles on this date."}
         >
-          <RecordGroup label="Owner" detail="3 models" color={fleet.color ?? ""} wire="models">
+          <RecordGroup
+            label="Owner"
+            detail={held.length === 1 ? "1 model" : `${String(held.length)} models`}
+            color={fleet.color ?? ""}
+            wire="models"
+          >
             <RecordTiles size="md">
-              {models.map(({ id, name, count }) => (
+              {held.map(({ id, name, count }) => (
                 <RecordCard
                   key={id}
                   title={name}

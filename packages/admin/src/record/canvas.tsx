@@ -81,14 +81,16 @@ export function RecordCanvas({
   }, []);
   // Every render: any of the targets may have moved.
   useLayoutEffect(update);
+  const ids = wires.map((wire) => wire.id).join(" ");
   useEffect(() => {
     if (!column.current) return;
     const observer = new ResizeObserver(update);
-    observer.observe(column.current);
+    for (const target of [column.current, ...column.current.querySelectorAll("[data-wire]")])
+      observer.observe(target);
     return () => {
       observer.disconnect();
     };
-  }, [update]);
+  }, [update, ids]);
 
   const start = geometry.height / 2;
   const drawn = wires.filter((wire) => geometry.ends[wire.id] !== undefined);

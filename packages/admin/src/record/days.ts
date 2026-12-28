@@ -21,7 +21,9 @@ const startOfDay = (day: string) => Date.parse(`${day}T00:00:00Z`);
 
 /** True for a calendar day written `YYYY-MM-DD`. */
 export function isDay(value: unknown): value is string {
-  return typeof value === "string" && dayPattern.test(value) && !Number.isNaN(startOfDay(value));
+  if (typeof value !== "string" || !dayPattern.test(value)) return false;
+  // `2026-02-30` is read as March 2.
+  return !Number.isNaN(startOfDay(value)) && addDays(value, 0) === value;
 }
 
 /** The calendar day of a moment in `timeZone`, as `YYYY-MM-DD`. Days are returned as they are. */
@@ -39,11 +41,28 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((startOfDay(to) - startOfDay(from)) / dayMs);
 }
 
+/** How far the clocks of `timeZone` are ahead of UTC at a moment, in milliseconds. */
+function offsetAt(time: number, timeZone: string): number {
+  return Date.parse(`${wallClock(timeZone).format(time).replace(" ", "T")}Z`) - time;
+}
+
+/** The first moment of `day` in `timeZone`. Clocks that change at midnight repeat or skip an hour. */
+function dayStart(day: string, timeZone: string): number {
+  const utc = startOfDay(day);
+  const before = utc - offsetAt(utc - dayMs, timeZone);
+  const after = utc - offsetAt(utc + dayMs, timeZone);
+  const first = Math.min(before, after);
+  return dayOf(first, timeZone) === day ? first : Math.max(before, after);
+}
+
 /** The last second of `day` in `timeZone`, as a timestamp. */
 export function dayEnd(day: string, timeZone: string): number {
-  const utc = Date.parse(`${day}T23:59:59Z`);
-  const shown = Date.parse(`${wallClock(timeZone).format(utc).replace(" ", "T")}Z`);
-  return utc - (shown - utc);
+  return dayStart(addDays(day, 1), timeZone) - 1000;
+}
+
+/** A moment as a timestamp. Of a day, its first moment in `timeZone`. */
+export function timeOf(value: string, timeZone: string): number {
+  return isDay(value) ? dayStart(value, timeZone) : Date.parse(value);
 }
 
 /** A period with an unknown start (`from`) or no end yet (`to`). ISO dates. */
