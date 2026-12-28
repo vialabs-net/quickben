@@ -1,5 +1,12 @@
 # @quickben/plugin-support
 
+## 0.4.13
+
+### Patch Changes
+
+- 2515525: `casesOf(qb, person)` returns the last cases of a person, for their page in the app.
+- @quickben/plugin-templates@0.4.13
+
 ## 0.4.12
 
 ### Patch Changes
