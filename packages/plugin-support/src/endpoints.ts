@@ -391,7 +391,7 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
   ];
 
   const { inbox } = state;
-  const received = inbox && [
+  const inbound = inbox && [
     defineEndpoint({
       method: "POST",
       path: "/support/inbound",
@@ -411,6 +411,9 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
         }
       },
     }),
+  ];
+
+  const received = (inbox ?? state.files) && [
     defineEndpoint({
       ...base,
       method: "GET",
@@ -497,6 +500,7 @@ export function supportEndpoints(state: SupportState): AnyEndpoint[] {
   return [
     ...incidents,
     ...messages,
+    ...(inbound ?? []),
     ...(received ?? []),
     ...(opens ?? []),
     ...catalog,

@@ -20,22 +20,31 @@ export const startDeadlines = (terms: Terms, now: Date, clock: Clock): Deadlines
   solution: { dueAt: iso(clock.after(now, minutes(terms.solutionMinutes))) },
 });
 
-/** The person wrote: an answer is due, counted from now. */
-export const startResponse = (
-  deadlines: Deadlines,
+export const isPending = (deadline: Deadline | undefined): boolean =>
+  deadline !== undefined && !deadline.metAt;
+
+/**
+ * The person wrote: an answer is due, counted from now or, when they already waited for one, from
+ * then. It takes the place of the first answer.
+ */
+export function startResponse(
+  { firstResponse, response, ...others }: Deadlines,
   { firstResponseMinutes }: Terms,
   now: Date,
   clock: Clock,
-): Deadlines => ({
-  ...deadlines,
-  response: {
-    dueAt: iso(clock.after(now, minutes(firstResponseMinutes))),
-    startedAt: iso(now),
-  },
-});
-
-export const isPending = (deadline: Deadline | undefined): boolean =>
-  deadline !== undefined && !deadline.metAt;
+): Deadlines {
+  const due = iso(clock.after(now, minutes(firstResponseMinutes)));
+  const isRunning = (deadline?: Deadline) => isPending(deadline) && !deadline?.missedAt;
+  const waiting = [firstResponse, response].filter(isRunning).map((deadline) => deadline?.dueAt);
+  return {
+    ...others,
+    ...(firstResponse && !isRunning(firstResponse) ? { firstResponse } : {}),
+    response: {
+      dueAt: waiting.reduce<string>((first, at) => (at && at < first ? at : first), due),
+      startedAt: iso(now),
+    },
+  };
+}
 
 /** Whether the person wrote after `at` and has no answer. */
 export const wroteAfter = ({ response }: Deadlines, at: string | null = null): boolean =>
@@ -126,6 +135,17 @@ export function meetDeadlines(
     ]),
   );
 }
+
+/** The answer of `at` did not arrive: what it met is due again, and there is nothing to wait for. */
+export const undoAnswer = (deadlines: Deadlines, at: string): Deadlines =>
+  Object.fromEntries(
+    entriesOf(deadlines)
+      .filter(([kind]) => kind !== "review")
+      .map(([kind, { metAt, ...deadline }]) => [
+        kind,
+        metAt && metAt !== at ? { ...deadline, metAt } : deadline,
+      ]),
+  );
 
 /** Mark the ones that passed, with who has to know. Returns them too, to record each one once. */
 export function missDeadlines(

@@ -13,7 +13,7 @@ import {
 } from "@quickben/plugin-templates/email";
 
 import { ACTIONS, INCIDENTS } from "./collections";
-import { meetDeadlines, startReview, wroteAfter } from "./deadlines";
+import { meetDeadlines, startReview, undoAnswer, wroteAfter } from "./deadlines";
 import { report, SupportError } from "./errors";
 import { giveReplyCode, replyToOf } from "./inbox";
 import { assertKnown, assertRead, assertReopens, invalid, takeIfFree } from "./incidents";
@@ -186,7 +186,7 @@ async function record(
       throw new SupportError("incomplete", `No value for ${missing.join(", ")}`, { missing });
     }
     const channel = channelOf(qb, reply.channel);
-    const reachable = await channel.availability(change.incident, qb);
+    const reachable = await channel.availability(change.incident, tx);
     if (!reachable.available) {
       throw new SupportError("no_recipient", localize(reachable.reason), {
         text: reachable.reason,
@@ -535,6 +535,50 @@ export async function readFailed(qb: Quickben, { id, openedAt }: IncidentRecord)
     bounced: content.bounced ?? false,
     unknown: outcomeOf(last) === "unknown",
   };
+}
+
+/** What a provider says of a message that it took and did not deliver. */
+export interface Undelivered {
+  /** Id of the channel. */
+  readonly channel: string;
+  /** The id that `send` returned. */
+  readonly id: string;
+  readonly error: string;
+}
+
+/**
+ * Say that a message did not arrive, when the provider tells it after `send`. `false` when support
+ * did not send it, or already knows.
+ */
+export async function reportUndelivered(
+  qb: Quickben,
+  { channel, id, error }: Undelivered,
+): Promise<boolean> {
+  const where = { providerId: { eq: id }, type: { eq: channel }, state: { eq: "sent" } };
+  const sent = await first<ActionRecord>(qb, ACTIONS, where);
+  if (!sent) return false;
+  return changeIncident(qb, sent.incident, async (change) => {
+    const action = await first<ActionRecord>(change.qb, ACTIONS, where);
+    if (!action) return false;
+    const { incident } = change;
+    const content = { ...action.content, bounced: true };
+    const fields = { state: "failed", error, content } as const;
+    await change.qb.update(ACTIONS, action.id, fields, system);
+    const { author: kind, authorId, authorName: name } = action;
+    change.log({ kind, id: authorId, name }, "send_failed", {
+      body: content.text ?? "",
+      data: { ...messageData(action), error, bounced: true },
+    });
+    if (!(await readFailed(change.qb, incident))) return true;
+    change.set({
+      undelivered: channel,
+      ...(incident.status === "waiting" && {
+        status: "in_progress",
+        deadlines: undoAnswer(incident.deadlines, action.finishedAt ?? ""),
+      }),
+    });
+    return true;
+  });
 }
 
 /** `pending`: it did not leave, and the same request sends it. */

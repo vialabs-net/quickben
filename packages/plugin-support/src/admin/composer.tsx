@@ -331,7 +331,7 @@ function MessageBox({
   if (!isEmail && !state?.address) {
     const email = channels.find(({ format }) => format === "email");
     const question = data.find(({ key }) => key === "phone")?.ask;
-    const canAsk = email && question && !incident.phone;
+    const canAsk = email && question && !incident.phone && !channel.answersOnly;
     return (
       <Outcome
         icon={MessageCircleOff}
@@ -396,6 +396,11 @@ function MessageBox({
           >
             {t("composer.take")}
           </ActionButton>
+        </p>
+      )}
+      {state?.until && (
+        <p className="qbs-composer-notice">
+          {t("composer.until", { when: moment(i18n, state.until, new Date()) })}
         </p>
       )}
       {isEmail && (

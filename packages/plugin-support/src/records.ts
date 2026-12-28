@@ -194,7 +194,7 @@ export interface Opened {
   readonly hidden?: boolean;
 }
 
-/** A file of an email the person sent. Without `file`, only its name was kept. */
+/** A file the person sent. Without `file`, only its name was kept. */
 export interface ReceivedFile {
   readonly name: string;
   readonly size: number;
@@ -205,12 +205,15 @@ export interface ReceivedFile {
 /** `data` of a `received` event. */
 export interface ReceivedData {
   readonly channel: string;
+  /** Empty in a chat. */
   readonly subject: string;
+  /** The phone to answer to, in a chat. */
+  readonly address?: string;
   /** What the person did not write now: the earlier messages and the signature. */
   readonly quoted?: string;
   /** Part of the text is missing. */
   readonly cut?: boolean;
-  /** The address it came from, when it is not the one of the incident. */
+  /** The address or the phone it came from, when it is not the one of the incident. */
   readonly from?: string;
   /** Neither SPF nor DKIM confirms the sender. */
   readonly unconfirmed?: boolean;

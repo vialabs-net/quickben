@@ -7,7 +7,7 @@ import { workdayMinutes } from "./hours";
 import { cleanFacts, clockOf, isDefined, isSender, memberOf, stateOf, timeZoneOf } from "./options";
 import { deadlineKinds, isContact } from "./records";
 import { readDraft, readFailed, variablesOf } from "./replies";
-import { all, first, system } from "./store";
+import { all, first, ofSame, system } from "./store";
 
 import type { Named, SupportState } from "./options";
 import type { Related, Subject } from "./process";
@@ -69,13 +69,16 @@ export async function readOptions(qb: Quickben, user: QuickbenUser): Promise<Sup
     closing: state.closing
       ? { subject: state.closing.subject, body: textToDocument(state.closing.text) }
       : null,
-    channels: [...state.channels.values()].map(({ id, label, format, group = false, notice }) => ({
-      id,
-      label,
-      format,
-      group,
-      notice: notice?.(qb) ?? null,
-    })),
+    channels: [...state.channels.values()].map(
+      ({ id, label, format, group = false, answersOnly = false, notice }) => ({
+        id,
+        label,
+        format,
+        group,
+        answersOnly,
+        notice: notice?.(qb) ?? null,
+      }),
+    ),
     people: state.people !== undefined,
     images: state.images !== undefined,
     brand: { name: state.brand.name, color: emailColor(state.brand) },
@@ -270,12 +273,10 @@ async function relatedOf(qb: Quickben, where: object) {
 /** The last cases of a person, newest first, for their page in the app. `person` is the id of `subject.person`. */
 export const casesOf = (qb: Quickben, person: string) => relatedOf(qb, { person: { eq: person } });
 
-function othersWhere({ id, subject, person }: IncidentRecord) {
-  return {
-    id: { ne: id },
-    or: [{ subject: { eq: subject } }, ...(person ? [{ person: { eq: person } }] : [])],
-  };
-}
+const othersWhere = ({ id, subject, person }: IncidentRecord) => ({
+  id: { ne: id },
+  ...ofSame(subject, person),
+});
 
 async function channelsOf(qb: Quickben, incident: IncidentRecord) {
   const { channels } = stateOf(qb);
@@ -283,8 +284,8 @@ async function channelsOf(qb: Quickben, incident: IncidentRecord) {
     [...channels.values()].map(async ({ id, availability }) => {
       const state = await availability(incident, qb);
       return state.available
-        ? { id, address: state.address, reason: null }
-        : { id, address: null, reason: state.reason };
+        ? { id, address: state.address, reason: null, until: state.until ?? null }
+        : { id, address: null, reason: state.reason, until: null };
     }),
   );
 }

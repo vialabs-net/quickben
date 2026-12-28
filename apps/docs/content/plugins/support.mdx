@@ -207,6 +207,7 @@ For anything else, `detect` takes a function that returns observations, or a lis
 | `relatedLink`   | shows the id               | Link to the record of a case or of a datum. With `null` the record is hidden, and the datum has no link.                        |
 | `images`        | off                        | Upload images for the emails. See below.                                                                                        |
 | `inbox`         | off                        | Receive the answers to the emails, each one in its case. See below.                                                             |
+| `files`         | keeps no files             | Keep what people send: `getFiles` of `@quickben/plugin-files`, with a rule named `support-attachment` to a private store.       |
 | `openTracking`  | off                        | `{ publicUrl }`: know when a person opens an email. See below.                                                                  |
 | `onChange`      | none                       | Called after each change a person makes, for your audit log. An error is logged: the change is already done.                    |
 
@@ -284,6 +285,58 @@ Every message needs the action of a person. A message to a group goes to at most
 
 Nobody can close a case while a message to that person is leaving. When the person writes something that the screen does not show yet, support cannot answer or close the case until it does.
 
+## Chats
+
+In a chat such as WhatsApp only the person can start, and support has some hours to answer. `chatChannel` counts them from the last message of the person: 24 hours, or `window`. The screen says until when support can answer.
+
+```ts filename="lib/support-chat.ts"
+import { chatChannel, receiveMessage } from "@quickben/plugin-support";
+
+import type { Quickben } from "@quickben/core";
+
+declare function sendChat(to: string, text: string): Promise<string>;
+
+/** One of the `channels` of `support()`. */
+export const chat = chatChannel({
+  id: "whatsapp",
+  label: "WhatsApp",
+  send: async ({ to, text }) => ({ status: "sent", id: await sendChat(to, text) }),
+});
+
+/** For the webhook of the provider, after it checks the signature. */
+export const receive = (qb: Quickben, message: { id: string; from: string; text: string }) =>
+  receiveMessage(qb, {
+    ...message,
+    channel: chat.id,
+    incident: {
+      process: "orders",
+      subject: { key: `phone:${message.from}`, phone: message.from, origin: chat.id },
+    },
+  });
+```
+
+`receiveMessage` saves the message in the first of these cases:
+
+| Case                                     | When                                                                 |
+| ---------------------------------------- | -------------------------------------------------------------------- |
+| The one that last talked with that phone | It is open, or was resolved in the last 7 days. Then it opens again. |
+| The last one that the person has open    | `incident.subject` says who they are.                                |
+| A new one, without a cause               | The message has `incident`.                                          |
+| None: it returns `null`                  | The message has no `incident`. Your app decides what to do with it.  |
+
+| Field of the message  | Purpose                                                                                                                                                                          |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                  | The id the provider gave it. The same message is saved once.                                                                                                                     |
+| `from`                | The phone, as `send` takes it.                                                                                                                                                   |
+| `text`, `at`          | What the person wrote, and when.                                                                                                                                                 |
+| `files`               | `{ name, bytes }` of each file. With the option `files`, up to 20 images, sound, video and PDF files are kept.                                                                   |
+| `incident`            | The case to open: `process`, `subject`, `facts`, `data` and `summary`. The default summary is the start of the text.                                                             |
+| `incident.identified` | `true` when the message says who wrote it, for example with a code that your app put in it. It goes to a case of that person, also when the phone last talked about another one. |
+
+A new case stays as new until someone takes it. A person who insists does not delay the deadline of the answer. `receiveMessage` throws while the message is not saved: call it again, for example from a queue.
+
+Some providers say later that a message did not arrive. Give that to `reportUndelivered(qb, { channel, id, error })`, with the `id` that `send` returned. The case is in progress again, with the deadline it had.
+
 ## Answers by email
 
 With `inbox`, each case has its own reply address, such as `case-<code>@reply.example.com`. The code is random and never changes. Your email provider posts what arrives there to `POST /support/inbound`:
@@ -309,22 +362,22 @@ export const inbox = {
 | `forwardTo` | required           | The mailbox of the team, in another domain.                                                       |
 | `name`      | name of the brand  | Name of the reply address.                                                                        |
 | `email`     | the config `email` | Sends the emails without a case to `forwardTo`.                                                   |
-| `files`     | keeps no files     | `getFiles` of `@quickben/plugin-files`. Add a rule named `support-attachment` to a private store. |
+| `files`     | the option `files` | `getFiles` of `@quickben/plugin-files`. Add a rule named `support-attachment` to a private store. |
 
-| An email                                               | What happens                                                                                                             |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| From a person                                          | Added to the history. The case is in progress, and an answer is due from then.                                           |
-| To a resolved case                                     | The case opens again.                                                                                                    |
-| To a case joined with another                          | It goes to the one that stayed.                                                                                          |
-| From another address, or not confirmed                 | Added, with a notice. The data of the person does not change.                                                            |
-| An automatic reply or a bounce                         | Added. The case does not change.                                                                                         |
-| With files                                             | Up to 20 images, HEIC too, and PDF files are kept, by their first bytes. Up to 30 are named, and the others are counted. |
-| Very long, or with images inside its HTML              | Its beginning and its end are kept, with a notice.                                                                       |
-| Delivered twice                                        | Added once.                                                                                                              |
-| Without a case, or its person was erased               | Sent to `forwardTo`, with the person in `Reply-To`. Automatic replies are discarded, with a line in the log.             |
-| That cannot be read: see its limits below              | Its sender and its subject are sent to `forwardTo`.                                                                      |
-| When 10 others are being read                          | The endpoint answers with `503`, so the provider delivers it later.                                                      |
-| Not saved, for any error, or without a valid signature | The endpoint answers with `503`, so the provider delivers it again. The log gets the name of the error, never the email. |
+| An email                                               | What happens                                                                                                                          |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| From a person                                          | Added to the history. The case is in progress, and an answer is due from then.                                                        |
+| To a resolved case                                     | The case opens again.                                                                                                                 |
+| To a case joined with another                          | It goes to the one that stayed.                                                                                                       |
+| From another address, or not confirmed                 | Added, with a notice. The data of the person does not change.                                                                         |
+| An automatic reply or a bounce                         | Added. The case does not change.                                                                                                      |
+| With files                                             | Up to 20 images, HEIC too, sound, video and PDF files are kept, by their first bytes. Up to 30 are named, and the others are counted. |
+| Very long, or with images inside its HTML              | Its beginning and its end are kept, with a notice.                                                                                    |
+| Delivered twice                                        | Added once.                                                                                                                           |
+| Without a case, or its person was erased               | Sent to `forwardTo`, with the person in `Reply-To`. Automatic replies are discarded, with a line in the log.                          |
+| That cannot be read: see its limits below              | Its sender and its subject are sent to `forwardTo`.                                                                                   |
+| When 10 others are being read                          | The endpoint answers with `503`, so the provider delivers it later.                                                                   |
+| Not saved, for any error, or without a valid signature | The endpoint answers with `503`, so the provider delivers it again. The log gets the name of the error, never the email.              |
 
 Emails are read one at a time, in a thread of `node:worker_threads`, so a huge one does not stop the app:
 
@@ -337,9 +390,9 @@ Emails are read one at a time, in a thread of `node:worker_threads`, so a huge o
 
 On a server without threads, or when a bundler leaves out `mail-thread.js`, the app itself reads them, without the limits of time and memory, and logs it. Turbopack includes the file, and webpack does not.
 
-The screens show the text of an email, never its HTML, and its JPEG, PNG, WebP and GIF photos. The other files are links. The earlier messages are folded. The answer proposes the subject of the last email, after `Re:`.
+The screens show the text of an email, never its HTML, and its JPEG, PNG, WebP and GIF photos. They play its sound and its videos. The other files are links. The earlier messages are folded. The answer proposes the subject of the last email, after `Re:`.
 
-If your app sends a `Content-Security-Policy`, allow `blob:` in `img-src` to see the photos. Without it, they are links too.
+If your app sends a `Content-Security-Policy`, allow `blob:` in `img-src` to see the photos and in `media-src` to play the rest. Without it, they are links too.
 
 A person who wrote and waits for an answer is left out of the messages for a group.
 

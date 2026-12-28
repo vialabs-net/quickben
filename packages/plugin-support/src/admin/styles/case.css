@@ -244,7 +244,7 @@
   margin-block: 4px 2px;
   aspect-ratio: 4 / 3;
 }
-.qbs-link + .qbs-photo {
+:is(p, .qbs-link) + :is(.qbs-photo, .qbs-player) {
   margin-top: 10px;
 }
 .qbs-photo > * {
@@ -274,6 +274,25 @@
 .qbs-bubble-row .qbs-link span {
   color: inherit;
   font-size: inherit;
+}
+.qbs-player {
+  width: 300px;
+  max-width: 100%;
+  height: 40px;
+  margin-block: 4px 2px;
+}
+.qbs-player[data-type="video"] {
+  height: auto;
+  aspect-ratio: 1;
+}
+.qbs-player > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+}
+.qbs-player > video {
+  background: #000;
 }
 
 /* Panel */
