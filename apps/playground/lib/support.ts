@@ -385,14 +385,14 @@ export async function seedSupport(qb: Quickben): Promise<void> {
   if ((await qb.count("support-incidents", {}, system)) > 0) return;
   for (let ago = 648; ago > 0; ago -= 36) await runSupport(qb, hoursAgo(ago));
   await runSupport(qb);
-  const [hedy] = who(["s12"]).values();
-  if (!hedy) return;
+  const [writer] = who(["s11"]).values();
+  if (!writer) return;
   await receiveMessage(qb, {
     channel: "chat",
     id: "demo",
-    from: hedy.subject.phone ?? "555-0199",
-    text: "Hi, I need help with my order.\nI got: The card was declined",
+    from: writer.subject.phone ?? "555-0199",
+    text: "Hi, I need help with my order.\nI got: This address is not valid",
     at: hoursAgo(1),
-    incident: { ...hedy, process: "orders", identified: true },
+    incident: { ...writer, process: "orders", identified: true },
   });
 }
