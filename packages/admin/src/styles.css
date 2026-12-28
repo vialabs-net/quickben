@@ -44,7 +44,9 @@
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme) prefix(qb);
 @import "tailwindcss/utilities.css";
+@import "./directory/directory.css";
 @import "./kanban/kanban.css";
+@import "./record/record.css";
 @source "./";
 
 /* Every semantic utility, so plugin pages can use them even where the admin does not. */
@@ -196,7 +198,11 @@
    * `--qb-select-chevron`), so it follows the theme and light/dark. 10px × 5px, at
    * `--qb-select-chevron-inset` from the inline end; the start padding is the same inset.
    */
-  .qb-root :where(select:not([multiple], [size]:not([size="0"], [size="1"]))) {
+  .qb-root
+    :where(
+      select:not([multiple], [size]:not([size="0"], [size="1"])),
+      .qb-directory-menu > summary
+    ) {
     appearance: none;
     padding-inline: var(--qb-select-chevron-inset) var(--qb-select-chevron-space);
     background-image:
@@ -221,7 +227,11 @@
         calc(var(--qb-select-chevron-inset) + 5px - var(--_qb-select-first-offset, 5px)) center;
   }
 
-  .qb-root :where(select:not([multiple], [size]:not([size="0"], [size="1"])):dir(rtl)) {
+  .qb-root
+    :where(
+      select:not([multiple], [size]:not([size="0"], [size="1"])),
+      .qb-directory-menu > summary
+    ):dir(rtl) {
     background-position:
       var(--_qb-select-side, left)
         calc(var(--qb-select-chevron-inset) + var(--_qb-select-first-offset, 0px)) center,
@@ -416,7 +426,6 @@
  */
 :where(.qb-viewer) {
   --qb-viewer-height: min(80dvh, 56rem);
-  --qb-viewer-panel-width: 17rem;
   border: 1px solid var(--qb-border);
   border-radius: var(--qb-card-radius);
   background: var(--qb-surface);
@@ -784,7 +793,7 @@
 
 @container (min-width: 48rem) {
   .qb-viewer-body[data-details="open"] {
-    grid-template-columns: minmax(0, 1fr) var(--qb-viewer-panel-width);
+    grid-template-columns: minmax(0, 1fr) var(--qb-viewer-panel-width, 17rem);
   }
 
   .qb-viewer-panel {

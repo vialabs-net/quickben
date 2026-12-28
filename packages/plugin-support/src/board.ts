@@ -257,6 +257,9 @@ async function relatedOf(qb: Quickben, where: object) {
   }));
 }
 
+/** The last cases of a person, newest first, for their page in the app. `person` is the id of `subject.person`. */
+export const casesOf = (qb: Quickben, person: string) => relatedOf(qb, { person: { eq: person } });
+
 function othersWhere({ id, subject, person }: IncidentRecord) {
   return {
     id: { ne: id },

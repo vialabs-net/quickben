@@ -45,10 +45,12 @@ describe("select base styles in the built CSS", () => {
     base = layer(css, "base");
   }, 30_000);
 
-  const single = `.qb-root :where(select:not([multiple],[size]:not([size="0"],[size="1"])))`;
+  const single = `select:not([multiple],[size]:not([size="0"],[size="1"]))`;
+  /** The menus of a directory look like a select. */
+  const arrow = `:where(${single},.qb-directory-menu>summary)`;
 
   it("hide the native arrow and draw a chevron in the theme color, in the base layer", () => {
-    const rule = declarations(base, single);
+    const rule = declarations(base, `.qb-root ${arrow}`);
     expect(rule).toContain("appearance:none");
     expect(rule).toContain(
       "padding-inline:var(--qb-select-chevron-inset) var(--qb-select-chevron-space)",
@@ -61,10 +63,7 @@ describe("select base styles in the built CSS", () => {
   });
 
   it("put the chevron at the start edge in right-to-left text", () => {
-    const rule = declarations(
-      base,
-      `.qb-root :where(select:not([multiple],[size]:not([size="0"],[size="1"])):dir(rtl))`,
-    );
+    const rule = declarations(base, `.qb-root ${arrow}:dir(rtl)`);
     expect(rule).toContain("background-position:var(--_qb-select-side,left)");
     expect(declarations(base, ":where([dir=rtl])")).toContain("--_qb-select-side:left");
     expect(declarations(base, ":where([dir=ltr])")).toContain("--_qb-select-side:right");
@@ -72,7 +71,7 @@ describe("select base styles in the built CSS", () => {
 
   it("restores the native arrow in forced colors", () => {
     const forced = base.slice(base.indexOf("@media (forced-colors:active)"));
-    const rule = declarations(forced, single);
+    const rule = declarations(forced, `.qb-root :where(${single})`);
     expect(rule).toContain("appearance:auto");
     expect(rule).toContain("background-image:none");
   });

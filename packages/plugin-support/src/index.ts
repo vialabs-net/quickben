@@ -23,7 +23,7 @@ export {
 } from "./incidents";
 export { createCause, listCauses, mergeCauses, readCause, updateCause } from "./causes";
 export { previewReply, sendGroupReply, sendReply, sendTest } from "./replies";
-export { readBoard, readIncident, readTeam } from "./board";
+export { casesOf, readBoard, readIncident, readTeam } from "./board";
 export { SupportError } from "./errors";
 export {
   documentToText,

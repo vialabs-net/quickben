@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   addNote,
   assignIncident,
+  casesOf,
   closeIncident,
   confirmCause,
   createCause,
@@ -330,6 +331,19 @@ describe("what the screens read", () => {
     });
     expect(detail.events.map(({ type }) => type)).toEqual(["past", "opened"]);
     expect(detail.deadlines.map(({ kind }) => kind)).toEqual(["firstResponse", "solution"]);
+  });
+
+  it("lists the last cases of a person", async () => {
+    const { qb, shop, id } = await withIncident();
+    shop.order("u2", "rejected");
+    await runSupport(qb);
+    await closeIncident(qb, id, "Done", actor);
+    await createIncident(qb, { process: "returns", person: "u1", summary: "A refund" }, actor);
+    expect(await casesOf(qb, "u1")).toMatchObject([
+      { process: "returns", status: "new", cause: "Unclassified" },
+      { id, status: "resolved", cause: "The payment was rejected" },
+    ]);
+    expect(await casesOf(qb, "nobody")).toEqual([]);
   });
 
   it("hides the record when the app has no page for it", async () => {

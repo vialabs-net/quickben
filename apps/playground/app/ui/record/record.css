@@ -1,0 +1,27 @@
+/* `color-scheme` is set here, not inline: Next.js lowers `light-dark()` for older browsers. */
+.record-page {
+  color-scheme: light;
+  display: grid;
+  gap: 2rem;
+  max-width: 82rem;
+  margin: auto;
+  padding: 1.5rem clamp(0.875rem, 3vw, 2rem) 4rem;
+}
+
+.record-page .record-plate {
+  border: 1px solid var(--qb-border-strong);
+  border-radius: var(--qb-radius);
+  padding: 0.25rem 0.625rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.record-page .record-picture {
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: var(--qb-selected);
+  color: var(--qb-accent);
+}

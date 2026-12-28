@@ -403,6 +403,248 @@ Set them, the border or the radius from one class of yours on the viewer: `<Medi
 
 Keys in the document area: `+` and `-` zoom, `0` fits. The labels follow the admin locale; outside the admin, wrap the viewer in `AdminI18nProvider` (`@quickben/admin/i18n`).
 
+## Directory
+
+`@quickben/admin/directory` is a list page: a search box, filters and order in the header of the table, and rows that load as the reader scrolls. It needs [`swr`](https://swr.vercel.app) installed. `swr` is an optional peer dependency because only this entry uses it.
+
+```sh
+pnpm add swr
+```
+
+The filters are the query of the address. The page reads them on the server and gives the first rows to a client component of yours:
+
+```tsx
+import "@quickben/admin/styles.css";
+
+import { Directory, directoryHref, directoryOrder } from "@quickben/admin/directory";
+
+import { Customers } from "./customers";
+
+const order = [
+  { value: "joined", label: "Joined", direction: "desc" },
+  { value: "name", label: "Name" },
+] as const;
+
+export default async function CustomersPage({
+  searchParams,
+}: Readonly<{ searchParams: Promise<Record<string, string>> }>) {
+  const { search, plan, ...params } = await searchParams;
+  const query = { search, plan, ...directoryOrder(order, params) };
+  const first = await fetch(directoryHref("https://api.example.com/customers", query));
+  return (
+    <Directory title="Customers">
+      <Customers
+        key={JSON.stringify(query)}
+        order={order}
+        query={query}
+        initial={await first.json()}
+      />
+    </Directory>
+  );
+}
+```
+
+```tsx
+"use client";
+
+import { directoryHref, DirectoryIdentity, DirectoryResults } from "@quickben/admin/directory";
+
+import type { DirectoryOrderOption, DirectoryQuery } from "@quickben/admin/directory";
+
+interface CustomersPage {
+  items: { id: string; name: string; email: string; plan: string; joined: string }[];
+  page: number;
+  hasNext: boolean;
+}
+
+const plans = [
+  { value: "free", label: "Free" },
+  { value: "team", label: "Team" },
+];
+
+export function Customers({
+  order,
+  query,
+  initial,
+}: Readonly<{
+  order: readonly DirectoryOrderOption[];
+  query: DirectoryQuery;
+  initial: CustomersPage;
+}>) {
+  return (
+    <DirectoryResults
+      columns={[
+        { label: "Customer", width: "40%" },
+        { label: "Plan", filter: { name: "plan", label: "Plan", options: plans } },
+        { label: "Joined", order: "joined" },
+      ]}
+      filters={{
+        action: "/customers",
+        label: "Filter customers",
+        query,
+        search: { name: "search", label: "Search by name" },
+        order,
+      }}
+      initial={initial}
+      next={(last) =>
+        last?.hasNext ? directoryHref("/api/customers", query, { page: `${last.page + 1}` }) : null
+      }
+      load={(address): Promise<CustomersPage> => fetch(address).then((answer) => answer.json())}
+      getItemId={(customer) => customer.id}
+      row={({ id, name, email, plan, joined }) => ({
+        href: `/customers/${id}`,
+        openLabel: `Open ${name}`,
+        cells: [
+          <DirectoryIdentity key="name" title={name} href={`/customers/${id}`} details={[email]} />,
+          plan,
+          joined,
+        ],
+      })}
+      count={(shown) => `${shown} customers`}
+      empty="No customers match these filters."
+    />
+  );
+}
+```
+
+`key` starts the list again from `initial` when the filters change. When `load` rejects, the list offers to try again.
+
+| Export                              | Use                                                                               |
+| ----------------------------------- | --------------------------------------------------------------------------------- |
+| `Directory`                         | The page: the title, `aside` at the end of the header, and the list.              |
+| `DirectoryResults`                  | Filters, rows and the count under them.                                           |
+| `DirectoryIdentity`                 | The first cell: a picture, the name with its link and a line of details.          |
+| `DirectoryStatus`                   | A state with a dot. `tone` is `success`, `warning` or `neutral`.                  |
+| `directoryOrder(options, params)`   | The `sort` and `dir` of the address. Without a valid one, the first option.       |
+| `directoryHref(path, query, other)` | An address with `other` over the query. Empty values are left out.                |
+| `useDirectoryMenuOpen()`            | In a filter of your own: whether its menu is open, to load its options only then. |
+
+| Prop of `DirectoryResults` | Purpose                                                                                      |
+| -------------------------- | -------------------------------------------------------------------------------------------- |
+| `columns[].filter`         | A list of `options`, or `children` with your controls. Their names are the query parameters. |
+| `columns[].order`          | The value of `filters.order` that orders by this column. The header becomes a link.          |
+| `columns[].wide`           | On a phone, where each row is a card, the column takes a whole line.                         |
+| `filters`                  | Omit it to show only the rows, for example in a tab of another page.                         |
+| `initial`                  | The first page, or `null` to load it in the browser.                                         |
+| `row(item, previous)`      | `previous` is the page before the one of the item, for a link that comes back to it.         |
+| `count(shown, last)`       | The text under the rows. `last` is the last page loaded, for a total.                        |
+
+An item that comes in two pages is shown once. Set `--qb-directory-inset` on an element around the rows to change the space at their sides.
+
+## Record
+
+`@quickben/admin/record` builds the page of a record that has relations with a start and an end: who owns a vehicle, who has a contract. It needs [`d3-time`](https://d3js.org/d3-time) installed, an optional peer dependency for the marks of the time scale.
+
+```sh
+pnpm add d3-time
+```
+
+```tsx
+"use client";
+
+import {
+  phaseAt,
+  RecordBoard,
+  RecordCanvas,
+  RecordCard,
+  RecordHeader,
+  RecordInspector,
+  RecordPage,
+  RecordSubject,
+  RecordTimeline,
+} from "@quickben/admin/record";
+import { useState } from "react";
+
+interface Owner {
+  id: string;
+  label: string;
+  /** Null when nobody knows. */
+  from: string | null;
+  /** Null when it is not over. */
+  to: string | null;
+}
+
+export function Vehicle({ today, owners }: Readonly<{ today: string; owners: Owner[] }>) {
+  const [day, setDay] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const cut = day ?? today;
+  const current = owners.filter((owner) => phaseAt(owner, cut, "UTC") === "current");
+  const selected = owners.find(({ id }) => id === chosen) ?? current[0];
+  return (
+    <RecordPage>
+      <RecordHeader title="Northwind Courier 2.0" meta={["2026", "Blue"]} />
+      <RecordBoard
+        title="Owners"
+        cut={{ day: cut, today, onChange: setDay }}
+        inspector={
+          selected && (
+            <RecordInspector
+              label="Selected owner"
+              kicker="Owner"
+              title={selected.label}
+              facts={[["Since", selected.from]]}
+            />
+          )
+        }
+      >
+        <RecordCanvas
+          stage={<RecordSubject title="Northwind Courier 2.0" />}
+          wires={current.map(({ id }) => ({ id, selected: id === selected?.id }))}
+        >
+          {current.map(({ id, label, from }) => (
+            <RecordCard
+              key={id}
+              wire={id}
+              kicker="Owner"
+              note={from}
+              title={label}
+              selected={id === selected?.id}
+              onSelect={() => setChosen(id)}
+            />
+          ))}
+        </RecordCanvas>
+        <RecordTimeline
+          title="History"
+          lanes={[{ id: "owner", label: "Owner", color: "#2563eb", rows: owners }]}
+          cut={cut}
+          today={today}
+          onCut={setDay}
+          selectedId={selected?.id}
+          onSelect={setChosen}
+        />
+      </RecordBoard>
+    </RecordPage>
+  );
+}
+```
+
+Days are `YYYY-MM-DD`. The person moves the date with the field, or by dragging the line of the timeline.
+
+| Export                                            | Use                                                                                            |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `RecordPage`, `RecordHeader`                      | The page and its header: link back, mark, title and details.                                   |
+| `RecordStatuses`                                  | States as badges, for the `aside` of the header. Each opens what it speaks of.                 |
+| `RecordBoard`                                     | The relations at a date, with the inspector at the side.                                       |
+| `RecordCanvas`, `RecordSubject`                   | The record, or a picture of it, with a line to each relation in force.                         |
+| `RecordCard`, `RecordGroup`, `RecordTiles`        | One relation; the relations of one kind; cards with a picture, side by side.                   |
+| `RecordTimeline`                                  | Every relation on one scale, with what happened on a date as markers.                          |
+| `RecordInspector`, `RecordSection`, `RecordFacts` | The detail of the selected relation.                                                           |
+| `RecordEvidence`                                  | The sources of a relation, and who disputes it.                                                |
+| `RecordTabs`, `RecordColumns`, `RecordList`       | The rest of the record: tabs, sections side by side and rows.                                  |
+| `RecordMenu`                                      | A list of files by kind, for the `panel` of a [`MediaViewer`](#viewer) entry.                  |
+| `RecordNote`                                      | Text in place of content: loading, nothing to show.                                            |
+| `useAddress(values)`                              | Keeps the date and what is selected in the query of the address.                               |
+| `phaseAt(period, day, timeZone)`                  | Whether the period is `current`, `ended` or `later` on a day.                                  |
+| `dayOf`, `dayEnd`, `dayLabel`                     | The day of a moment in a time zone, the last second of a day, and a day in the admin's locale. |
+
+The `status` of a card or a row is `confirmed`, `proposed` or `disputed`. With too many relations to draw, give a lane `totals` in place of `rows`: `[{ day, total }]`, one for each day with a change.
+
+| Variable                    | Default    | Purpose                                            |
+| --------------------------- | ---------- | -------------------------------------------------- |
+| `--qb-record-canvas-height` | `23.25rem` | Least height of the canvas.                        |
+| `--qb-record-fact-label`    | `5.25rem`  | Width of the labels of `RecordFacts` in rows.      |
+| `--qb-record-scroll-margin` | `1.25rem`  | Space over the tabs when the page scrolls to them. |
+
 ## Limits
 
 - A document with the id `new` cannot be opened (the path is the create form).
