@@ -3,6 +3,7 @@ export { defineProcess } from "./process";
 export { watch } from "./watch";
 export { days, hours, minutes } from "./time";
 export { cleanEmail, defineChannel, emailChannel } from "./channel";
+export { chatChannel, receiveMessage } from "./chat";
 export { defaultVariables, firstName } from "./options";
 export { runSupport } from "./run";
 export { eraseSubject, moveSubject } from "./subjects";
@@ -22,7 +23,7 @@ export {
   setStatus,
 } from "./incidents";
 export { createCause, listCauses, mergeCauses, readCause, updateCause } from "./causes";
-export { previewReply, sendGroupReply, sendReply, sendTest } from "./replies";
+export { previewReply, reportUndelivered, sendGroupReply, sendReply, sendTest } from "./replies";
 export { casesOf, readBoard, readIncident, readTeam } from "./board";
 export { SupportError } from "./errors";
 export {
@@ -80,6 +81,8 @@ export type {
   OutgoingMessage,
   SendResult,
 } from "./channel";
+export type { ChatChannelOptions, InboundIncident, InboundMessage } from "./chat";
+export type { Undelivered } from "./replies";
 export type {
   EmailBrand,
   MessageDocument,

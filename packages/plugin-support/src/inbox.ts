@@ -25,7 +25,7 @@ import type { InboundEmail, Quickben } from "@quickben/core";
 
 const KIND = "support-attachment";
 const MAX_FILES = 20;
-const CUSTOMER: Actor = { kind: "customer" };
+export const CUSTOMER: Actor = { kind: "customer" };
 
 /** What happened with an email. */
 export type Received = "saved" | "repeated" | "forwarded" | "discarded";
@@ -44,9 +44,9 @@ export function replyToOf(qb: Quickben, { replyCode }: IncidentRecord): { replyT
 
 const codeOf = (address: string) => /^<?case-([\da-f]{32})@/i.exec(address)?.[1]?.toLowerCase();
 
-/** The incident of a code now: joined or opened again, but never of another person. */
-async function incidentOf(qb: Quickben, code: string): Promise<IncidentRecord | null> {
-  const start = await first<IncidentRecord>(qb, INCIDENTS, { replyCode: { eq: code } });
+/** The incident that a message goes to now: joined or opened again, but never of another person. */
+export async function incidentNow(qb: Quickben, where: object): Promise<IncidentRecord | null> {
+  const start = await first<IncidentRecord>(qb, INCIDENTS, where);
   let incident = start;
   // The limit is for data changed by hand.
   for (let hop = 0; hop < 50 && incident?.resolution?.type === "duplicate"; hop += 1) {
@@ -62,17 +62,34 @@ async function incidentOf(qb: Quickben, code: string): Promise<IncidentRecord | 
   return incident?.person === start?.person ? incident : null;
 }
 
-/** The type of a file to keep. `sniffMime` leaves HEIC out: most browsers do not show it. */
+const incidentOf = (qb: Quickben, code: string) => incidentNow(qb, { replyCode: { eq: code } });
+
+/** Types that `sniffMime` leaves out, by how the file starts. */
+const starts: readonly (readonly [RegExp, string])[] = [
+  [/^.{4}ftyp(?:hei[cx]|hevc)/s, "image/heic"],
+  [/^.{4}ftypm[is]f1/s, "image/heif"],
+  [/^.{4}ftypM4[AB] /s, "audio/mp4"],
+  [/^.{4}ftypqt {2}/s, "video/quicktime"],
+  [/^.{4}ftyp(?:iso|mp4|avc1|M4V|3gp|MSNV)/s, "video/mp4"],
+  [/^OggS/, "audio/ogg"],
+  [/^RIFF.{4}WAVE/s, "audio/wav"],
+  [/^#!AMR/, "audio/amr"],
+  [/^(?:ID3|\u00FF[\u00F2\u00F3\u00FA\u00FB])/, "audio/mpeg"],
+  [/^\u00FF[\u00F1\u00F9]/, "audio/aac"],
+];
+
+/** The type of a file to keep. */
 const typeOf = (bytes: Uint8Array): string | null => {
-  const start = new TextDecoder("latin1").decode(bytes.subarray(4, 12));
-  if (/^ftyp(hei[cx]|hevc)$/.test(start)) return "image/heic";
-  if (/^ftypm[is]f1$/.test(start)) return "image/heif";
-  const mime = sniffMime(bytes) ?? "";
-  return mime.startsWith("image/") || mime === "application/pdf" ? mime : null;
+  const start = String.fromCodePoint(...bytes.subarray(0, 12));
+  const mime = starts.find(([pattern]) => pattern.test(start))?.[1] ?? sniffMime(bytes) ?? "";
+  return /^(?:image|audio|video)\/|^application\/pdf$/.test(mime) ? mime : null;
 };
 
-async function keepFiles(qb: Quickben, files: Mail["files"]): Promise<ReceivedFile[]> {
-  const library = stateOf(qb).inbox?.files?.(qb);
+export async function keepFiles(
+  qb: Quickben,
+  files: readonly { readonly name: string; readonly bytes: Uint8Array }[],
+): Promise<ReceivedFile[]> {
+  const library = stateOf(qb).files?.(qb);
   const kept: ReceivedFile[] = [];
   try {
     for (const [index, { name, bytes }] of files.entries()) {
@@ -89,7 +106,7 @@ async function keepFiles(qb: Quickben, files: Mail["files"]): Promise<ReceivedFi
 }
 
 export async function deleteFiles(qb: Quickben, files: readonly ReceivedFile[]): Promise<void> {
-  const library = stateOf(qb).inbox?.files?.(qb);
+  const library = stateOf(qb).files?.(qb);
   for (const { file } of files) if (file) await library?.delete(file);
 }
 
@@ -99,7 +116,7 @@ export const filesOf = (events: readonly EventRecord[]): ReceivedFile[] =>
   );
 
 /** The person waits for an answer again. */
-async function takeUp(change: Change, now: Date): Promise<void> {
+export async function takeUp(change: Change, now: Date): Promise<void> {
   const { qb, incident } = change;
   const cause = await causeOf(qb, incident.cause);
   if (incident.status === "resolved") {
@@ -212,7 +229,7 @@ export async function readFile(qb: Quickben, incident: string, id: string): Prom
     where: { incident: { eq: incident }, type: { eq: "received" } },
   });
   const found = filesOf(events).find(({ file }) => file === id);
-  const library = stateOf(qb).inbox?.files?.(qb);
+  const library = stateOf(qb).files?.(qb);
   if (!found || !library) throw new NotFoundError("The file does not exist");
   const { body, mime } = await library.open(id);
   return new Response(body, {

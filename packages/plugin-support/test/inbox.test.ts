@@ -447,28 +447,29 @@ describe.each(databases("support_inbox_test"))("an email from a person on %s", (
     expect(await typesIn(qb, id)).toEqual(["erased"]);
   });
 
-  it("keeps the photos of an iPhone by their brand, and no video", async () => {
+  it("knows a photo, a sound and a video by how they start, not by their name", async () => {
     const { write, received, stored } = await start();
-    const photos = ["heic", "heix", "hevc", "mif1", "msf1"];
-    const sent = [...photos, "qt  ", "isom"].map((brand) => ({
-      name: `${brand}.HEIC`,
-      bytes: heif(brand),
-    }));
-    await write({ files: sent });
-    expect((await received())[0]?.data.files).toEqual(
-      sent.map(({ name, bytes }, index) => ({
-        name,
-        size: bytes.byteLength,
-        ...(index < photos.length ? { file: expect.any(String) as string } : {}),
-      })),
+    const bytesOf = (start: string) => Uint8Array.from(Buffer.from(start.padEnd(16), "latin1"));
+    const types: [Uint8Array, string | null][] = [
+      ...["heic", "heix", "hevc"].map((brand): [Uint8Array, string] => [heif(brand), "image/heic"]),
+      ...["mif1", "msf1"].map((brand): [Uint8Array, string] => [heif(brand), "image/heif"]),
+      [heif("M4A "), "audio/mp4"],
+      [heif("qt  "), "video/quicktime"],
+      ...["isom", "mp42", "3gp4"].map((brand): [Uint8Array, string] => [heif(brand), "video/mp4"]),
+      [bytesOf("OggS"), "audio/ogg"],
+      [bytesOf("RIFF....WAVE"), "audio/wav"],
+      [bytesOf("#!AMR\n"), "audio/amr"],
+      [bytesOf("ID3"), "audio/mpeg"],
+      [bytesOf("\u00FF\u00FB"), "audio/mpeg"],
+      [bytesOf("\u00FF\u00F1"), "audio/aac"],
+      [heif("crx "), null],
+    ];
+    await write({ files: types.map(([bytes]) => ({ name: "file.txt", bytes })) });
+    const files = (await received())[0]?.data.files as { file?: string }[];
+    expect(files.map(({ file }) => file !== undefined)).toEqual(types.map(([, type]) => !!type));
+    expect([...stored.objects.values()].map(({ contentType }) => contentType)).toEqual(
+      types.flatMap(([, type]) => type ?? []),
     );
-    expect([...stored.objects.values()].map(({ contentType }) => contentType)).toEqual([
-      "image/heic",
-      "image/heic",
-      "image/heic",
-      "image/heif",
-      "image/heif",
-    ]);
   });
 
   it("keeps 20 files, and the names of the others", async () => {

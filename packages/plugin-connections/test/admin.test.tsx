@@ -695,8 +695,8 @@ describe("client components", () => {
     fireEvent.submit(screen.getByRole("button", { name: "Create connection" }).closest("form")!);
     await waitFor(() => {
       expect(screen.getByRole("alert").textContent).toBe("Check the highlighted fields.");
+      expect(screen.getByLabelText(/Base URL/).getAttribute("aria-invalid")).toBe("true");
     });
-    expect(screen.getByLabelText(/Base URL/).getAttribute("aria-invalid")).toBe("true");
   });
 
   it("confirms deletes and shows the refusal", async () => {

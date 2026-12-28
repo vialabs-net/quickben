@@ -233,7 +233,7 @@ const integrations = connections({
 const supportDemo = definePlugin({ name: "playground-support", onInit: seedSupport });
 const supportFiles = files({
   stores: { main: { storage: playgroundStorage } },
-  rules: { "support-image": { store: "main" } },
+  rules: { "support-image": { store: "main" }, "support-attachment": { store: "main" } },
 });
 
 const config = defineConfig({

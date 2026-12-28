@@ -3,11 +3,11 @@ import { cleanFileName, parseEmailAddress, sha256Hex } from "@quickben/core";
 import EmailReplyParser from "email-reply-parser";
 import PostalMime from "postal-mime";
 
+import { cleanText, cutMiddle, MAX_TEXT } from "./text";
+
 import type { InboundEmail } from "@quickben/core";
 import type { Email } from "postal-mime";
 
-/** Longer texts lose their middle. An answer with all its earlier messages is shorter. */
-const MAX_TEXT = 30_000;
 /** Characters of the text parts, before they are turned into text. */
 const MAX_SOURCE = 1_000_000;
 /** The parser takes time for each line. 30 MB of files have fewer than 500,000. */
@@ -40,16 +40,6 @@ export interface Mail {
   readonly body: string;
   readonly quoted: string;
 }
-
-/** Without the characters that PostgreSQL refuses, nobody sees or {@link splitReply} uses. */
-const cleanText = (text: string): string =>
-  text.replaceAll(/(?![\n\t])[\p{Cc}\p{Cs}\uE000\uFEFF\uFFFC]/gu, "").trim();
-
-/** An answer can be above or below the earlier messages: the start and the end stay. */
-const cutMiddle = (text: string): string =>
-  text.length <= MAX_TEXT
-    ? text
-    : `${text.slice(0, MAX_TEXT / 2)}\n\n> […]\n\n${text.slice(-MAX_TEXT / 2).replace(/^.*\n/, "")}`;
 
 /** What the parser has before it writes the text. It is not in its types: its version is fixed. */
 interface Internals {

@@ -62,7 +62,10 @@ function useOpening(event: IncidentEvent, events: IncidentDetail["events"]) {
     return { icon: MailOpen, text: t("event.mailOpened", { when }) };
   }
   const isAnswer = ({ type, at, data }: IncidentEvent) =>
-    type === "received" && at > event.at && data.automatic !== true;
+    type === "received" &&
+    at > event.at &&
+    data.channel === event.data.channel &&
+    data.automatic !== true;
   if (events.some(isAnswer)) return null;
   return opened.hidden
     ? { icon: MailQuestionMark, text: t("event.mailHidden"), hint: t("event.mailHiddenHint") }
@@ -137,19 +140,31 @@ function Bubble({ event }: Readonly<{ event: IncidentEvent }>) {
 }
 
 const isPhoto = (name: string) => /\.(?:jpe?g|png|webp|gif)$/i.test(name);
+const isSound = (name: string) => /\.(?:ogg|opus|m4a|mp3|aac|wav)$/i.test(name);
+const isVideo = (name: string) => /\.(?:mp4|m4v|mov|webm|3gp)$/i.test(name);
 /** What every browser shows. The server decides the type from the content of the file. */
 const photoTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 
-async function readPhoto(api: Api, path: string, signal: AbortSignal): Promise<Blob> {
+type Read = (api: Api, path: string, signal: AbortSignal) => Promise<Blob>;
+
+const readPhoto: Read = async (api, path, signal) => {
   const photo = await readFile(api, path, signal);
   if (!photoTypes.has(photo.type)) throw new TypeError(`Not a photo: ${photo.type}`);
   // It fails with a damaged file. An `img` would show the part that arrived, and gray.
   (await createImageBitmap(photo)).close();
   return photo;
-}
+};
 
-/** The address of a photo in memory, read when its place comes into view. `null`: it has none. */
-function usePhoto(place: RefObject<Element | null>, path: string) {
+const readRecording: Read = async (api, path, signal) => {
+  const recording = await readFile(api, path, signal);
+  if (!/^(?:audio|video)\//.test(recording.type)) {
+    throw new TypeError(`Not a recording: ${recording.type}`);
+  }
+  return recording;
+};
+
+/** The address of a file in memory, read when its place comes into view. `null`: it has none. */
+function useFile(place: RefObject<Element | null>, path: string, read: Read) {
   const { api } = useSupport();
   const [url, setUrl] = useState<string | null>();
   useEffect(() => {
@@ -157,9 +172,9 @@ function usePhoto(place: RefObject<Element | null>, path: string) {
     const reading = new AbortController();
     let kept = "";
     const show = async () => {
-      const photo = await readPhoto(api, path, reading.signal).catch(() => null);
+      const file = await read(api, path, reading.signal).catch(() => null);
       if (reading.signal.aborted) return;
-      if (photo) kept = URL.createObjectURL(photo);
+      if (file) kept = URL.createObjectURL(file);
       setUrl(kept || null);
     };
     const observer = new IntersectionObserver((entries) => {
@@ -173,14 +188,14 @@ function usePhoto(place: RefObject<Element | null>, path: string) {
       reading.abort();
       URL.revokeObjectURL(kept);
     };
-  }, [api, path, place]);
+  }, [api, path, place, read]);
   return [url, setUrl] as const;
 }
 
 function Photo({ name, path }: Readonly<{ name: string; path: string }>) {
   const { t } = useText();
   const place = useRef<HTMLDivElement>(null);
-  const [url, setUrl] = usePhoto(place, path);
+  const [url, setUrl] = useFile(place, path, readPhoto);
   const [isLarge, setLarge] = useState<boolean>();
   useEffect(() => {
     if (isLarge !== undefined) place.current?.scrollIntoView({ block: "nearest" });
@@ -204,6 +219,29 @@ function Photo({ name, path }: Readonly<{ name: string; path: string }>) {
   );
 }
 
+/** A voice note, or the video of a screen. */
+function Recording({ name, path }: Readonly<{ name: string; path: string }>) {
+  const { t } = useText();
+  const place = useRef<HTMLDivElement>(null);
+  const [url, setUrl] = useFile(place, path, readRecording);
+  if (url === null) return null;
+  const Player = isVideo(name) ? "video" : "audio";
+  return (
+    <div ref={place} className="qbs-player" data-type={Player}>
+      {url ? (
+        <Player
+          controls
+          src={url}
+          aria-label={t("received.play", { name })}
+          onError={calling(setUrl, null)} // When the browser does not play it: it can be downloaded.
+        />
+      ) : (
+        <span className="qbs-bone" />
+      )}
+    </div>
+  );
+}
+
 function ReceivedFile({ name, path }: Readonly<{ name: string; path: string }>) {
   const { t } = useText();
   const { api } = useSupport();
@@ -211,6 +249,7 @@ function ReceivedFile({ name, path }: Readonly<{ name: string; path: string }>) 
   return (
     <>
       {isPhoto(name) && <Photo name={name} path={path} />}
+      {(isSound(name) || isVideo(name)) && <Recording name={name} path={path} />}
       <button
         type="button"
         className="qbs-link"
@@ -225,13 +264,14 @@ function ReceivedFile({ name, path }: Readonly<{ name: string; path: string }>) 
   );
 }
 
-/** An email the person sent: always as text, never its HTML. */
+/** What the person sent: always as text, never the HTML of an email. */
 function Received({ event, incident }: Readonly<{ event: IncidentEvent; incident: string }>) {
   const { i18n, t } = useText();
   const { channels } = useOptions();
-  const { quoted, cut, from, unconfirmed, automatic, files, moreFiles, channel } =
+  const { quoted, cut, from, unconfirmed, automatic, files, moreFiles, ...data } =
     event.data as unknown as ReceivedData;
-  const label = channels.find(({ id }) => id === channel)?.label;
+  const channel = channels.find(({ id }) => id === data.channel);
+  const other = channel?.format === "text" ? "received.otherPhone" : "received.other";
   const isQuote = quoted !== undefined && isOnlyQuote(quoted);
   const isEmpty = event.body === null && files.length === 0 && (!quoted || isQuote);
   return (
@@ -259,11 +299,11 @@ function Received({ event, incident }: Readonly<{ event: IncidentEvent; incident
         )}
         {cut && <span>{t("received.cut")}</span>}
         {automatic && <span>{t("received.automatic")}</span>}
-        {from !== undefined && (
-          <span>{t("received.other", { address: from || t("fact.unknown") })}</span>
-        )}
+        {from !== undefined && <span>{t(other, { address: from || t("fact.unknown") })}</span>}
         {unconfirmed && <span>{t("received.unconfirmed")}</span>}
-        <span className="qbs-num">{[i18n.text(label), clock(i18n, event.at)].join(", ")}</span>
+        <span className="qbs-num">
+          {[i18n.text(channel?.label), clock(i18n, event.at)].join(", ")}
+        </span>
       </div>
     </li>
   );

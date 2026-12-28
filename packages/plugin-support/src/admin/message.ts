@@ -93,7 +93,7 @@ export function propose(
 }
 
 function firstMessage(incident: IncidentDetail, channels: SupportOptionsData["channels"]): Written {
-  const { draft, origin, status } = incident;
+  const { draft, origin, status, events } = incident;
   if (draft) {
     const { channel, subject, body, reply } = draft;
     return { channel, subject, body, reply };
@@ -101,10 +101,11 @@ function firstMessage(incident: IncidentDetail, channels: SupportOptionsData["ch
   const hasReader =
     incident.person.href !== null || incident.channels.some(({ address }) => address !== null);
   if (!hasReader) return startFrom(NOTE);
-  // The one the person wrote through, while it can be used.
+  // The one the person wrote through last, while it can be used.
+  const last = events.findLast(({ type, data }) => type === "received" && data.automatic !== true);
   const own = channels.find(
     ({ id }) =>
-      id === origin &&
+      id === (last?.data.channel ?? origin) &&
       status !== "resolved" &&
       incident.channels.some((state) => state.id === id && state.reason === null),
   );

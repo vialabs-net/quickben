@@ -209,6 +209,11 @@ export async function causeOf(qb: Quickben, id: string): Promise<CauseRecord | n
   return null;
 }
 
+/** The incidents of the same person or, when nobody knows who they are, of the same subject. */
+export const ofSame = (subject: string, person: string | null = null) => ({
+  or: [{ subject: { eq: subject } }, ...(person ? [{ person: { eq: person } }] : [])],
+});
+
 /** `person` is who the incident is of. It stays when the app does not know whose the subject is. */
 export const personFields = (
   subject: Subject,

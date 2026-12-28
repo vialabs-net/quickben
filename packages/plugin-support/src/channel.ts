@@ -41,7 +41,12 @@ export type SendResult =
 
 /** Whether staff can write to the person now, or why not. */
 export type ChannelAvailability =
-  | { readonly available: true; readonly address: string }
+  | {
+      readonly available: true;
+      readonly address: string;
+      /** The last moment to write, when there is one. The composer shows it. */
+      readonly until?: string;
+    }
   | { readonly available: false; readonly reason: LocalizedText };
 
 /** A way to write to people. */
@@ -53,6 +58,8 @@ export interface Channel {
   readonly format: "email" | "text";
   /** Whether one message can go to the people of several incidents. Default `false`. */
   readonly group?: boolean;
+  /** Only the person can start: nobody has to ask them for their phone. */
+  readonly answersOnly?: boolean;
   readonly availability: (
     incident: IncidentRecord,
     qb: Quickben,

@@ -135,7 +135,10 @@ export function visibleCards(
 const LAST = "9";
 const byDue = (a: Card, b: Card) => {
   if (a.resolvedAt && b.resolvedAt) return b.resolvedAt.localeCompare(a.resolvedAt);
-  return (a.deadline?.dueAt ?? LAST).localeCompare(b.deadline?.dueAt ?? LAST);
+  return (
+    (a.deadline?.dueAt ?? LAST).localeCompare(b.deadline?.dueAt ?? LAST) ||
+    a.openedAt.localeCompare(b.openedAt)
+  );
 };
 const order: Readonly<Record<Sort, (a: Card, b: Card) => number>> = {
   due: byDue,

@@ -4,13 +4,17 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import {
   assignIncident,
+  chatChannel,
   closeIncident,
   confirmCause,
   createIncident,
+  days,
   defaultVariables,
+  emailChannel,
   handOff,
   readIncident,
   receiveEmail,
+  receiveMessage,
   runSupport,
   sendReply,
   textToDocument,
@@ -23,7 +27,9 @@ import { mailTo } from "./mail";
 import { causeByCode, eventsIn, incidentsIn } from "./read";
 import { actor, ago, heif, hour, inbox, PNG, refusing, second } from "./setup";
 
+import type { InboundMessage } from "../src";
 import type { App, OpenOptions } from "./console";
+import type { Shop } from "./setup";
 
 interface CaseOptions extends OpenOptions {
   readonly prepare?: (app: App & { id: string }) => Promise<unknown>;
@@ -144,22 +150,22 @@ describe("the page of a case", () => {
       .filter(({ dataset }) => dataset.from === "person");
     expect(first?.textContent).toContain("<b>It</b> fails");
     expect(first?.textContent).toContain(
-      "page.html was not kept: only images and PDF files are, up to 20 for each email.",
+      "page.html was not kept: only images, sound, video and PDF files are, up to 20 in each message.",
     );
     expect(first?.textContent).toContain("The earlier message");
-    expect(first?.textContent).not.toContain("Part of the email is missing");
+    expect(first?.textContent).not.toContain("Part of the message is missing");
     expect(first?.textContent).toMatch(/Email, \d/);
     expect(first?.textContent).not.toContain("another address");
     expect(first?.querySelector("details")?.open).toBe(false);
     expect(first?.querySelector("details")?.textContent).toContain("> Hi");
-    expect(second?.textContent).toContain("The email has no text");
+    expect(second?.textContent).toContain("The message has no text");
     expect(second?.textContent).toContain("It came from another address: bob@example.org");
     expect(second?.textContent).toContain("It is not confirmed who sent it.");
     expect(third?.textContent).toContain("Automatic reply: the case did not change.");
     expect(fourth?.querySelector("details")?.open).toBe(true);
     expect(fourth?.textContent).toContain("It can include something the person wrote.");
-    expect(fourth?.textContent).not.toContain("The email has no text");
-    expect(fourth?.textContent).toContain("Part of the email is missing");
+    expect(fourth?.textContent).not.toContain("The message has no text");
+    expect(fourth?.textContent).toContain("Part of the message is missing");
     expect(first?.textContent).not.toContain("More files");
     expect(fifth?.textContent).toContain("More files that were not kept: 3");
 
@@ -191,7 +197,7 @@ describe("the page of a case", () => {
     const read = () => network.calls.filter((call) => call.includes("/files/"));
     expect([places(), read()]).toEqual([1, []]);
     expect(history().querySelector("details")?.open).toBe(false);
-    expect(history().textContent).not.toContain("The email has no text");
+    expect(history().textContent).not.toContain("The message has no text");
     look();
     const photo = await screen.findByRole("button", { name: "Enlarge photo.png" });
     expect(photo.getAttribute("src")).toBe("blob:photo");
@@ -227,6 +233,83 @@ describe("the page of a case", () => {
     });
     expect(kept).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name })).toBeTruthy();
+  });
+
+  const chat = chatChannel({
+    id: "chat",
+    label: "Chat",
+    send: () => Promise.resolve({ status: "sent", id: "1" }),
+  });
+  const withChat = { inbox, channels: [emailChannel(), chat] };
+  /** What Ada writes in the chat. */
+  const wrote =
+    (message: Partial<InboundMessage> = {}) =>
+    ({ qb }: App) =>
+      receiveMessage(qb, {
+        channel: "chat",
+        id: crypto.randomUUID(),
+        from: "+15550199",
+        text: "It fails",
+        incident: { process: "orders", subject: { key: "user:ada", person: "ada" } },
+        ...message,
+      });
+
+  it("plays a voice note and a video, and leaves the link of what the browser cannot play", async () => {
+    const { look } = photos();
+    const files = [
+      { name: "note.ogg", bytes: new TextEncoder().encode("OggS".padEnd(16)) },
+      { name: "screen.mp4", bytes: heif("isom") },
+      { name: "other.mp3", bytes: PNG },
+    ];
+    await openCase({ support: withChat, prepare: wrote({ files }) });
+    const players = () => history().querySelectorAll(".qbs-player").length;
+    expect(players()).toBe(3);
+    look();
+    const note = await screen.findByLabelText("Play note.ogg");
+    expect([note.tagName, note.getAttribute("src")]).toEqual(["AUDIO", "blob:photo"]);
+    expect((await screen.findByLabelText("Play screen.mp4")).tagName).toBe("VIDEO");
+    await waitFor(() => {
+      expect(players()).toBe(2);
+    });
+    fireEvent.error(note);
+    expect(players()).toBe(1);
+    for (const { name } of files) expect(screen.getByRole("button", { name })).toBeTruthy();
+  });
+
+  it("answers in the chat, and says until when it is possible", async () => {
+    await openCase({ support: withChat, prepare: wrote() });
+    const box = await screen.findByRole("textbox", { name: "Chat" });
+    expect(await seen(/^Until (?:today|tomorrow) at .+, you can answer here\.$/)).toBeTruthy();
+    expect(history().textContent).toMatch(/It failsChat, \d/);
+    fireEvent.change(box, { target: { value: "Try again" } });
+    click("button", "Send Chat");
+    await leave();
+    expect(await seen("Sent to Ada")).toBeTruthy();
+  });
+
+  it.each([
+    { why: "nobody wrote", at: null, text: /^They have not written here yet/ },
+    {
+      why: "too long ago",
+      at: ago(days(2)),
+      text: /^Their last message is more than 24 hours old/,
+    },
+  ])("says why there is no answer in the chat: $why", async ({ at, text }) => {
+    await openCase({ support: withChat, prepare: at ? wrote({ at }) : undefined });
+    await editorOf();
+    click("tab", "Chat");
+    expect(await seen(text)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Ask by email" })).toBeNull();
+  });
+
+  it("says that a chat message came from another phone", async () => {
+    const fill = (shop: Shop) => {
+      shop.person("ada", { name: "Ada Lovelace", phone: "555-0100" });
+      shop.order("ada", "rejected");
+    };
+    await openCase({ support: withChat, fill, prepare: wrote({ text: "" }) });
+    expect(history().textContent).toContain("The message has no text");
+    expect(history().textContent).toContain("It came from another phone: +15550199");
   });
 
   it("does not try to show a file that is not a photo", async () => {

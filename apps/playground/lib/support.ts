@@ -2,13 +2,14 @@ import { memoryEmail } from "@quickben/core";
 import { singleton } from "@quickben/next";
 import { getFiles } from "@quickben/plugin-files";
 import {
+  chatChannel,
   days,
   defaultVariables,
-  defineChannel,
   defineProcess,
   emailChannel,
   hours,
   minutes,
+  receiveMessage,
   runSupport,
   support,
   watch,
@@ -364,17 +365,13 @@ export const playgroundSupport = support({
   ],
   channels: [
     emailChannel(),
-    defineChannel({
-      id: "sms",
-      label: "SMS",
-      format: "text",
-      availability: ({ phone }) =>
-        phone
-          ? { available: true, address: phone }
-          : { available: false, reason: { en: "There is no phone", es: "No hay teléfono" } },
-      send: () => Promise.resolve({ status: "sent", id: "demo" }),
+    chatChannel({
+      id: "chat",
+      label: "WhatsApp",
+      send: () => Promise.resolve({ status: "sent", id: crypto.randomUUID() }),
     }),
   ],
+  files: getFiles,
   images: {
     publicUrl: `${process.env.PLAYGROUND_URL ?? "http://localhost:3000"}/api`,
     files: getFiles,
@@ -388,4 +385,14 @@ export async function seedSupport(qb: Quickben): Promise<void> {
   if ((await qb.count("support-incidents", {}, system)) > 0) return;
   for (let ago = 648; ago > 0; ago -= 36) await runSupport(qb, hoursAgo(ago));
   await runSupport(qb);
+  const [writer] = who(["s11"]).values();
+  if (!writer) return;
+  await receiveMessage(qb, {
+    channel: "chat",
+    id: "demo",
+    from: writer.subject.phone ?? "555-0199",
+    text: "Hi, I need help with my order.\nI got: This address is not valid",
+    at: hoursAgo(1),
+    incident: { ...writer, process: "orders", identified: true },
+  });
 }

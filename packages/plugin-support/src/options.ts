@@ -187,8 +187,7 @@ export interface Inbox {
   /** Sends them there. Default: the `email` adapter of the config. */
   readonly email?: EmailAdapter;
   /**
-   * Keeps the images and PDF files that people send, with the rule `support-attachment`. It is
-   * the `getFiles` of `@quickben/plugin-files`. Without it, only their names are kept.
+   * The same as the option `files`, for an app that only receives emails.
    */
   readonly files?: (qb: Quickben) => FileLibrary;
 }
@@ -248,6 +247,12 @@ export interface SupportOptions {
   /** Receive the answers to the emails, each one in its incident. */
   readonly inbox?: Inbox;
   /**
+   * Keeps the images, sound, video and PDF files that people send, with the rule
+   * `support-attachment`. It is the `getFiles` of `@quickben/plugin-files`. Without it, only their
+   * names are kept.
+   */
+  readonly files?: (qb: Quickben) => FileLibrary;
+  /**
    * Know when a person opens an email: each one leaves with a pixel of its own. `publicUrl` is
    * the address of the API as people reach it, e.g. `https://example.com/api`. Say it in your
    * privacy policy.
@@ -276,6 +281,7 @@ export interface SupportState {
   readonly relatedLink: SupportOptions["relatedLink"];
   readonly images: SupportOptions["images"];
   readonly inbox: Inbox | undefined;
+  readonly files: SupportOptions["files"];
   readonly openTracking: SupportOptions["openTracking"];
   readonly onChange: SupportOptions["onChange"];
 }
@@ -371,7 +377,8 @@ export function resolveOptions(options: SupportOptions): SupportState {
     closing: options.closing,
     relatedLink: options.relatedLink,
     images: options.images,
-    inbox: options.inbox,
+    inbox,
+    files: options.files ?? inbox?.files,
     openTracking: options.openTracking,
     onChange: options.onChange,
   };
