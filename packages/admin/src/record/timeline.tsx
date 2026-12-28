@@ -197,18 +197,43 @@ function Totals({
   );
 }
 
+/** The percentage of the scale under which one marker covers the next. */
+const markerGap = 2;
+
+interface PlacedMarker {
+  marker: TimelineMarker;
+  left: number;
+  level: number;
+}
+
+/** The markers in order. Those that would cover each other go one over the other. */
+function placeMarkers(markers: readonly TimelineMarker[], domain: Domain) {
+  const ends: number[] = [];
+  const placed = markers
+    .map((marker) => ({ marker, left: position(domain, Date.parse(marker.at)) }))
+    .sort((a, b) => a.left - b.left)
+    .map(({ marker, left }): PlacedMarker => {
+      const free = ends.findIndex((end) => left - end >= markerGap);
+      const level = free === -1 ? ends.length : free;
+      ends[level] = left;
+      return { marker, left, level };
+    });
+  return { placed, levels: ends.length };
+}
+
 function Marker({
-  marker,
+  placed: { marker, left, level },
+  levels,
   kind,
-  domain,
-}: Readonly<{ marker: TimelineMarker; kind: TimelineMarkerKind | undefined; domain: Domain }>) {
+}: Readonly<{ placed: PlacedMarker; levels: number; kind: TimelineMarkerKind | undefined }>) {
   const props = {
     className: "qb-record-marker",
     "data-shape": kind?.shape ?? "circle",
     title: marker.label,
     "aria-label": marker.label,
     style: {
-      left: percent(position(domain, Date.parse(marker.at))),
+      left: percent(left),
+      top: percent(((level + 0.5) / levels) * 100),
       "--qb-record-color": kind?.color,
     } as CSSProperties,
   };
@@ -295,6 +320,7 @@ export function RecordTimeline({
   const used = Object.keys(markerKinds).filter((key) =>
     markers.some((marker) => marker.kind === key),
   );
+  const { placed, levels } = placeMarkers(markers, domain);
   const statuses = new Set(lanes.flatMap((lane) => (lane.rows ?? []).map((row) => row.status)));
   return (
     <div className="qb-record-timeline" style={{ "--_qb-cut": percent(cutAt) } as CSSProperties}>
@@ -354,15 +380,18 @@ export function RecordTimeline({
           </div>
         ))}
         {markers.length > 0 ? (
-          <div className="qb-record-row">
+          <div
+            className="qb-record-row qb-record-markers"
+            style={{ "--_qb-levels": levels } as CSSProperties}
+          >
             <span className="qb-record-row-name">{markersLabel ?? i18n.t("record.markers")}</span>
             <div className="qb-record-track">
-              {markers.map((marker) => (
+              {placed.map((entry) => (
                 <Marker
-                  key={marker.id}
-                  marker={marker}
-                  kind={markerKinds[marker.kind]}
-                  domain={domain}
+                  key={entry.marker.id}
+                  placed={entry}
+                  levels={levels}
+                  kind={markerKinds[entry.marker.kind]}
                 />
               ))}
             </div>

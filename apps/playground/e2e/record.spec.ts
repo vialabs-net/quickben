@@ -30,6 +30,36 @@ test("a file opens from the menu next to the viewer", async ({ page }) => {
   await expect(page.getByRole("tabpanel")).toContainText("Service at 40,000 km");
 });
 
+test("the timeline stays under the pointer while the date is dragged", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("/ui/record");
+  const board = page.getByRole("region", { name: "Roles" });
+  const date = board.getByRole("slider");
+  await date.scrollIntoViewIfNeeded();
+  const top = async () => (await date.boundingBox())?.y ?? 0;
+  const { x, y, width, height } = (await date.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+  await page.mouse.move(x + width - 1, y + height / 2);
+  await page.mouse.down();
+  const start = await top();
+  for (const [share, roles] of [
+    [0.6, 3],
+    [0.08, 1],
+    [0.9, 3],
+  ] as const) {
+    await page.mouse.move(x + width * share, y + height / 2, { steps: 4 });
+    await expect(board.locator(".qb-record-relations [data-wire]")).toHaveCount(roles);
+    expect(await top()).toBeCloseTo(start, 1);
+  }
+  await page.mouse.up();
+});
+
+test("the page opens at the tab that the address names", async ({ page }) => {
+  await page.goto("/ui/record?tab=activity");
+  await expect(page.getByRole("tab", { name: "Activity" })).toBeInViewport();
+  await page.getByRole("tab", { name: "Files" }).click();
+  await expect(page.getByRole("navigation", { name: "Files of the vehicle" })).toBeInViewport();
+});
+
 test("nothing is wider than a phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto("/ui/record");

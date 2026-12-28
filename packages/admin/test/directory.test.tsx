@@ -45,6 +45,7 @@ const near = { reach: nothing };
 const observing = () => near.reach !== nothing;
 
 beforeEach(() => {
+  history.pushState(null, "");
   vi.stubGlobal(
     "IntersectionObserver",
     class {
@@ -278,6 +279,32 @@ describe("DirectoryResults", () => {
       "/customers/c?page=2",
     ]);
     expect(observing()).toBe(false);
+  });
+
+  it("finds the pages it had when the person goes back, and starts again in a new entry", async () => {
+    const load = vi.fn(() => Promise.resolve(page(2, ["c"])));
+    history.replaceState({ router: "state" }, "");
+    const { unmount } = render(results(null, { load }));
+    await waitFor(() => {
+      expect(observing()).toBe(true);
+    });
+    act(() => {
+      near.reach();
+    });
+    expect(await screen.findByText("3 customers")).toBeDefined();
+    const entry = history.state as object;
+    expect(entry).toHaveProperty("router", "state");
+    unmount();
+
+    history.pushState(null, "");
+    const other = render(results(null, { load }));
+    expect(screen.getByText("2 customers")).toBeDefined();
+    other.unmount();
+
+    history.replaceState(entry, "");
+    render(results(null, { load }));
+    expect(await screen.findByText("3 customers")).toBeDefined();
+    expect(load).toHaveBeenCalledOnce();
   });
 
   it("loads the first page too when the server gave none", async () => {

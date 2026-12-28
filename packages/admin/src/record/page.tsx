@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef } from "react";
+import { useEffect, useId, useImperativeHandle, useRef } from "react";
 
 import { useAdminI18n } from "../i18n/context";
 import { Badge } from "../ui/badge";
@@ -11,6 +11,7 @@ import { cn } from "../ui/cn";
 import { Input } from "../ui/input";
 
 import { isDay } from "./days";
+import { bringIntoView, useStartAt, useSteadyTimeline } from "./motion";
 
 import type { BadgeTone } from "../ui/badge";
 import type { KeyboardEvent, ReactNode, Ref } from "react";
@@ -132,9 +133,11 @@ export interface RecordBoardProps {
     /** `null` for today. */
     onChange: (day: string | null) => void;
   };
-  /** A {@link RecordInspector}, at the side. */
+  /** A {@link RecordInspector}: at the side, or under the canvas in a narrow space. */
   inspector?: ReactNode;
-  /** {@link RecordCanvas} and {@link RecordTimeline}. */
+  /** A {@link RecordTimeline}, under the rest. */
+  timeline?: ReactNode;
+  /** A {@link RecordCanvas}. */
   children: ReactNode;
 }
 
@@ -144,10 +147,12 @@ export function RecordBoard({
   description,
   cut,
   inspector,
+  timeline,
   children,
 }: Readonly<RecordBoardProps>) {
   const i18n = useAdminI18n();
   const id = useId();
+  const steady = useSteadyTimeline();
   return (
     <section aria-label={title}>
       <Card className="qb-record-board">
@@ -182,9 +187,17 @@ export function RecordBoard({
             ) : undefined
           }
         />
-        <div className="qb-record-columns" data-inspector={Boolean(inspector)}>
-          <div className="qb-record-main">{children}</div>
+        <div
+          ref={steady.board}
+          className="qb-record-columns"
+          data-inspector={Boolean(inspector)}
+          onPointerDown={steady.onPointerDown}
+        >
+          <div ref={steady.canvas} className="qb-record-main">
+            {children}
+          </div>
           {inspector}
+          {timeline}
         </div>
       </Card>
     </section>
@@ -207,6 +220,8 @@ export interface RecordTabsProps<Id extends string = string> {
   onChange: (id: Id) => void;
   /** At the end of the row of tabs. */
   actions?: ReactNode;
+  /** Opens the page at the tabs: the address names one, or something in it. */
+  start?: boolean;
   /** The panel of the current tab. */
   children: ReactNode;
   ref?: Ref<HTMLElement>;
@@ -219,11 +234,24 @@ export function RecordTabs<Id extends string>({
   current,
   onChange,
   actions,
+  start = false,
   children,
   ref,
 }: Readonly<RecordTabsProps<Id>>) {
   const i18n = useAdminI18n();
   const id = useId();
+  const section = useRef<HTMLElement>(null);
+  useImperativeHandle<HTMLElement | null, HTMLElement | null>(ref, () => section.current);
+  useStartAt(section, start);
+  const chosen = useRef(false);
+  const choose = (tab: Id) => {
+    chosen.current = true;
+    onChange(tab);
+  };
+  useEffect(() => {
+    if (chosen.current) bringIntoView(section.current, "nearest");
+    chosen.current = false;
+  }, [current]);
   const list = useRef<HTMLDivElement>(null);
   const move = (event: KeyboardEvent) => {
     const index = tabs.findIndex((tab) => tab.id === current);
@@ -236,11 +264,11 @@ export function RecordTabs<Id extends string>({
     const next = target === undefined ? undefined : tabs[(target + tabs.length) % tabs.length];
     if (!next) return;
     event.preventDefault();
-    onChange(next.id);
+    choose(next.id);
     list.current?.querySelector<HTMLElement>(`[data-tab="${next.id}"]`)?.focus();
   };
   return (
-    <section ref={ref} className="qb-record-tabs" aria-labelledby={id}>
+    <section ref={section} className="qb-record-tabs" aria-labelledby={id}>
       <h2 id={id} className="qb:sr-only">
         {label}
       </h2>
@@ -257,7 +285,7 @@ export function RecordTabs<Id extends string>({
                 aria-selected={tab.id === current}
                 tabIndex={tab.id === current ? 0 : -1}
                 onClick={() => {
-                  onChange(tab.id);
+                  choose(tab.id);
                 }}
               >
                 {tab.label}

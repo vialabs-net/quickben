@@ -56,6 +56,8 @@ export interface RecordCanvasProps {
   emphasis?: "stage" | "relations";
   /** Shown in place of the relations: loading, no access, or nothing to show. */
   message?: ReactNode;
+  /** Small text at the bottom: where the pictures come from. */
+  caption?: ReactNode;
   children?: ReactNode;
   className?: string;
 }
@@ -66,6 +68,7 @@ export function RecordCanvas({
   wires,
   emphasis = "stage",
   message,
+  caption,
   children,
   className,
 }: Readonly<RecordCanvasProps>) {
@@ -115,6 +118,7 @@ export function RecordCanvas({
       <div ref={column} className="qb-record-relations">
         {message ? <p className="qb-record-message">{message}</p> : children}
       </div>
+      {caption ? <p className="qb-record-caption">{caption}</p> : null}
     </div>
   );
 }

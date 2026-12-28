@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef } from "react";
-import { SWRConfig } from "swr";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import useSWRInfinite from "swr/infinite";
 
 import { useAdminI18n } from "../i18n/context";
@@ -37,17 +36,18 @@ export interface DirectoryResultsProps<Page extends PageOfItems> {
 }
 
 /**
- * The rows of a directory. The next page loads when the end of the list is near. Give it a
- * `key` that changes with the filters, to start again from `initial`.
+ * The name of this entry of the history. Pages load again in a new entry; going back to one
+ * finds those it had.
  */
-export function DirectoryResults<Page extends PageOfItems>(
-  props: Readonly<DirectoryResultsProps<Page>>,
-) {
-  return (
-    <SWRConfig value={{ provider: () => new Map() }}>
-      <Results {...props} />
-    </SWRConfig>
-  );
+function useHistoryEntry() {
+  const [entry, setEntry] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    const state = globalThis.history.state as { qbDirectory?: string } | null;
+    const known = state?.qbDirectory ?? crypto.randomUUID();
+    if (!state?.qbDirectory) globalThis.history.replaceState({ ...state, qbDirectory: known }, "");
+    setEntry(known);
+  }, []);
+  return entry;
 }
 
 function usePages<Page extends PageOfItems>({
@@ -55,9 +55,13 @@ function usePages<Page extends PageOfItems>({
   next,
   load,
 }: Pick<DirectoryResultsProps<Page>, "initial" | "next" | "load">) {
+  const entry = useHistoryEntry();
   const { data, error, isValidating, setSize, mutate } = useSWRInfinite<Page, Error>(
-    (_index: number, previous: Page | null) => next(previous ?? initial),
-    load,
+    (_index: number, previous: Page | null) => {
+      const request = entry && next(previous ?? initial);
+      return request ? [request, entry] : null;
+    },
+    ([request]: [string, string]) => load(request),
     {
       initialSize: initial ? 0 : 1,
       revalidateFirstPage: false,
@@ -119,7 +123,13 @@ function rowsOf<Page extends PageOfItems>(
   return rows;
 }
 
-function Results<Page extends PageOfItems>(props: Readonly<DirectoryResultsProps<Page>>) {
+/**
+ * The rows of a directory. The next page loads when the end of the list is near. Give it a
+ * `key` that changes with the filters, to start again from `initial`.
+ */
+export function DirectoryResults<Page extends PageOfItems>(
+  props: Readonly<DirectoryResultsProps<Page>>,
+) {
   const { columns, filters, count, empty } = props;
   const { t } = useAdminI18n();
   const { pages, more, loading, failed, loadMore, retry } = usePages(props);

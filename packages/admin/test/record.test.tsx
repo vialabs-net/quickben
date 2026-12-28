@@ -37,17 +37,19 @@ import type { RecordTimelineProps, TimelineLane } from "../src/record";
 const zone = "America/Santiago";
 const today = "2026-12-06";
 
-const resize: { run: () => void } = { run: vi.fn() };
+const resize = { run: vi.fn<() => void>(), stop: vi.fn<() => void>() };
 
 beforeEach(() => {
+  resize.run = vi.fn();
+  resize.stop = vi.fn();
   vi.stubGlobal(
     "ResizeObserver",
     class {
       constructor(callback: () => void) {
-        resize.run = callback;
+        resize.run.mockImplementation(callback);
       }
       observe = vi.fn();
-      disconnect = vi.fn();
+      disconnect = resize.stop;
     },
   );
 });
@@ -227,6 +229,23 @@ describe("RecordTimeline", () => {
     expect(screen.getByText("Events")).toBeDefined();
   });
 
+  it("puts one marker over the other when they would cover each other", () => {
+    const days = ["2025-06-01", "2024-03-15", "2024-03-16", "2024-03-17"];
+    render(
+      timeline({ markers: days.map((at) => ({ id: at, kind: "file", at, label: `File ${at}` })) }),
+    );
+    const markers = queryAll(".qb-record-marker");
+    expect(markers.map((marker) => marker.getAttribute("aria-label"))).toEqual([
+      "File 2024-03-15",
+      "File 2024-03-16",
+      "File 2024-03-17",
+      "File 2025-06-01",
+    ]);
+    const tops = markers.map((marker) => Math.round(Number.parseFloat(marker.style.top)));
+    expect(tops).toEqual([17, 50, 83, 17]);
+    expect(query(".qb-record-markers")!.style.getPropertyValue("--_qb-levels")).toBe("3");
+  });
+
   it("explains how each status is drawn only when there is more than one", () => {
     const [first, second] = owners.rows!;
     const lanes = [{ ...owners, rows: [{ ...first!, status: "proposed" as const }] }];
@@ -247,6 +266,7 @@ describe("RecordCanvas", () => {
       <RecordCanvas
         stage="Lathe"
         wires={[{ id: "owner", selected: true }, { id: "gone" }]}
+        caption="Pictures of the model"
         className="mine"
       >
         <RecordGroup label="Owner" detail="2 of them" color="navy" wire="owner">
@@ -264,6 +284,7 @@ describe("RecordCanvas", () => {
     });
     expect(lines()).toEqual(["M-200 100H0", "M0 100C36 100 36 130 72 130"]);
     expect(query("[data-selected]")).not.toBeNull();
+    expect(screen.getByText("Pictures of the model")).toBeDefined();
     expect(screen.getByRole("region", { name: "Owner" }).textContent).toContain("2 of them");
   });
 
@@ -319,6 +340,7 @@ describe("RecordBoard", () => {
       inspector={
         <RecordInspector label="Detail" kicker="Owner" title="Mill Works" standing="In force" />
       }
+      timeline="Timeline"
     >
       Canvas
     </RecordBoard>
@@ -336,7 +358,7 @@ describe("RecordBoard", () => {
     expect(onChange.mock.calls).toEqual([["2024-01-01"], [null], [null]]);
     rerender(board(today, onChange));
     expect(screen.getByRole("button", { name: "Today" })).toHaveProperty("disabled", true);
-    expect(screen.getByRole("complementary", { name: "Detail" }).textContent).toContain("In force");
+    expect(query(".qb-record-columns")!.textContent).toBe("CanvasOwnerIn forceMill WorksTimeline");
   });
 
   it("has no date without `cut`", () => {
@@ -344,9 +366,135 @@ describe("RecordBoard", () => {
     expect(screen.queryByLabelText("Cut-off date")).toBeNull();
     expect(query(".qb-record-columns")!.dataset.inspector).toBe("false");
   });
+
+  it("keeps the timeline under the pointer while the date is dragged", () => {
+    /** In pixels: the canvas and, under it, the timeline. */
+    let canvas = 300;
+    const minimum = () => query(".qb-record-main")!.style.minHeight;
+    const height = () => Math.max(canvas, Number.parseFloat(minimum()) || 0);
+    const layout = (content: string) => (
+      <div style={{ overflowY: "auto" }} data-testid="page">
+        <RecordPage>
+          <RecordBoard
+            title="Relations"
+            timeline={
+              <div className="qb-record-timeline">
+                <input type="range" aria-label="Date" />
+              </div>
+            }
+          >
+            {content}
+          </RecordBoard>
+        </RecordPage>
+      </div>
+    );
+    const { rerender } = render(layout("two"));
+    const page = screen.getByTestId("page");
+    Object.defineProperty(page, "scrollHeight", { value: 2000 });
+    Object.defineProperty(page, "clientHeight", { value: 500 });
+    page.scrollTop = 100;
+    const whole = query(".qb-record")!;
+    Object.defineProperty(whole, "offsetHeight", { value: 1200 });
+    const place = (selector: string, rect: () => DOMRect) => {
+      query(selector)!.getBoundingClientRect = rect;
+    };
+    place(".qb-record-columns", () => new DOMRect(0, -page.scrollTop, 900, 1000));
+    place(".qb-record-main", () => new DOMRect(0, -page.scrollTop, 900, height()));
+    place(".qb-record-timeline", () => new DOMRect(0, height() - page.scrollTop, 900, 200));
+    const seen = () => query(".qb-record-timeline")!.getBoundingClientRect().top;
+    const drag = (size: number) => {
+      canvas = size;
+      rerender(layout(`canvas of ${String(size)}`));
+    };
+
+    drag(320);
+    expect(seen()).toBe(220);
+    fireEvent.pointerDown(query(".qb-record-columns")!);
+    drag(300);
+    expect(seen()).toBe(200);
+
+    fireEvent.pointerDown(screen.getByLabelText("Date"));
+    expect(whole.style.minHeight).toBe("1200px");
+    drag(220);
+    expect([seen(), minimum(), page.scrollTop]).toEqual([200, "300px", 100]);
+    expect(page.style.getPropertyValue("overflow-anchor")).toBe("none");
+    drag(340.4);
+    expect([seen(), minimum(), page.scrollTop]).toEqual([200, "341px", 141]);
+    expect(whole.style.minHeight).toBe("1241px");
+    drag(250);
+    fireEvent.pointerUp(document.body);
+    expect([seen(), minimum(), page.scrollTop]).toEqual([200, "", 50]);
+    expect(whole.style.minHeight).toBe("");
+    expect(page.style.getPropertyValue("overflow-anchor")).toBe("");
+    drag(260);
+    expect(seen()).toBe(210);
+  });
+
+  it("keeps the window still when nothing else scrolls", () => {
+    const anchor = () => document.body.style.getPropertyValue("overflow-anchor");
+    render(
+      <RecordBoard title="Relations" timeline={<input type="range" aria-label="Date" />}>
+        Canvas
+      </RecordBoard>,
+    );
+    fireEvent.pointerDown(screen.getByLabelText("Date"));
+    expect(anchor()).toBe("none");
+    fireEvent.pointerCancel(document.body);
+    expect(anchor()).toBe("");
+  });
 });
 
 describe("RecordTabs", () => {
+  const scroll = vi.fn();
+  beforeEach(() => {
+    scroll.mockReset();
+    Element.prototype.scrollIntoView = scroll;
+  });
+
+  const tabs = (current: string, start?: boolean) => (
+    <RecordTabs
+      label="Sections"
+      tabs={[
+        { id: "files", label: "Files" },
+        { id: "sales", label: "Sales" },
+      ]}
+      current={current}
+      onChange={vi.fn()}
+      start={start}
+    >
+      Content
+    </RecordTabs>
+  );
+
+  it("shows the panel that the person chose, and leaves the page still for other changes", () => {
+    const { rerender } = render(tabs("files"));
+    rerender(tabs("sales"));
+    expect(scroll).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("tab", { name: "Files" }));
+    rerender(tabs("files"));
+    expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: "nearest", behavior: "smooth" });
+    vi.spyOn(globalThis, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
+    fireEvent.click(screen.getByRole("tab", { name: "Sales" }));
+    rerender(tabs("sales"));
+    expect(scroll).toHaveBeenLastCalledWith({ block: "nearest", behavior: "auto" });
+  });
+
+  it("starts the page at the tabs until the person moves it", () => {
+    vi.useFakeTimers();
+    const { unmount } = render(tabs("files"));
+    resize.run();
+    expect(scroll).not.toHaveBeenCalled();
+    unmount();
+    render(tabs("files", true));
+    resize.run();
+    resize.run();
+    expect(scroll.mock.calls).toEqual([[{ block: "start" }], [{ block: "start" }]]);
+    fireEvent.wheel(document.body);
+    expect(resize.stop).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(5000);
+    expect(resize.stop).toHaveBeenCalledTimes(2);
+  });
+
   it("moves between the tabs with the keyboard", () => {
     const onChange = vi.fn();
     render(

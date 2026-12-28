@@ -507,7 +507,7 @@ export function Customers({
 }
 ```
 
-`key` starts the list again from `initial` when the filters change. When `load` rejects, the list offers to try again.
+`key` starts the list again from `initial` when the filters change. When `load` rejects, the list offers to try again. Going back from an item finds the rows that were loaded. Under 820 px of width each row is a card.
 
 | Export                              | Use                                                                               |
 | ----------------------------------- | --------------------------------------------------------------------------------- |
@@ -523,7 +523,7 @@ export function Customers({
 | -------------------------- | -------------------------------------------------------------------------------------------- |
 | `columns[].filter`         | A list of `options`, or `children` with your controls. Their names are the query parameters. |
 | `columns[].order`          | The value of `filters.order` that orders by this column. The header becomes a link.          |
-| `columns[].wide`           | On a phone, where each row is a card, the column takes a whole line.                         |
+| `columns[].wide`           | On a phone the column takes a whole line of the card.                                        |
 | `filters`                  | Omit it to show only the rows, for example in a tab of another page.                         |
 | `initial`                  | The first page, or `null` to load it in the browser.                                         |
 | `row(item, previous)`      | `previous` is the page before the one of the item, for a link that comes back to it.         |
@@ -586,6 +586,17 @@ export function Vehicle({ today, owners }: Readonly<{ today: string; owners: Own
             />
           )
         }
+        timeline={
+          <RecordTimeline
+            title="History"
+            lanes={[{ id: "owner", label: "Owner", color: "#2563eb", rows: owners }]}
+            cut={cut}
+            today={today}
+            onCut={setDay}
+            selectedId={selected?.id}
+            onSelect={setChosen}
+          />
+        }
       >
         <RecordCanvas
           stage={<RecordSubject title="Northwind Courier 2.0" />}
@@ -603,15 +614,6 @@ export function Vehicle({ today, owners }: Readonly<{ today: string; owners: Own
             />
           ))}
         </RecordCanvas>
-        <RecordTimeline
-          title="History"
-          lanes={[{ id: "owner", label: "Owner", color: "#2563eb", rows: owners }]}
-          cut={cut}
-          today={today}
-          onCut={setDay}
-          selectedId={selected?.id}
-          onSelect={setChosen}
-        />
       </RecordBoard>
     </RecordPage>
   );
@@ -620,22 +622,23 @@ export function Vehicle({ today, owners }: Readonly<{ today: string; owners: Own
 
 Days are `YYYY-MM-DD`. The person moves the date with the field, or by dragging the line of the timeline.
 
-| Export                                            | Use                                                                                            |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `RecordPage`, `RecordHeader`                      | The page and its header: link back, mark, title and details.                                   |
-| `RecordStatuses`                                  | States as badges, for the `aside` of the header. Each opens what it speaks of.                 |
-| `RecordBoard`                                     | The relations at a date, with the inspector at the side.                                       |
-| `RecordCanvas`, `RecordSubject`                   | The record, or a picture of it, with a line to each relation in force.                         |
-| `RecordCard`, `RecordGroup`, `RecordTiles`        | One relation; the relations of one kind; cards with a picture, side by side.                   |
-| `RecordTimeline`                                  | Every relation on one scale, with what happened on a date as markers.                          |
-| `RecordInspector`, `RecordSection`, `RecordFacts` | The detail of the selected relation.                                                           |
-| `RecordEvidence`                                  | The sources of a relation, and who disputes it.                                                |
-| `RecordTabs`, `RecordColumns`, `RecordList`       | The rest of the record: tabs, sections side by side and rows.                                  |
-| `RecordMenu`                                      | A list of files by kind, for the `panel` of a [`MediaViewer`](#viewer) entry.                  |
-| `RecordNote`                                      | Text in place of content: loading, nothing to show.                                            |
-| `useAddress(values)`                              | Keeps the date and what is selected in the query of the address.                               |
-| `phaseAt(period, day, timeZone)`                  | Whether the period is `current`, `ended` or `later` on a day.                                  |
-| `dayOf`, `dayEnd`, `dayLabel`                     | The day of a moment in a time zone, the last second of a day, and a day in the admin's locale. |
+| Export                                            | Use                                                                                               |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `RecordPage`, `RecordHeader`                      | The page and its header: link back, mark, title and details.                                      |
+| `RecordStatuses`                                  | States as badges, for the `aside` of the header. Each opens what it speaks of.                    |
+| `RecordBoard`                                     | The relations at a date, with the inspector at the side and the timeline under them.              |
+| `RecordCanvas`, `RecordSubject`                   | The record, or a picture of it, with a line to each relation in force and a `caption`.            |
+| `RecordCard`, `RecordGroup`, `RecordTiles`        | One relation; the relations of one kind; cards with a picture, side by side.                      |
+| `RecordTimeline`                                  | Every relation on one scale, with what happened on a date as markers.                             |
+| `RecordInspector`, `RecordSection`, `RecordFacts` | The detail of the selected relation.                                                              |
+| `RecordEvidence`                                  | The sources of a relation, and who disputes it.                                                   |
+| `RecordTabs`, `RecordColumns`, `RecordList`       | The rest of the record: tabs, sections side by side and rows. With `start`, the page opens there. |
+| `RecordMenu`                                      | A list of files by kind, for the `panel` of a [`MediaViewer`](#viewer) entry.                     |
+| `RecordNote`                                      | Text in place of content: loading, nothing to show.                                               |
+| `useAddress(values)`                              | Keeps the date and what is selected in the query of the address.                                  |
+| `bringIntoView(element)`                          | Scrolls to an element, at once for a person who prefers less motion.                              |
+| `phaseAt(period, day, timeZone)`                  | Whether the period is `current`, `ended` or `later` on a day.                                     |
+| `dayOf`, `dayEnd`, `dayLabel`                     | The day of a moment in a time zone, the last second of a day, and a day in the admin's locale.    |
 
 The `status` of a card or a row is `confirmed`, `proposed` or `disputed`. With too many relations to draw, give a lane `totals` in place of `rows`: `[{ day, total }]`, one for each day with a change.
 
@@ -643,6 +646,7 @@ The `status` of a card or a row is `confirmed`, `proposed` or `disputed`. With t
 | --------------------------- | ---------- | -------------------------------------------------- |
 | `--qb-record-canvas-height` | `23.25rem` | Least height of the canvas.                        |
 | `--qb-record-fact-label`    | `5.25rem`  | Width of the labels of `RecordFacts` in rows.      |
+| `--qb-record-names`         | `16.5rem`  | Width of the names of the timeline.                |
 | `--qb-record-scroll-margin` | `1.25rem`  | Space over the tabs when the page scrolls to them. |
 
 ## Limits

@@ -35,6 +35,20 @@ test("the next rows load when the end is near", async ({ page }) => {
   await expect(page.getByText("56 customers")).toBeVisible();
 });
 
+test("going back finds the list as it was left", async ({ page }) => {
+  await page.goto("/ui/directory");
+  for (const count of [20, 40, 56]) {
+    await expect(page.locator(rows)).toHaveCount(count);
+    await page.locator(rows).last().scrollIntoViewIfNeeded();
+  }
+  const row = page.locator(rows).nth(45);
+  await row.getByRole("link").first().click();
+  await expect(page).toHaveURL(/\/ui\/record/);
+  await page.goBack();
+  await expect(page.locator(rows)).toHaveCount(56);
+  await expect(row).toBeInViewport();
+});
+
 test("on a phone each row is a card and the filters are in one menu", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto("/ui/directory?plan=Free");

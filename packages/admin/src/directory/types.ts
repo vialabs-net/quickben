@@ -23,7 +23,7 @@ export interface DirectoryColumn {
   label: string;
   /** Any CSS width. The columns without one share the rest. */
   width?: string;
-  /** In the cards of a phone, takes a whole line. */
+  /** On a phone, where each row is a card, takes a whole line. */
   wide?: boolean;
   /** Takes the place of the label in the header. */
   filter?: DirectoryFilter;

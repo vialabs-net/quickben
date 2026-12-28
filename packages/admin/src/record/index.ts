@@ -11,6 +11,7 @@ export {
   RecordSection,
 } from "./detail";
 export { dayLabel } from "./labels";
+export { bringIntoView } from "./motion";
 export { RecordBoard, RecordHeader, RecordPage, RecordStatuses, RecordTabs } from "./page";
 export { RecordTimeline } from "./timeline";
 export { useAddress } from "./use-address";

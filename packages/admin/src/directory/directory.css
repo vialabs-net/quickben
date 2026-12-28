@@ -1,6 +1,6 @@
 /*
  * Directory (`@quickben/admin/directory`). Over 860px the filters are in the header of the
- * table; under it, in a bar with one menu; under 700px each row is a card.
+ * table; under it, in a bar with one menu; under 820px each row is a card.
  * `--qb-directory-inset` is the space between the edge and the text of the rows.
  */
 .qb-directory {
@@ -377,7 +377,7 @@
     padding-inline-end: 34px;
   }
 }
-@container (max-width: 700px) {
+@container (max-width: 820px) {
   .qb-directory > header {
     flex-direction: column;
     gap: 0;
@@ -392,7 +392,7 @@
   }
   .qb-directory-results tbody tr {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
     gap: 9px;
     padding: 12px var(--qb-directory-inset, 14px);
     border-top: 1px solid var(--qb-border);
@@ -406,7 +406,7 @@
     padding: 0;
     border: 0;
   }
-  .qb-directory-results td:is(:first-child, [data-wide="true"]) {
+  .qb-directory-results td:first-child {
     grid-column: 1 / -1;
   }
   .qb-directory-results td:last-child:not(:only-child) {
@@ -423,5 +423,10 @@
   }
   .qb-directory-results > footer {
     border-top: 1px solid var(--qb-border);
+  }
+}
+@container (max-width: 560px) {
+  .qb-directory-results td[data-wide="true"] {
+    grid-column: 1 / -1;
   }
 }

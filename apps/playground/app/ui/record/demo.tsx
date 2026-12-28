@@ -3,6 +3,7 @@
 import { useAdminI18n } from "@quickben/admin/i18n";
 import {
   dayLabel,
+  isDay,
   phaseAt,
   RecordBoard,
   RecordCanvas,
@@ -73,12 +74,14 @@ const tabs = [
   { id: "activity", label: "Activity" },
 ] as const;
 
-/** Who has had a role on a vehicle, at any date. */
-export function VehicleRecord() {
+/** Who has had a role on a vehicle, at any date. The address opens it as it was left. */
+export function VehicleRecord({
+  initial,
+}: Readonly<{ initial: { at?: string; role?: string; tab?: string } }>) {
   const i18n = useAdminI18n();
-  const [day, setDay] = useState<string | null>(null);
-  const [chosen, setChosen] = useState<string | null>(null);
-  const [tab, setTab] = useState<(typeof tabs)[number]["id"]>("files");
+  const [day, setDay] = useState(isDay(initial.at) ? initial.at : null);
+  const [chosen, setChosen] = useState(initial.role ?? null);
+  const [tab, setTab] = useState(tabs.find(({ id }) => id === initial.tab)?.id ?? "files");
   useAddress({ at: day, role: chosen, tab: tab === "files" ? null : tab });
 
   const cut = day ?? today;
@@ -137,6 +140,29 @@ export function VehicleRecord() {
             </RecordInspector>
           ) : null
         }
+        timeline={
+          <RecordTimeline
+            title="History"
+            lanes={kinds.map(({ id, label, color }) => ({
+              id,
+              label,
+              color,
+              rows: roles
+                .filter((role) => role.kind === id)
+                .map((role) => ({ ...role, label: role.who })),
+            }))}
+            markers={events}
+            markerKinds={markerKinds}
+            markersLabel="Events"
+            cut={cut}
+            today={today}
+            onCut={(next) => {
+              setDay(next === today ? null : next);
+            }}
+            selectedId={selected?.id ?? null}
+            onSelect={choose}
+          />
+        }
       >
         <RecordCanvas
           stage={
@@ -168,29 +194,14 @@ export function VehicleRecord() {
             />
           ))}
         </RecordCanvas>
-        <RecordTimeline
-          title="History"
-          lanes={kinds.map(({ id, label, color }) => ({
-            id,
-            label,
-            color,
-            rows: roles
-              .filter((role) => role.kind === id)
-              .map((role) => ({ ...role, label: role.who })),
-          }))}
-          markers={events}
-          markerKinds={markerKinds}
-          markersLabel="Events"
-          cut={cut}
-          today={today}
-          onCut={(next) => {
-            setDay(next === today ? null : next);
-          }}
-          selectedId={selected?.id ?? null}
-          onSelect={choose}
-        />
       </RecordBoard>
-      <RecordTabs label="The rest of the record" tabs={tabs} current={tab} onChange={setTab}>
+      <RecordTabs
+        label="The rest of the record"
+        tabs={tabs}
+        current={tab}
+        onChange={setTab}
+        start={Boolean(initial.tab)}
+      >
         {tab === "files" ? (
           <Files />
         ) : (
@@ -233,6 +244,17 @@ export function FleetRecord() {
         title="A fleet"
         description="With too many relations to draw each one, the board counts them."
         cut={{ day: cut, today, onChange: setDay }}
+        timeline={
+          <RecordTimeline
+            title="History"
+            lanes={[fleet]}
+            cut={cut}
+            today={today}
+            onCut={(next) => {
+              setDay(next === today ? null : next);
+            }}
+          />
+        }
       >
         <RecordCanvas
           stage={
@@ -258,15 +280,6 @@ export function FleetRecord() {
             </RecordTiles>
           </RecordGroup>
         </RecordCanvas>
-        <RecordTimeline
-          title="History"
-          lanes={[fleet]}
-          cut={cut}
-          today={today}
-          onCut={(next) => {
-            setDay(next === today ? null : next);
-          }}
-        />
       </RecordBoard>
     </RecordPage>
   );
