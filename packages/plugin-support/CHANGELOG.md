@@ -1,5 +1,12 @@
 # @quickben/plugin-support
 
+## 0.4.14
+
+### Patch Changes
+
+- fcb1be8: A detector can give the record of a datum with `related`. The panel of the case links to it with `relatedLink`.
+- @quickben/plugin-templates@0.4.14
+
 ## 0.4.13
 
 ### Patch Changes
