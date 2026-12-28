@@ -59,6 +59,7 @@ export interface Datum {
   readonly value?: string;
   readonly source?: "staff" | "system";
   readonly note?: string;
+  readonly related?: Related;
   readonly providedAt?: string;
   readonly requestedAt?: string;
 }

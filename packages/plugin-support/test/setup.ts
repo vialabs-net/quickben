@@ -140,7 +140,9 @@ export function options(shop: Shop, overrides: Partial<SupportOptions> = {}): Su
             cause: "ORD-REJECTED",
             summary: "Rejected by the bank",
             history,
-            data: { phone: { value: "555-0100", note: "from the order" } },
+            data: {
+              phone: { value: "555-0100", note: "from the order", related: common.related },
+            },
           };
         }
         if (status === "paying") {

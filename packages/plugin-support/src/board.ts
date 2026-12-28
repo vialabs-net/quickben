@@ -10,7 +10,7 @@ import { readDraft, readFailed, variablesOf } from "./replies";
 import { all, first, system } from "./store";
 
 import type { Named, SupportState } from "./options";
-import type { Subject } from "./process";
+import type { Related, Subject } from "./process";
 import type { CauseRecord, EventRecord, IncidentRecord } from "./records";
 import type { Board, IncidentDetail, SupportOptionsData, TeamLoad } from "./schemas";
 import type { LocalizedText, Quickben, QuickbenUser } from "@quickben/core";
@@ -220,19 +220,29 @@ async function stepsOf(qb: Quickben, incident: IncidentRecord): Promise<Incident
   });
 }
 
-function dataOf(state: SupportState, incident: IncidentRecord, required: readonly string[]) {
+function dataOf(
+  qb: Quickben,
+  incident: IncidentRecord,
+  required: readonly string[],
+  viewer: QuickbenUser,
+) {
+  const state = stateOf(qb);
   const keys = Object.keys({ ...state.data, ...state.variables }).filter(
     (key) =>
       (required.includes(key) || Object.hasOwn(incident.data, key)) &&
       !(isContact(key) && incident[key]),
   );
   const none = { value: null, source: null, note: null, requestedAt: null, providedAt: null };
-  return keys.map((key) => ({
-    ...none,
-    ...incident.data[key],
-    key,
-    required: required.includes(key),
-  }));
+  return keys.map((key) => {
+    const { related, ...datum } = incident.data[key] ?? {};
+    return {
+      ...none,
+      ...datum,
+      key,
+      required: required.includes(key),
+      href: relatedLinkOf(qb, related, viewer)?.href ?? null,
+    };
+  });
 }
 
 async function relatedOf(qb: Quickben, where: object) {
@@ -281,7 +291,7 @@ async function channelsOf(qb: Quickben, incident: IncidentRecord) {
 
 function relatedLinkOf(
   qb: Quickben,
-  { related }: IncidentRecord,
+  related: Related | null | undefined,
   viewer: QuickbenUser,
 ): IncidentDetail["related"] {
   if (!related) return null;
@@ -367,7 +377,7 @@ export async function readIncident(
     phone: incident.phone,
     person,
     openedFacts: factsOf(state, incident.openedFacts),
-    related: relatedLinkOf(qb, incident, user),
+    related: relatedLinkOf(qb, incident.related, user),
     resolution: incident.resolution,
     steps,
     deadlines: deadlinesOf(incident),
@@ -375,7 +385,7 @@ export async function readIncident(
       review,
       at: reviewAt(review, now, clockOf(qb)).toISOString(),
     })),
-    data: dataOf(state, incident, cause?.requiredData ?? []),
+    data: dataOf(qb, incident, cause?.requiredData ?? [], user),
     events: events
       .toSorted((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
       .map(({ id: event, type, actor, actorName, data, body, at }) => ({

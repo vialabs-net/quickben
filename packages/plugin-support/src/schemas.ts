@@ -209,6 +209,7 @@ export const incidentOutput = z.object({
       value: maybe,
       source: z.enum(["staff", "system"]).nullable(),
       note: maybe,
+      href: maybe,
       requestedAt: maybe,
       providedAt: maybe,
     }),
