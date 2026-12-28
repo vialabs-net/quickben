@@ -14,10 +14,11 @@ import { clockOf, stateOf } from "./options";
 import { before, iso, minutes } from "./time";
 
 import type { Terms } from "./deadlines";
-import type { DetectedDatum, PastStep, Severity, Subject } from "./process";
+import type { DetectedDatum, PastStep, Related, Severity, Subject } from "./process";
 import type {
   Actor,
   CauseRecord,
+  Datum,
   DatumMap,
   EventRecord,
   EventType,
@@ -378,6 +379,25 @@ export async function logPast(change: Change, history: readonly PastStep[] = [])
   }
 }
 
+const isSameRecord = (a?: Related, b?: Related) => a?.type === b?.type && a?.id === b?.id;
+
+function detectedDatum(
+  current: Datum | undefined,
+  { value, note, related }: DetectedDatum,
+  now: Date,
+): Datum {
+  const isKnown = current?.value === value && (current.note ?? "") === (note ?? "");
+  if (isKnown && isSameRecord(current.related, related)) return current;
+  return {
+    ...(current?.requestedAt ? { requestedAt: current.requestedAt } : {}),
+    value,
+    source: "system",
+    providedAt: (isKnown ? current.providedAt : undefined) ?? iso(now),
+    ...(note ? { note } : {}),
+    ...(related ? { related } : {}),
+  };
+}
+
 export function withDetected(
   data: DatumMap,
   detected: Readonly<Record<string, DetectedDatum | undefined>> = {},
@@ -386,26 +406,9 @@ export function withDetected(
   const next: Record<string, DatumMap[string]> = { ...data };
   for (const [key, datum] of Object.entries(detected)) {
     const current = data[key];
-    if (!datum?.value || current?.source === "staff") continue;
-    const { value, related } = datum;
-    const note = datum.note ? { note: datum.note } : {};
-    if (
-      current?.value === value &&
-      current.note === note.note &&
-      current.related?.type === related?.type &&
-      current.related?.id === related?.id
-    ) {
-      continue;
+    if (datum?.value && current?.source !== "staff") {
+      next[key] = detectedDatum(current, datum, now);
     }
-    const asked = current?.requestedAt ? { requestedAt: current.requestedAt } : {};
-    next[key] = {
-      ...asked,
-      value,
-      source: "system",
-      providedAt: iso(now),
-      ...note,
-      ...(related ? { related } : {}),
-    };
   }
   return next;
 }

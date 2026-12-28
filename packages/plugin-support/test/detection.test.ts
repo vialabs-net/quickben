@@ -167,12 +167,14 @@ describe("a run", () => {
     });
 
     it("links it to its record as soon as it is known, until support writes another", async () => {
-      const { qb, id } = await withReceipt();
+      const { qb, id, receipt } = await withReceipt();
       const link = async () => (await readIncident(qb, id, actor)).data[1]?.href;
+      const before = await receipt();
       expect(await link()).toBeNull();
       sees("not checked", "problem", "payment:1", { type: "receipt", id: "B-1" });
-      expect((await runSupport(qb)).detection[0]).toMatchObject({ opened: 0, failed: 0 });
+      await runSupport(qb, new Date(Date.now() + minutes(1)));
       expect(await link()).toBe("/orders/B-1");
+      expect((await receipt())?.providedAt).toBe(before?.providedAt);
       await saveDatum(qb, id, "receipt", "B-2", actor);
       expect(await link()).toBeNull();
     });

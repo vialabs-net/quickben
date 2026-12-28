@@ -150,9 +150,7 @@ function orderSignal({ id, placed, end, solved }: Order, { now, before }: WatchC
       ...problem,
       cause: "ORD-REJECTED",
       summary: "The bank rejected the card twice",
-      data: {
-        orderNumber: { value: id, note: "from the order", related: { type: "order", id } },
-      },
+      data: { orderNumber: { value: id, note: "from the order" } },
     };
   }
   if (end === "unfinished" && at < before(hours(1))) {
