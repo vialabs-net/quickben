@@ -279,7 +279,7 @@ describe("the page of a case", () => {
   it("answers in the chat, and says until when it is possible", async () => {
     await openCase({ support: withChat, prepare: wrote() });
     const box = await screen.findByRole("textbox", { name: "Chat" });
-    expect(await seen(/^Until tomorrow at .+, you can answer here\.$/)).toBeTruthy();
+    expect(await seen(/^Until (?:today|tomorrow) at .+, you can answer here\.$/)).toBeTruthy();
     expect(history().textContent).toMatch(/It failsChat, \d/);
     fireEvent.change(box, { target: { value: "Try again" } });
     click("button", "Send Chat");

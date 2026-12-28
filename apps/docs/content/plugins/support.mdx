@@ -329,7 +329,7 @@ export const receive = (qb: Quickben, message: { id: string; from: string; text:
 | `id`                  | The id the provider gave it. The same message is saved once.                                                                                                                     |
 | `from`                | The phone, as `send` takes it.                                                                                                                                                   |
 | `text`, `at`          | What the person wrote, and when.                                                                                                                                                 |
-| `files`               | `{ name, bytes }` of each file. With the option `files`, up to 20 images, sound, video and PDF files are kept.                                                                   |
+| `files`               | `{ name, bytes }` of each file. With the option `files`, up to 20 images, sound, video and PDF files are kept. The case shows each one by the extension of its name.             |
 | `incident`            | The case to open: `process`, `subject`, `facts`, `data` and `summary`. The default summary is the start of the text.                                                             |
 | `incident.identified` | `true` when the message says who wrote it, for example with a code that your app put in it. It goes to a case of that person, also when the phone last talked about another one. |
 

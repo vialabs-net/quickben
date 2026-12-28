@@ -170,10 +170,11 @@ async function take(
       openKey: openKeyOf(found.process, found.cause, subject.key),
     });
   }
-  const isSame = change.incident.person === (subject.person ?? null);
+  // Two people can have the same phone.
+  if (change.incident.person !== (subject.person ?? null)) return change;
   return change.set({
     data: withDetected(found.data, data, now),
-    ...(isSame ? { facts: { ...found.facts, ...cleanFacts(stateOf(qb), facts) } } : {}),
+    facts: { ...found.facts, ...cleanFacts(stateOf(qb), facts) },
   });
 }
 

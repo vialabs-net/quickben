@@ -25,7 +25,7 @@ export const isPending = (deadline: Deadline | undefined): boolean =>
 
 /**
  * The person wrote: an answer is due, counted from now or, when they already waited for one, from
- * then. It takes the place of the first answer.
+ * then, also when it is late. It takes the place of the first answer.
  */
 export function startResponse(
   { firstResponse, response, ...others }: Deadlines,
@@ -33,16 +33,15 @@ export function startResponse(
   now: Date,
   clock: Clock,
 ): Deadlines {
-  const due = iso(clock.after(now, minutes(firstResponseMinutes)));
-  const isRunning = (deadline?: Deadline) => isPending(deadline) && !deadline?.missedAt;
-  const waiting = [firstResponse, response].filter(isRunning).map((deadline) => deadline?.dueAt);
+  const due = { dueAt: iso(clock.after(now, minutes(firstResponseMinutes))) };
+  const soonest = [firstResponse, response].reduce<Deadline>(
+    (found, next) => (next && !next.metAt && next.dueAt < found.dueAt ? next : found),
+    due,
+  );
   return {
     ...others,
-    ...(firstResponse && !isRunning(firstResponse) ? { firstResponse } : {}),
-    response: {
-      dueAt: waiting.reduce<string>((first, at) => (at && at < first ? at : first), due),
-      startedAt: iso(now),
-    },
+    ...(firstResponse?.metAt ? { firstResponse } : {}),
+    response: { ...soonest, startedAt: iso(now) },
   };
 }
 
@@ -136,14 +135,19 @@ export function meetDeadlines(
   );
 }
 
-/** The answer of `at` did not arrive: what it met is due again, and there is nothing to wait for. */
-export const undoAnswer = (deadlines: Deadlines, at: string): Deadlines =>
+/** These answers did not arrive: what they met is due again, and there is nothing to wait for. */
+export const undoAnswers = (
+  deadlines: Deadlines,
+  answers: readonly { readonly finishedAt: string | null }[],
+): Deadlines =>
   Object.fromEntries(
     entriesOf(deadlines)
       .filter(([kind]) => kind !== "review")
       .map(([kind, { metAt, ...deadline }]) => [
         kind,
-        metAt && metAt !== at ? { ...deadline, metAt } : deadline,
+        metAt && !answers.some(({ finishedAt }) => finishedAt === metAt)
+          ? { ...deadline, metAt }
+          : deadline,
       ]),
   );
 

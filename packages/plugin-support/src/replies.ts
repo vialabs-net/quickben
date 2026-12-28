@@ -13,7 +13,7 @@ import {
 } from "@quickben/plugin-templates/email";
 
 import { ACTIONS, INCIDENTS } from "./collections";
-import { meetDeadlines, startReview, undoAnswer, wroteAfter } from "./deadlines";
+import { meetDeadlines, startReview, undoAnswers, wroteAfter } from "./deadlines";
 import { report, SupportError } from "./errors";
 import { giveReplyCode, replyToOf } from "./inbox";
 import { assertKnown, assertRead, assertReopens, invalid, takeIfFree } from "./incidents";
@@ -570,12 +570,14 @@ export async function reportUndelivered(
       data: { ...messageData(action), error, bounced: true },
     });
     if (!(await readFailed(change.qb, incident))) return true;
+    change.set({ undelivered: channel });
+    if (incident.status === "resolved") return true;
+    const failed = await all<ActionRecord>(change.qb, ACTIONS, {
+      where: { incident: { eq: incident.id }, state: { eq: "failed" } },
+    });
     change.set({
-      undelivered: channel,
-      ...(incident.status === "waiting" && {
-        status: "in_progress",
-        deadlines: undoAnswer(incident.deadlines, action.finishedAt ?? ""),
-      }),
+      status: incident.status === "waiting" ? "in_progress" : incident.status,
+      deadlines: undoAnswers(incident.deadlines, failed),
     });
     return true;
   });

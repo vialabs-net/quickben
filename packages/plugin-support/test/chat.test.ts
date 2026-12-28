@@ -151,6 +151,16 @@ describe.each(databases("support_chat_test"))("a chat message on %s", (_kind, co
     expect(await takers()).toEqual([1, 1, 1]);
   });
 
+  it("keeps a late answer late when the person insists", async () => {
+    const { qb, write, goOn } = await start();
+    await write();
+    const { response } = (await onlyIncident(qb)).deadlines;
+    await runSupport(qb, new Date(response?.dueAt ?? ""));
+    expect(await goOn({ text: "Hello?" })).toBe("saved");
+    const { dueAt, missedAt } = (await onlyIncident(qb)).deadlines.response ?? {};
+    expect([dueAt, missedAt]).toEqual([response?.dueAt, response?.dueAt]);
+  });
+
   it("does not take a message of a phone that support does not talk with", async () => {
     const { qb, goOn, write, stored } = await start();
     const files = [{ name: "photo.png", bytes: PNG }];
@@ -202,6 +212,10 @@ describe.each(databases("support_chat_test"))("a chat message on %s", (_kind, co
     await write({ incident: known("u2") });
     await write({ text: "Thanks" });
     expect(await takers()).toEqual([1, 1, 2, 2]);
+    const data = { receipt: { value: "of u1" } };
+    await write({ incident: { ...known("u1", { data }), identified: false } });
+    expect(await takers()).toEqual([1, 1, 2, 2, 2]);
+    expect((await incidentsIn(qb)).map((incident) => incident.data)).toEqual([{}, {}]);
   });
 
   it("does not mix the case of an unknown phone with the same one of the person", async () => {
@@ -331,6 +345,23 @@ describe.each(databases("support_chat_test"))("a chat message on %s", (_kind, co
     });
     expect((await actionsIn(qb))[0]).toMatchObject({ state: "failed", error: "Too late" });
     expect((await readIncident(qb, id, ana)).failed).toMatchObject({ error: "Too late" });
+  });
+
+  it.each([
+    ["answer-1", "answer-2"],
+    ["answer-2", "answer-1"],
+  ])("asks again for an answer when none of two arrived: %s, then %s", async (...ids) => {
+    const { qb, write } = await start();
+    await write();
+    const { id, deadlines } = await onlyIncident(qb);
+    await sendReply(qb, id, reply, "one", actor);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await sendReply(qb, id, reply, "two", actor);
+    for (const each of ids) {
+      await reportUndelivered(qb, { channel: "chat", id: each, error: "Too late" });
+    }
+    expect(await onlyIncident(qb)).toMatchObject({ status: "in_progress", undelivered: "chat" });
+    expect((await onlyIncident(qb)).deadlines).toEqual(deadlines);
   });
 
   it("does not ask again for an answer when a later one arrived, or the case is closed", async () => {
