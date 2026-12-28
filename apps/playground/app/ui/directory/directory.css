@@ -1,0 +1,5 @@
+/* `color-scheme` is set here, not inline: Next.js lowers `light-dark()` for older browsers. */
+.directory-page {
+  color-scheme: light;
+  padding: 1.5rem clamp(0.875rem, 3vw, 2rem) 4rem;
+}

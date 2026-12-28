@@ -405,5 +405,6 @@ Peers: `@quickben/admin`, `@dnd-kit/core` and `@tiptap/*`. `@tiptap/extension-dr
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `eraseSubject(qb, id)`      | Deletes names, addresses, notes, messages, their files and data of a person. The figures of each cause stay the same. |
 | `moveSubject(qb, from, to)` | Moves the cases of a person to another id, for apps that merge accounts.                                              |
+| `casesOf(qb, id)`           | Reads the last 10 cases of a person, for their page in your app.                                                      |
 
 Call them after your own transaction commits. A run that already read the person can open a case just after the erasure: erase again at the end of each run the people your app no longer has. An image that another person also got, or that a saved reply uses, is kept.
