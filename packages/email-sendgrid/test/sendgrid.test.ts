@@ -63,6 +63,15 @@ describe("sendgridEmail", () => {
     });
   });
 
+  it.each([true, false])("asks SendGrid for click tracking: %s", async (clickTracking) => {
+    const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(accepted()));
+    const email = sendgridEmail({ apiKey: "SG.test", from: "a@acme.test", fetch, clickTracking });
+    await email.send({ to: "a@example.com", subject: "S", text: "T" });
+    expect(JSON.parse(fetch.mock.calls[0]?.[1]?.body as string)).toMatchObject({
+      tracking_settings: { click_tracking: { enable: clickTracking, enable_text: clickTracking } },
+    });
+  });
+
   it("uses reply_to_list for several reply-to addresses", async () => {
     const { email, body } = setup();
     await email.send({
