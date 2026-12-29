@@ -1,5 +1,12 @@
 # @quickben/plugin-support
 
+## 0.4.16
+
+### Patch Changes
+
+- 34c0b13: The email about overdue cases also goes as HTML, with a button for each case. Mail on the iPhone could show the text version with the wrong characters. `sendgridEmail` has a new option, `clickTracking`: with `false`, SendGrid leaves the links as they are written.
+- @quickben/plugin-templates@0.4.16
+
 ## 0.4.15
 
 ### Patch Changes
