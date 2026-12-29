@@ -39,6 +39,11 @@ export interface SendGridEmailOptions {
    * `https://` unless `allowHttp` is set.
    */
   baseUrl?: string;
+  /**
+   * Whether SendGrid replaces the links to count the clicks. Default: the setting of the account.
+   * `false` keeps the links as they are written.
+   */
+  clickTracking?: boolean;
   /** Allow an `http://` `baseUrl`, for a local test server. Default `false`. */
   allowHttp?: boolean;
   /** Default: the global `fetch`. */
@@ -51,7 +56,10 @@ const person = (address: ParsedEmailAddress) =>
   address.name ? { email: address.address, name: address.name } : { email: address.address };
 
 /** The JSON body of `POST /v3/mail/send` for a prepared message. */
-export function sendgridBody(email: PreparedEmail): Record<string, unknown> {
+export function sendgridBody(
+  email: PreparedEmail,
+  { clickTracking }: Pick<SendGridEmailOptions, "clickTracking"> = {},
+): Record<string, unknown> {
   const customArgs: Record<string, string> = { ...email.tags };
   if (email.idempotencyKey) customArgs[SENDGRID_IDEMPOTENCY_ARG] = email.idempotencyKey;
   const content = [
@@ -75,6 +83,13 @@ export function sendgridBody(email: PreparedEmail): Record<string, unknown> {
     content,
     ...(Object.keys(email.headers).length ? { headers: email.headers } : {}),
     ...(Object.keys(customArgs).length ? { custom_args: customArgs } : {}),
+    ...(clickTracking === undefined
+      ? {}
+      : {
+          tracking_settings: {
+            click_tracking: { enable: clickTracking, enable_text: clickTracking },
+          },
+        }),
   };
 }
 
@@ -131,7 +146,7 @@ export function sendgridEmail(options: SendGridEmailOptions): EmailAdapter {
         init: {
           method: "POST",
           headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-          body: JSON.stringify(sendgridBody(email)),
+          body: JSON.stringify(sendgridBody(email, options)),
         },
         fetch: options.fetch,
         timeoutMs: options.timeoutMs,

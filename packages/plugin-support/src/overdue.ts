@@ -1,5 +1,6 @@
 /** Emails to the team about the deadlines that passed. Nobody else gets them. */
 import { ConfigError, localize } from "@quickben/core";
+import { renderEmail } from "@quickben/plugin-templates/email";
 
 import { cleanEmail } from "./channel";
 import { CAUSES, INCIDENTS } from "./collections";
@@ -12,6 +13,7 @@ import { before, iso } from "./time";
 import type { TeamMember } from "./options";
 import type { CauseRecord, Deadline, Deadlines, IncidentRecord } from "./records";
 import type { Quickben } from "@quickben/core";
+import type { Block } from "@quickben/plugin-templates/email";
 
 /** The leads hear about every incident, and an agent about their own. */
 const hears = ({ id, level, email }: TeamMember, assignee: string | null): boolean =>
@@ -77,7 +79,23 @@ const texts = {
   due: { en: "Due", es: "Venció" },
   assignee: { en: "Assigned to", es: "Responsable" },
   nobody: { en: "nobody", es: "nadie" },
+  open: { en: "Open the case", es: "Abrir el caso" },
 };
+
+const caseBlocks = (
+  title: string,
+  details: readonly string[],
+  button: { readonly label: string; readonly href: string },
+): Block[] => [
+  {
+    type: "paragraph",
+    content: [
+      { type: "text", text: title, marks: [{ type: "bold" }] },
+      { type: "text", text: `\n${details.join("\n")}` },
+    ],
+  },
+  { type: "button", attrs: button },
+];
 
 /**
  * One email for each person, with every incident they were not told about. The emails that did not
@@ -101,6 +119,8 @@ export async function tellTeam(qb: Quickben, now: Date): Promise<number> {
   const causes = await all<CauseRecord>(qb, CAUSES, { select: ["title"] });
   const titles = new Map(causes.map(({ id, title }) => [id, title]));
   const say = (key: keyof typeof texts) => localize(texts[key], brand.lang);
+  // Without the signature and the last line, which are for the people of the cases.
+  const look = { name: brand.name, color: brand.color, lang: brand.lang };
   const date = new Intl.DateTimeFormat(brand.lang, {
     dateStyle: "medium",
     timeStyle: "short",
@@ -110,23 +130,31 @@ export async function tellTeam(qb: Quickben, now: Date): Promise<number> {
     .toSorted((a, b) => a.dueAt.localeCompare(b.dueAt))
     .map(({ incident, dueAt, people }) => {
       const { id, number, name, email, cause, assignee, assigneeName } = incident;
-      const text = [
-        [`#${String(number)}`, name ?? email].filter(Boolean).join(" "),
-        titles.get(cause),
+      const url = `${overdueEmails.url.replace(/\/$/, "")}/incidents/${id}`;
+      const title = [`#${String(number)}`, name ?? email].filter(Boolean).join(" ");
+      const details = [
+        titles.get(cause) ?? "",
         `${say("due")}: ${date.format(new Date(dueAt))}`,
         `${say("assignee")}: ${assignee === null ? say("nobody") : (assigneeName ?? assignee)}`,
-        `${overdueEmails.url.replace(/\/$/, "")}/incidents/${id}`,
-      ];
-      return { people, text: text.filter(Boolean).join("\n") };
+      ].filter(Boolean);
+      return {
+        people,
+        text: [title, ...details, url].join("\n"),
+        blocks: caseBlocks(title, details, { label: say("open"), href: url }),
+      };
     });
   const people = new Set(claimed.flatMap((entry) => [...entry.people]));
   const failed = new Set<string>();
   for (const person of people) {
-    const own = lines.filter((entry) => entry.people.has(person)).map(({ text }) => text);
+    const own = lines.filter((entry) => entry.people.has(person));
+    const subject = own.length === 1 ? say("one") : `${String(own.length)} ${say("many")}`;
+    const content = own.flatMap(({ blocks }) => blocks);
     const result = await adapter.send({
       to: team.get(person)?.email ?? "",
-      subject: own.length === 1 ? say("one") : `${String(own.length)} ${say("many")}`,
-      text: own.join("\n\n"),
+      subject,
+      text: own.map(({ text }) => text).join("\n\n"),
+      // Mail on the iPhone can show an email that only has text with the wrong characters.
+      html: renderEmail({ subject, body: { type: "doc", content } }, {}, look).html,
       headers: { "Auto-Submitted": "auto-generated" },
     });
     if (result.status === "sent") continue;

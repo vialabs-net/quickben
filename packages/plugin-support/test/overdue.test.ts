@@ -73,9 +73,12 @@ describe.each(databases("support_overdue"))("on %s", (_name, connect) => {
         ].join("\n"),
       ),
     );
+    expect(own?.html).toContain("<strong>#1 Ada Lovelace</strong><br>The payment was rejected<br>");
+    expect(own?.html).toContain(`href="https://shop.example/support/incidents/${first.id}"`);
     expect(own?.headers).toMatchObject({ "Auto-Submitted": "auto-generated" });
     const every = mails.messages.find(({ to }) => to[0]?.address === "ana@team.example");
     expect(every?.text).toContain("Assigned to: nobody");
+    expect(every?.html?.match(/Open the case/g)).toHaveLength(2);
     // The people of the cases never get anything from a run.
     expect(outbox.messages).toEqual([]);
   });

@@ -24,14 +24,15 @@ export default defineConfig({
 });
 ```
 
-| Option      | Default                    | Purpose                                                          |
-| ----------- | -------------------------- | ---------------------------------------------------------------- |
-| `apiKey`    | required                   | `SG.…` key with Mail Send access, or a function that returns it. |
-| `from`      | none                       | Default sender. The message `from` wins.                         |
-| `baseUrl`   | `https://api.sendgrid.com` | API root. `SENDGRID_EU_URL` for EU accounts. Must be `https://`. |
-| `allowHttp` | `false`                    | Allow an `http://` `baseUrl`, for a local test server.           |
-| `fetch`     | global `fetch`             | Your own `fetch`, for tests or a proxy.                          |
-| `timeoutMs` | `10000`                    | Time to wait for SendGrid.                                       |
+| Option          | Default                    | Purpose                                                          |
+| --------------- | -------------------------- | ---------------------------------------------------------------- |
+| `apiKey`        | required                   | `SG.…` key with Mail Send access, or a function that returns it. |
+| `from`          | none                       | Default sender. The message `from` wins.                         |
+| `baseUrl`       | `https://api.sendgrid.com` | API root. `SENDGRID_EU_URL` for EU accounts. Must be `https://`. |
+| `clickTracking` | the setting of the account | With `false`, SendGrid leaves the links as they are written.     |
+| `allowHttp`     | `false`                    | Allow an `http://` `baseUrl`, for a local test server.           |
+| `fetch`         | global `fetch`             | Your own `fetch`, for tests or a proxy.                          |
+| `timeoutMs`     | `10000`                    | Time to wait for SendGrid.                                       |
 
 | Message field     | SendGrid request                            |
 | ----------------- | ------------------------------------------- |
