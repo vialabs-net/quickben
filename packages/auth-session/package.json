@@ -52,7 +52,7 @@
     "@quickben/core": "workspace:^"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "0.5.16",
+    "@electric-sql/pglite": "0.6.4",
     "@quickben/core": "workspace:^",
     "@quickben/db-drizzle": "workspace:^",
     "@quickben/db-memory": "workspace:^",
